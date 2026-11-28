@@ -1,4 +1,5 @@
 // Care Log API — runs as a Cloudflare Pages Function with a D1 database bound as DB.
+import { connect } from 'cloudflare:sockets';
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
 const fail = (status, message) => { throw new HttpError(status, message); };
 const bad = (m) => fail(400, m);
@@ -184,18 +185,69 @@ const DEFAULTS = { title: 'Lisina', summary_email: 'simonsays@nyc.rr.com', alert
 const setting = async (db, k) => { const r = await db.prepare('SELECT value FROM settings WHERE key = ?').bind(k).first(); return r ? r.value : (DEFAULTS[k] || ''); };
 const putSetting = (db, k, v) => db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').bind(k, v).run();
 const htmlEsc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/* ---------- email through Gmail (free): signs in to Gmail's mail server with an app password ---------- */
+const b64 = (s) => btoa(unescape(encodeURIComponent(s)));
+const wrap76 = (s) => s.replace(/.{1,76}/g, '$&\r\n');
+const hdr = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64(s)}?=`);
+function mimeMessage({ from, to, cc, subject, text, html, attachments }) {
+  const b1 = 'cl-alt-' + crypto.randomUUID(), b2 = 'cl-mix-' + crypto.randomUUID();
+  const alt = [`--${b1}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap76(b64(text)),
+    `--${b1}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap76(b64(html)), `--${b1}--`, ''].join('\r\n');
+  const head = [`From: ${hdr('Care Log')} <${from}>`, `To: ${to.join(', ')}`, ...(cc.length ? [`Cc: ${cc.join(', ')}`] : []), `Subject: ${hdr(subject)}`,
+    `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`, `Message-ID: <${crypto.randomUUID()}@care-log>`, 'MIME-Version: 1.0'];
+  if (!attachments?.length) return [...head, `Content-Type: multipart/alternative; boundary="${b1}"`, '', alt].join('\r\n');
+  const parts = attachments.map((a) => [`--${b2}`, `Content-Type: ${/\.csv$/.test(a.filename) ? 'text/csv' : 'application/octet-stream'}; name="${a.filename}"`,
+    'Content-Transfer-Encoding: base64', `Content-Disposition: attachment; filename="${a.filename}"`, '', wrap76(a.content)].join('\r\n'));
+  return [...head, `Content-Type: multipart/mixed; boundary="${b2}"`, '', `--${b2}`, `Content-Type: multipart/alternative; boundary="${b1}"`, '', alt, ...parts, `--${b2}--`, ''].join('\r\n');
+}
+async function smtpSend(env, msg) {
+  const host = env.SMTP_HOST || 'smtp.gmail.com', port = Number(env.SMTP_PORT || 465);
+  const sock = connect({ hostname: host, port }, { secureTransport: env.SMTP_TLS === 'off' ? 'off' : 'on' });
+  const w = sock.writable.getWriter(), rd = sock.readable.getReader(), dec = new TextDecoder();
+  let buf = '';
+  const reply = async () => { // one full (possibly multi-line) SMTP reply
+    for (;;) {
+      const m = buf.match(/(?:^|\r\n)(\d{3}) [^\r\n]*\r\n/);
+      if (m) { const end = buf.indexOf('\r\n', m.index + (m.index ? 2 : 0)) + 2; const out = buf.slice(0, end); buf = buf.slice(end); return { code: +m[1], text: out }; }
+      const { value, done } = await rd.read(); if (done) throw new Error('The mail server closed the connection.');
+      buf += dec.decode(value, { stream: true });
+    }
+  };
+  const say = async (line, want) => { if (line !== null) await w.write(new TextEncoder().encode(line + '\r\n')); const r = await reply(); if (!want.includes(r.code)) { const e = new Error(r.text.trim()); e.code = r.code; throw e; } return r; };
+  try {
+    await say(null, [220]);
+    await say('EHLO care-log', [250]);
+    await say('AUTH PLAIN ' + b64('\0' + msg.user + '\0' + msg.pass), [235]);
+    await say(`MAIL FROM:<${msg.from}>`, [250]);
+    for (const r of [...msg.to, ...msg.cc]) await say(`RCPT TO:<${r}>`, [250, 251]);
+    await say('DATA', [354]);
+    await say(mimeMessage(msg) + '\r\n.', [250]);
+    await say('QUIT', [221]).catch(() => {});
+  } finally { try { await sock.close(); } catch (e) { /* already closed */ } }
+}
 async function sendEmail(env, db, subject, lines, link, toKey = 'alert_email', direct = null, extraHtml = '', attachments = null) {
   const ok = (x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x);
   const to = (direct ? direct.join(',') : await setting(db, toKey)).split(/[,\s]+/).filter(ok);
   // family emails (summaries, alerts) copy the CC address; invites to aides don't
   const cc = direct ? [] : (await setting(db, 'email_cc')).split(/[,\s]+/).filter((x) => ok(x) && !to.some((t) => t.toLowerCase() === x.toLowerCase()));
   // the sender address is set in Cloudflare (MAIL_FROM); the care log uses its own address, separate from any business domain
-  const cfMail = !!(env.EMAIL && env.MAIL_FROM);
-  if (!cfMail && !env.RESEND_API_KEY) return { ok: false, error: 'Email isn’t connected yet.' };
+  const cfMail = !!(env.EMAIL && env.MAIL_FROM), gmail = !!env.GMAIL_APP_PASSWORD;
+  if (!gmail && !cfMail && !env.RESEND_API_KEY) return { ok: false, error: 'Email isn’t connected yet.' };
   const html0 = `${lines.map((l) => `<p>${htmlEsc(l)}</p>`).join('')}${extraHtml}`;
   if (env.EMAIL_DEBUG) return { ok: true, debug: { to, subject, html: html0 } };
   if (!to.length) return { ok: false, error: 'Add an email address on the Team tab first.' };
   const html = `<div style="font:16px/1.5 -apple-system,Helvetica,Arial,sans-serif;color:#1d1d1f">${lines.map((l) => `<p style="margin:0 0 10px">${htmlEsc(l)}</p>`).join('')}${extraHtml}<p style="margin:18px 0 0"><a href="${htmlEsc(link)}" style="background:#0071e3;color:#fff;padding:10px 18px;border-radius:980px;text-decoration:none">Open the care log</a></p></div>`;
+  if (gmail) {
+    const user = env.GMAIL_USER || 'caseyzanesimons@gmail.com';
+    try {
+      await smtpSend(env, { user, pass: String(env.GMAIL_APP_PASSWORD).replace(/\s+/g, ''), from: user, to, cc, subject, html, text: lines.join('\n') + '\n\n' + link, attachments });
+      return { ok: true };
+    } catch (e) {
+      console.error('gmail send failed', e.code, e.message);
+      if (e.code === 535 || e.code === 534) return { ok: false, error: 'Gmail didn’t accept the app password. Make a new one and update GMAIL_APP_PASSWORD in Cloudflare.' };
+      return { ok: false, error: 'The email didn’t send (' + (e.code || e.message) + '). Try again in a minute.' };
+    }
+  }
   if (cfMail) {
     try {
       await env.EMAIL.send({ to, ...(cc.length ? { cc } : {}), from: { email: env.MAIL_FROM, name: 'Care Log' }, replyTo: env.REPLY_TO || 'caseyzanesimons@gmail.com', subject, html, text: lines.join('\n') + '\n\n' + link,
@@ -475,7 +527,7 @@ async function route(req, db, p, url, env, ctx) {
   const who = (v) => (canApprove && v ? String(v) : me.id);
 
   switch (key) {
-    case 'GET me': return json({ user: { ...see(me), isOwner, canSchedule, canApprove, canPay, canTeam, guided: !!me.guided }, title: await title(), ...(admin ? { alertEmail: await setting(db, 'alert_email'), summaryEmail: await setting(db, 'summary_email'), emailCc: await setting(db, 'email_cc'), emailReady: !!((env.EMAIL && env.MAIL_FROM) || env.RESEND_API_KEY) } : {}) });
+    case 'GET me': return json({ user: { ...see(me), isOwner, canSchedule, canApprove, canPay, canTeam, guided: !!me.guided }, title: await title(), ...(admin ? { alertEmail: await setting(db, 'alert_email'), summaryEmail: await setting(db, 'summary_email'), emailCc: await setting(db, 'email_cc'), emailReady: !!(env.GMAIL_APP_PASSWORD || (env.EMAIL && env.MAIL_FROM) || env.RESEND_API_KEY) } : {}) });
 
     case 'POST password': {
       if (!same(await pbkdf2(String(b.current || ''), me.salt), me.pass)) bad('Your current password isn’t right.');
