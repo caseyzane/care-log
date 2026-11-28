@@ -237,7 +237,10 @@ async function sendEmail(env, db, subject, lines, link, toKey = 'alert_email', d
   const html0 = `${lines.map((l) => `<p>${htmlEsc(l)}</p>`).join('')}${extraHtml}`;
   if (env.EMAIL_DEBUG) return { ok: true, debug: { to, subject, html: html0 } };
   if (!to.length) return { ok: false, error: 'Add an email address on the Team tab first.' };
-  const html = `<div style="font:16px/1.5 -apple-system,Helvetica,Arial,sans-serif;color:#1d1d1f">${lines.map((l) => `<p style="margin:0 0 10px">${htmlEsc(l)}</p>`).join('')}${extraHtml}<p style="margin:18px 0 0"><a href="${htmlEsc(link)}" style="background:#0071e3;color:#fff;padding:10px 18px;border-radius:980px;text-decoration:none">Open the care log</a></p></div>`;
+  const html = `<div style="background:#f5f5f7;padding:24px 12px;font:16px/1.45 -apple-system,BlinkMacSystemFont,'Helvetica Neue',Helvetica,Arial,sans-serif;color:#1d1d1f"><div style="max-width:480px;margin:0 auto">`
+    + `<div style="margin:0 4px 12px;font-size:13px;font-weight:700;letter-spacing:.04em;color:#0071e3">&#9829; CARE LOG</div>`
+    + (lines.length ? `<div style="background:#fff;border-radius:18px;padding:18px 20px;margin:0 0 12px">${lines.map((l, i) => `<p style="margin:${i ? '8px' : '0'} 0 0">${htmlEsc(l)}</p>`).join('')}</div>` : '')
+    + `${extraHtml}<div style="text-align:center;margin:20px 0 4px"><a href="${htmlEsc(link)}" style="display:inline-block;background:#0071e3;color:#fff;font-weight:600;padding:12px 24px;border-radius:980px;text-decoration:none">Open the care log</a></div></div></div>`;
   if (gmail) {
     const user = env.GMAIL_USER || 'caseyzanesimons@gmail.com';
     try {
@@ -299,6 +302,7 @@ function decodePhoto(dataUrl) {
 // ---- weekly summary ----
 async function weeklySummary(env, db, w, origin) {
   const end = addDays(w, 6);
+  await ensureColors(db);
   const workers = await all(db.prepare("SELECT * FROM users u WHERE (u.role = 'aide' OR u.works = 1) AND u.active = 1 ORDER BY u.name"));
   const hours = await all(db.prepare('SELECT * FROM hours WHERE date >= ? AND date <= ? ORDER BY date').bind(w, end));
   const exps = await all(db.prepare('SELECT * FROM expenses WHERE week = ? ORDER BY date').bind(w));
@@ -312,27 +316,35 @@ async function weeklySummary(env, db, w, origin) {
     if (!h && !e) continue;
     th += h; tw += wage; te += e; if (st.paid_at) tp += (st.paid_cents || 0) / 100;
     const status = st.paid_at ? `Paid ${usd((st.paid_cents || 0) / 100)}` : st.hours_ok ? 'Approved, not paid yet' : st.hours_sub ? 'Submitted, needs approval' : 'Not submitted';
-    rows.push({ name: u.name, h, wage, e, status, dayList: hs.map((x) => [day(x.date), Math.round(x.hrs * 100) / 100]), exList: ex.map((x) => [x.description || x.category || 'Expense', x.cents / 100]), days: hs.map((x) => `${day(x.date)}: ${Math.round(x.hrs * 100) / 100} hrs`).join(', '), ex: ex.map((x) => `${x.description} ${usd(x.cents / 100)}`).join(', '), rate: (u.rate_cents || 0) / 100 });
+    rows.push({ name: u.name, h, wage, e, status, color: u.color || '#0071e3', dayList: hs.map((x) => [day(x.date), Math.round(x.hrs * 100) / 100]), exList: ex.map((x) => [x.description || x.category || 'Expense', x.cents / 100]), days: hs.map((x) => `${day(x.date)}: ${Math.round(x.hrs * 100) / 100} hrs`).join(', '), ex: ex.map((x) => `${x.description} ${usd(x.cents / 100)}`).join(', '), rate: (u.rate_cents || 0) / 100 });
   }
   const who = await setting(db, 'title');
   const r2 = (n) => Math.round(n * 100) / 100, hrsTxt = (n) => `${r2(n)} hr${r2(n) === 1 ? '' : 's'}`;
   // One block per aide, read top to bottom: hours by day, their total, their expenses. Then everyone's total.
-  const td = 'padding:3px 0;font-size:15px', tdR = td + ';text-align:right;white-space:nowrap', line = 'border-top:1px solid #d2d2d7', grey = 'color:#6e6e73';
-  const rowsH = (pairs) => pairs.map(([a, b]) => `<tr><td style="${td}">${htmlEsc(a)}</td><td style="${tdR}">${b}</td></tr>`).join('');
-  const block = (r) => `<div style="margin:0 0 22px"><div style="font-size:18px;font-weight:600;margin:0 0 6px">${htmlEsc(r.name)}</div>
-    <table style="border-collapse:collapse;width:100%;max-width:420px">
+  const td = 'padding:4px 0;font-size:15px', tdR = td + ';text-align:right;white-space:nowrap', line = 'border-top:1px solid #e5e5ea', grey = 'color:#6e6e73';
+  const rowsH = (pairs, style = '') => pairs.map(([a, b]) => `<tr><td style="${td};${style}">${htmlEsc(a)}</td><td style="${tdR};${style}">${b}</td></tr>`).join('');
+  const ini = (n) => n.split(/\s+/).map((x) => x[0] || '').join('').slice(0, 2).toUpperCase();
+  const card = (inner, accent) => `<div style="background:#fff;border-radius:18px;padding:16px 18px;margin:0 0 12px${accent ? ';border-top:5px solid ' + accent : ''}">${inner}</div>`;
+  const badge = (c, n, size = 36) => `<div style="width:${size}px;height:${size}px;border-radius:${size / 2}px;background:${c};color:#fff;font-weight:700;font-size:${Math.round(size * 0.38)}px;line-height:${size}px;text-align:center">${htmlEsc(ini(n))}</div>`;
+  const block = (r) => card(`<table style="border-collapse:collapse;width:100%;margin:0 0 8px"><tr>
+      <td style="width:46px;vertical-align:middle">${badge(r.color, r.name)}</td>
+      <td style="vertical-align:middle;font-size:18px;font-weight:600">${htmlEsc(r.name)}</td>
+      <td style="vertical-align:middle;text-align:right;white-space:nowrap"><div style="font-size:18px;font-weight:700">${usd(r.wage + r.e)}</div><div style="font-size:12px;${grey}">owed</div></td></tr></table>
+    <table style="border-collapse:collapse;width:100%">
     ${rowsH(r.dayList.map(([d, h]) => [d, hrsTxt(h)]))}
-    <tr><td style="${td};${line};font-weight:600">Hours total</td><td style="${tdR};${line};font-weight:600">${hrsTxt(r.h)}${r.rate ? ` × ${usd(r.rate)} = ${usd(r.wage)}` : ''}</td></tr>
-    ${r.exList.length ? `<tr><td colspan="2" style="${td};padding-top:12px;${grey}">Expenses</td></tr>${rowsH(r.exList.map(([d, c]) => [d, usd(c)]))}<tr><td style="${td};${line};font-weight:600">Expenses total</td><td style="${tdR};${line};font-weight:600">${usd(r.e)}</td></tr>` : ''}
-    <tr><td style="${td};padding-top:10px;font-weight:700">Owed to ${htmlEsc(r.name.split(' ')[0])}</td><td style="${tdR};padding-top:10px;font-weight:700">${usd(r.wage + r.e)}</td></tr>
-    </table></div>`;
-  const totals = `<div style="margin:6px 0 0;padding:14px 16px;background:#f5f5f7;border-radius:12px;max-width:420px"><div style="font-size:18px;font-weight:600;margin:0 0 6px">Everyone</div>
-    <table style="border-collapse:collapse;width:100%">${rowsH([['Hours', hrsTxt(th)], ['Wages', usd(tw)], ['Expenses', usd(te)]])}
-    <tr><td style="${td};${line};font-weight:700">Total</td><td style="${tdR};${line};font-weight:700">${usd(tw + te)}</td></tr></table></div>`;
+    <tr><td style="${td};${line};font-weight:600">Hours</td><td style="${tdR};${line};font-weight:600">${hrsTxt(r.h)}${r.rate ? ` × ${usd(r.rate)} = ${usd(r.wage)}` : ''}</td></tr>
+    ${r.exList.length ? `<tr><td colspan="2" style="${td};padding-top:14px;font-size:13px;font-weight:600;letter-spacing:.03em;${grey}">EXPENSES</td></tr>${rowsH(r.exList.map(([d, c]) => [d, usd(c)]))}<tr><td style="${td};${line};font-weight:600">Expenses</td><td style="${tdR};${line};font-weight:600">${usd(r.e)}</td></tr>` : ''}
+    </table>`, r.color);
+  const totals = card(`<div style="font-size:18px;font-weight:600;margin:0 0 8px">Everyone</div>
+    <table style="border-collapse:collapse;width:100%">
+    ${rows.map((r) => `<tr><td style="${td}"><span style="display:inline-block;width:10px;height:10px;border-radius:5px;background:${r.color};margin-right:8px"></span>${htmlEsc(r.name)}</td><td style="${tdR}">${usd(r.wage + r.e)}</td></tr>`).join('')}
+    <tr><td style="${td};${line};${grey}">Hours</td><td style="${tdR};${line};${grey}">${hrsTxt(th)}</td></tr>
+    ${rowsH([['Wages', usd(tw)], ['Expenses', usd(te)]], grey)}
+    <tr><td style="${td};${line};padding-top:10px;font-size:18px;font-weight:700">Total</td><td style="${tdR};${line};padding-top:10px;font-size:22px;font-weight:700;color:#0071e3">${usd(tw + te)}</td></tr></table>`, '#0071e3');
   const intro = `Week of ${fmtWeek(w)}${who ? ' · ' + who : ''}`;
-  const lines = [intro];
-  if (!rows.length) lines.push('Nobody logged hours or expenses this week.');
-  const html = rows.length ? rows.map(block).join('') + totals : '';
+  const head = card(`<div style="font-size:24px;font-weight:700;line-height:1.2">Weekly summary</div><div style="margin:4px 0 0;${grey}">${htmlEsc(intro)}</div>${rows.length ? '' : '<p style="margin:10px 0 0">Nobody logged hours or expenses this week.</p>'}`);
+  const lines = [];
+  const html = head + (rows.length ? rows.map(block).join('') + totals : '');
   // plain-text copy in the same order
   const textLines = [intro, ''];
   for (const r of rows) {
