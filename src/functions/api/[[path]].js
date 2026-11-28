@@ -189,14 +189,16 @@ async function sendEmail(env, db, subject, lines, link, toKey = 'alert_email', d
   const to = (direct ? direct.join(',') : await setting(db, toKey)).split(/[,\s]+/).filter(ok);
   // family emails (summaries, alerts) copy the CC address; invites to aides don't
   const cc = direct ? [] : (await setting(db, 'email_cc')).split(/[,\s]+/).filter((x) => ok(x) && !to.some((t) => t.toLowerCase() === x.toLowerCase()));
-  if (!env.EMAIL && !env.RESEND_API_KEY) return { ok: false, error: 'Email isn’t connected yet.' };
+  // the sender address is set in Cloudflare (MAIL_FROM); the care log uses its own address, separate from any business domain
+  const cfMail = !!(env.EMAIL && env.MAIL_FROM);
+  if (!cfMail && !env.RESEND_API_KEY) return { ok: false, error: 'Email isn’t connected yet.' };
   const html0 = `${lines.map((l) => `<p>${htmlEsc(l)}</p>`).join('')}${extraHtml}`;
   if (env.EMAIL_DEBUG) return { ok: true, debug: { to, subject, html: html0 } };
   if (!to.length) return { ok: false, error: 'Add an email address on the Team tab first.' };
   const html = `<div style="font:16px/1.5 -apple-system,Helvetica,Arial,sans-serif;color:#1d1d1f">${lines.map((l) => `<p style="margin:0 0 10px">${htmlEsc(l)}</p>`).join('')}${extraHtml}<p style="margin:18px 0 0"><a href="${htmlEsc(link)}" style="background:#0071e3;color:#fff;padding:10px 18px;border-radius:980px;text-decoration:none">Open the care log</a></p></div>`;
-  if (env.EMAIL) {
+  if (cfMail) {
     try {
-      await env.EMAIL.send({ to, ...(cc.length ? { cc } : {}), from: { email: env.MAIL_FROM || 'noreply@caseyzanephotography.com', name: 'Care Log' }, replyTo: env.REPLY_TO || 'caseyzanesimons@gmail.com', subject, html, text: lines.join('\n') + '\n\n' + link,
+      await env.EMAIL.send({ to, ...(cc.length ? { cc } : {}), from: { email: env.MAIL_FROM, name: 'Care Log' }, replyTo: env.REPLY_TO || 'caseyzanesimons@gmail.com', subject, html, text: lines.join('\n') + '\n\n' + link,
         ...(attachments ? { attachments: attachments.map((a) => ({ content: a.content, filename: a.filename, type: /\.csv$/.test(a.filename) ? 'text/csv' : 'application/octet-stream', disposition: 'attachment' })) } : {}) });
       return { ok: true };
     } catch (e) {
@@ -473,7 +475,7 @@ async function route(req, db, p, url, env, ctx) {
   const who = (v) => (canApprove && v ? String(v) : me.id);
 
   switch (key) {
-    case 'GET me': return json({ user: { ...see(me), isOwner, canSchedule, canApprove, canPay, canTeam, guided: !!me.guided }, title: await title(), ...(admin ? { alertEmail: await setting(db, 'alert_email'), summaryEmail: await setting(db, 'summary_email'), emailCc: await setting(db, 'email_cc'), emailReady: !!(env.EMAIL || env.RESEND_API_KEY) } : {}) });
+    case 'GET me': return json({ user: { ...see(me), isOwner, canSchedule, canApprove, canPay, canTeam, guided: !!me.guided }, title: await title(), ...(admin ? { alertEmail: await setting(db, 'alert_email'), summaryEmail: await setting(db, 'summary_email'), emailCc: await setting(db, 'email_cc'), emailReady: !!((env.EMAIL && env.MAIL_FROM) || env.RESEND_API_KEY) } : {}) });
 
     case 'POST password': {
       if (!same(await pbkdf2(String(b.current || ''), me.salt), me.pass)) bad('Your current password isn’t right.');

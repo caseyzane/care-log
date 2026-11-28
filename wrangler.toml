@@ -19,7 +19,3 @@ crons = ["0 1 * * MON"]
 
 [observability]
 enabled = true
-
-# Cloudflare Email Service: free for sending to verified addresses (Josh and Casey)
-[[send_email]]
-name = "EMAIL"
