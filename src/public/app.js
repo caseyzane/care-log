@@ -115,7 +115,7 @@ const KA = {
   'Week': 'კვირა', 'Month': 'თვე',
   'Edit': 'რედაქტირება', 'Edited': 'შესწორებულია', 'Edit message': 'შეტყობინების შესწორება', 'Save': 'შენახვა', 'Message updated': 'შეტყობინება განახლდა', 'You can only edit your own messages.': 'მხოლოდ შენი შეტყობინებების შესწორება შეგიძლია.',
   'Care Log was updated.': 'Care Log განახლდა.',
-  'Tap anywhere to close': 'დასახურად შეეხე ნებისმიერ ადგილს',
+  'Pinch or double-tap to zoom': 'გასადიდებლად გაწიე თითებით ან ორჯერ შეეხე',
   'Now open Care Log from your home screen.': 'ახლა გახსენი Care Log მთავარი ეკრანიდან.', 'At the bottom of the screen. If you don’t see it, tap ••• first.': 'ეკრანის ქვედა ნაწილში. თუ ვერ ხედავ, ჯერ დააჭირე •••-ს.',
   'Tap “Add to Home screen” or “Install app”': 'დააჭირე „Add to Home screen“-ს ან „Install app“-ს', 'Then tap Add or Install.': 'შემდეგ დააჭირე Add-ს ან Install-ს.', 'Not now': 'ახლა არა',
   'Your schedule is ready': 'შენი განრიგი მზადაა', 'Note for the next person': 'შენიშვნა შემდეგი ადამიანისთვის', 'Nobody else is on the schedule yet.': 'განრიგში სხვა ჯერ არავინაა.',
@@ -454,13 +454,61 @@ try { if (sessionStorage.getItem('cl_updated')) { sessionStorage.removeItem('cl_
    the app to show a picture would strand people on it. */
 function viewPhoto(src, alt) {
   closePhoto();
-  document.body.insertAdjacentHTML('beforeend', `<div id="lightbox" role="dialog" aria-modal="true" aria-label="Photo"><img src="${esc(src)}" alt="${esc(alt || 'Photo')}"><button type="button" class="lbx" aria-label="Close photo">×</button><p class="lbh">Tap anywhere to close</p></div>`);
-  const lb = $('#lightbox'); let y0 = null;
-  lb.addEventListener('click', closePhoto);
-  lb.addEventListener('touchstart', (e) => { y0 = e.touches[0].clientY; }, { passive: true });
-  lb.addEventListener('touchmove', (e) => { if (y0 !== null) { const d = Math.max(0, e.touches[0].clientY - y0); $('img', lb).style.transform = `translateY(${d}px)`; lb.style.opacity = String(1 - Math.min(d / 400, 0.6)); } }, { passive: true });
-  lb.addEventListener('touchend', (e) => { const d = y0 === null ? 0 : e.changedTouches[0].clientY - y0; y0 = null; if (d > 90) closePhoto(); else { $('img', lb).style.transform = ''; lb.style.opacity = ''; } });
+  document.body.insertAdjacentHTML('beforeend', `<div id="lightbox" role="dialog" aria-modal="true" aria-label="Photo"><img src="${esc(src)}" alt="${esc(alt || 'Photo')}" draggable="false"><button type="button" class="lbx" aria-label="Close photo">×</button><p class="lbh">Pinch or double-tap to zoom</p></div>`);
+  const lb = $('#lightbox'), img = $('img', lb);
   document.documentElement.classList.add('lbopen');
+  // zoom state: scale s, offset x/y from the centre of the screen
+  let s = 1, x = 0, y = 0, g = null, lastTap = 0, lastTouch = 0;
+  const show = (anim) => { img.style.transition = anim ? 'transform .2s ease' : 'none'; img.style.transform = `translate(${x}px, ${y}px) scale(${s})`; lb.classList.toggle('zoomed', s > 1.01); };
+  const clampPan = () => { // keep the photo from sliding off screen
+    const w = img.offsetWidth, h = img.offsetHeight; // size before zooming
+    const mx = Math.max(0, (w * s - innerWidth) / 2), my = Math.max(0, (h * s - innerHeight) / 2);
+    x = Math.min(mx, Math.max(-mx, x)); y = Math.min(my, Math.max(-my, y));
+  };
+  const zoomAt = (ns, px, py) => { // zoom to ns keeping the point (px, py) under the finger
+    ns = Math.min(5, Math.max(1, ns));
+    const cx = innerWidth / 2, cy = innerHeight / 2;
+    x = px - cx - (px - cx - x) * (ns / s); y = py - cy - (py - cy - y) * (ns / s); s = ns;
+    if (s === 1) { x = 0; y = 0; }
+  };
+  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  const mid = (t) => [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2];
+  lb.addEventListener('touchstart', (e) => {
+    const t = e.touches; lastTouch = Date.now();
+    if (t.length === 2) g = { pinch: true, d: dist(t), s, m: mid(t), x, y };
+    else if (t.length === 1) g = { px: t[0].clientX, py: t[0].clientY, x, y, moved: false };
+  }, { passive: true });
+  lb.addEventListener('touchmove', (e) => {
+    if (!g) return; e.preventDefault();
+    const t = e.touches;
+    if (g.pinch && t.length === 2) {
+      const [mx, my] = mid(t); s = g.s; x = g.x + (mx - g.m[0]); y = g.y + (my - g.m[1]);
+      zoomAt(g.s * dist(t) / g.d, mx, my); show(false);
+    } else if (!g.pinch && t.length === 1) {
+      const dx = t[0].clientX - g.px, dy = t[0].clientY - g.py; if (Math.abs(dx) + Math.abs(dy) > 8) g.moved = true;
+      if (s > 1.01) { x = g.x + dx; y = g.y + dy; clampPan(); show(false); }
+      else { y = Math.max(0, dy); img.style.transition = 'none'; img.style.transform = `translateY(${y}px)`; lb.style.opacity = String(1 - Math.min(y / 400, 0.6)); }
+    }
+  }, { passive: false });
+  lb.addEventListener('touchend', (e) => {
+    if (!g) return;
+    if (g.pinch) { if (e.touches.length === 0) { if (s < 1.05) { s = 1; x = 0; y = 0; } clampPan(); show(true); g = null; } return; }
+    const t = e.changedTouches[0], wasZoomed = s > 1.01;
+    if (!wasZoomed && y > 90) { closePhoto(); return; }
+    if (!wasZoomed) { y = 0; lb.style.opacity = ''; show(true); }
+    if (!g.moved && e.target === img) { // double-tap: zoom in there, or back out
+      const now = Date.now();
+      if (now - lastTap < 320) { if (wasZoomed) { s = 1; x = 0; y = 0; } else zoomAt(2.5, t.clientX, t.clientY); clampPan(); show(true); lastTap = 0; }
+      else lastTap = now;
+    }
+    g = null;
+  });
+  // computer: double-click or scroll to zoom
+  img.addEventListener('dblclick', (e) => { if (Date.now() - lastTouch < 1000) return; // phones fire this after a double-tap too
+    if (s > 1.01) { s = 1; x = 0; y = 0; } else zoomAt(2.5, e.clientX, e.clientY); clampPan(); show(true); });
+  lb.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX, e.clientY); clampPan(); show(false); }, { passive: false });
+  // close: the ×, or a tap on the dark area around the photo (never a tap on the photo itself)
+  lb.addEventListener('click', (e) => { if (e.target === lb || e.target.closest('.lbx') || e.target.classList.contains('lbh')) closePhoto(); });
 }
 function closePhoto() { $('#lightbox')?.remove(); document.documentElement.classList.remove('lbopen'); }
 document.addEventListener('click', (e) => {

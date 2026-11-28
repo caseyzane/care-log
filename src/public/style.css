@@ -527,3 +527,7 @@ header.bar .ttabhi::after { inset: -2px -4px; }
 #lightbox .lbh { position: absolute; bottom: calc(14px + env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; color: rgba(255, 255, 255, .7); font-size: 15px; margin: 0; }
 html.lbopen { overflow: hidden; }
 .evlink { border: 0; background: none; padding: 0; font: inherit; color: var(--blue); cursor: pointer; text-align: left; }
+#lightbox { touch-action: none; overscroll-behavior: contain; }
+#lightbox img { transform-origin: center center; will-change: transform; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#lightbox.zoomed .lbh { opacity: 0; }
+#lightbox .lbh { transition: opacity .2s; pointer-events: none; }
