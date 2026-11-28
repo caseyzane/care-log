@@ -225,7 +225,8 @@ async function smtpSend(env, msg) {
     await say('QUIT', [221]).catch(() => {});
   } finally { try { await sock.close(); } catch (e) { /* already closed */ } }
 }
-async function sendEmail(env, db, subject, lines, link, toKey = 'alert_email', direct = null, extraHtml = '', attachments = null) {
+async function sendEmail(env, db, subject, lines, link, toKey = 'alert_email', direct = null, extraHtml = '', attachments = null, textLines = null) {
+  const plain = (textLines || lines).join('\n') + '\n\n' + link;
   const ok = (x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x);
   const to = (direct ? direct.join(',') : await setting(db, toKey)).split(/[,\s]+/).filter(ok);
   // family emails (summaries, alerts) copy the CC address; invites to aides don't
@@ -240,7 +241,7 @@ async function sendEmail(env, db, subject, lines, link, toKey = 'alert_email', d
   if (gmail) {
     const user = env.GMAIL_USER || 'caseyzanesimons@gmail.com';
     try {
-      await smtpSend(env, { user, pass: String(env.GMAIL_APP_PASSWORD).replace(/\s+/g, ''), from: user, to, cc, subject, html, text: lines.join('\n') + '\n\n' + link, attachments });
+      await smtpSend(env, { user, pass: String(env.GMAIL_APP_PASSWORD).replace(/\s+/g, ''), from: user, to, cc, subject, html, text: plain, attachments });
       return { ok: true };
     } catch (e) {
       console.error('gmail send failed', e.code, e.message);
@@ -250,7 +251,7 @@ async function sendEmail(env, db, subject, lines, link, toKey = 'alert_email', d
   }
   if (cfMail) {
     try {
-      await env.EMAIL.send({ to, ...(cc.length ? { cc } : {}), from: { email: env.MAIL_FROM, name: 'Care Log' }, replyTo: env.REPLY_TO || 'caseyzanesimons@gmail.com', subject, html, text: lines.join('\n') + '\n\n' + link,
+      await env.EMAIL.send({ to, ...(cc.length ? { cc } : {}), from: { email: env.MAIL_FROM, name: 'Care Log' }, replyTo: env.REPLY_TO || 'caseyzanesimons@gmail.com', subject, html, text: plain,
         ...(attachments ? { attachments: attachments.map((a) => ({ content: a.content, filename: a.filename, type: /\.csv$/.test(a.filename) ? 'text/csv' : 'application/octet-stream', disposition: 'attachment' })) } : {}) });
       return { ok: true };
     } catch (e) {
@@ -261,7 +262,7 @@ async function sendEmail(env, db, subject, lines, link, toKey = 'alert_email', d
   }
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json' },
-    body: JSON.stringify({ from: env.ALERT_FROM || 'Care Log <onboarding@resend.dev>', reply_to: env.REPLY_TO || 'caseyzanesimons@gmail.com', to, ...(cc.length ? { cc } : {}), subject, html, text: lines.join('\n') + '\n\n' + link, ...(attachments ? { attachments } : {}) }),
+    body: JSON.stringify({ from: env.ALERT_FROM || 'Care Log <onboarding@resend.dev>', reply_to: env.REPLY_TO || 'caseyzanesimons@gmail.com', to, ...(cc.length ? { cc } : {}), subject, html, text: plain, ...(attachments ? { attachments } : {}) }),
   }).catch((e) => ({ ok: false, status: 0, text: async () => String(e) }));
   if (!r.ok) {
     const t = await r.text(); console.error('email failed', r.status, t);
@@ -311,19 +312,36 @@ async function weeklySummary(env, db, w, origin) {
     if (!h && !e) continue;
     th += h; tw += wage; te += e; if (st.paid_at) tp += (st.paid_cents || 0) / 100;
     const status = st.paid_at ? `Paid ${usd((st.paid_cents || 0) / 100)}` : st.hours_ok ? 'Approved, not paid yet' : st.hours_sub ? 'Submitted, needs approval' : 'Not submitted';
-    rows.push({ name: u.name, h, wage, e, status, days: hs.map((x) => `${day(x.date)}: ${Math.round(x.hrs * 100) / 100} hrs`).join(', '), ex: ex.map((x) => `${x.description} ${usd(x.cents / 100)}`).join(', '), rate: (u.rate_cents || 0) / 100 });
+    rows.push({ name: u.name, h, wage, e, status, dayList: hs.map((x) => [day(x.date), Math.round(x.hrs * 100) / 100]), exList: ex.map((x) => [x.description || x.category || 'Expense', x.cents / 100]), days: hs.map((x) => `${day(x.date)}: ${Math.round(x.hrs * 100) / 100} hrs`).join(', '), ex: ex.map((x) => `${x.description} ${usd(x.cents / 100)}`).join(', '), rate: (u.rate_cents || 0) / 100 });
   }
   const who = await setting(db, 'title');
-  const r2 = (n) => Math.round(n * 100) / 100;
-  const lines = [`Here’s the week of ${fmtWeek(w)}${who ? ' for ' + who : ''}.`, `Total: ${r2(th)} hours, ${usd(tw)} in wages and ${usd(te)} in expenses, ${usd(tw + te)} altogether. ${tp ? usd(tp) + ' has been paid so far.' : 'Nothing has been paid yet.'}`];
+  const r2 = (n) => Math.round(n * 100) / 100, hrsTxt = (n) => `${r2(n)} hr${r2(n) === 1 ? '' : 's'}`;
+  // One block per aide, read top to bottom: hours by day, their total, their expenses. Then everyone's total.
+  const td = 'padding:3px 0;font-size:15px', tdR = td + ';text-align:right;white-space:nowrap', line = 'border-top:1px solid #d2d2d7', grey = 'color:#6e6e73';
+  const rowsH = (pairs) => pairs.map(([a, b]) => `<tr><td style="${td}">${htmlEsc(a)}</td><td style="${tdR}">${b}</td></tr>`).join('');
+  const block = (r) => `<div style="margin:0 0 22px"><div style="font-size:18px;font-weight:600;margin:0 0 6px">${htmlEsc(r.name)}</div>
+    <table style="border-collapse:collapse;width:100%;max-width:420px">
+    ${rowsH(r.dayList.map(([d, h]) => [d, hrsTxt(h)]))}
+    <tr><td style="${td};${line};font-weight:600">Hours total</td><td style="${tdR};${line};font-weight:600">${hrsTxt(r.h)}${r.rate ? ` × ${usd(r.rate)} = ${usd(r.wage)}` : ''}</td></tr>
+    ${r.exList.length ? `<tr><td colspan="2" style="${td};padding-top:12px;${grey}">Expenses</td></tr>${rowsH(r.exList.map(([d, c]) => [d, usd(c)]))}<tr><td style="${td};${line};font-weight:600">Expenses total</td><td style="${tdR};${line};font-weight:600">${usd(r.e)}</td></tr>` : ''}
+    <tr><td style="${td};padding-top:10px;font-weight:700">Owed to ${htmlEsc(r.name.split(' ')[0])}</td><td style="${tdR};padding-top:10px;font-weight:700">${usd(r.wage + r.e)}</td></tr>
+    </table></div>`;
+  const totals = `<div style="margin:6px 0 0;padding:14px 16px;background:#f5f5f7;border-radius:12px;max-width:420px"><div style="font-size:18px;font-weight:600;margin:0 0 6px">Everyone</div>
+    <table style="border-collapse:collapse;width:100%">${rowsH([['Hours', hrsTxt(th)], ['Wages', usd(tw)], ['Expenses', usd(te)]])}
+    <tr><td style="${td};${line};font-weight:700">Total</td><td style="${tdR};${line};font-weight:700">${usd(tw + te)}</td></tr></table></div>`;
+  const intro = `Week of ${fmtWeek(w)}${who ? ' · ' + who : ''}`;
+  const lines = [intro];
   if (!rows.length) lines.push('Nobody logged hours or expenses this week.');
-  const cell = 'padding:8px 10px;border-bottom:1px solid #e5e5ea;vertical-align:top;text-align:left';
-  const table = rows.length ? `<table style="border-collapse:collapse;width:100%;margin:8px 0 16px;font-size:14px"><tr style="color:#6e6e73"><th style="${cell}">Worker</th><th style="${cell}">Hours</th><th style="${cell}">Wages</th><th style="${cell}">Expenses</th><th style="${cell}">Owed</th><th style="${cell}">Status</th></tr>` +
-    rows.map((r) => `<tr><td style="${cell}"><b>${htmlEsc(r.name)}</b><div style="color:#6e6e73;font-size:12px">${htmlEsc(r.days)}${r.ex ? '<br>' + htmlEsc(r.ex) : ''}</div></td><td style="${cell}">${r2(r.h)}</td><td style="${cell}">${usd(r.wage)}</td><td style="${cell}">${usd(r.e)}</td><td style="${cell}"><b>${usd(r.wage + r.e)}</b></td><td style="${cell}">${htmlEsc(r.status)}</td></tr>`).join('') +
-    `<tr><td style="${cell}"><b>Total</b></td><td style="${cell}"><b>${r2(th)}</b></td><td style="${cell}"><b>${usd(tw)}</b></td><td style="${cell}"><b>${usd(te)}</b></td><td style="${cell}"><b>${usd(tw + te)}</b></td><td style="${cell}"></td></tr></table>` : '';
-  for (const r of rows) lines.push(`${r.name}: ${r2(r.h)} hrs × ${usd(r.rate)} = ${usd(r.wage)}${r.e ? ' + ' + usd(r.e) + ' expenses' : ''}. ${r.status}.`);
-  const textLines = lines.slice(); const htmlLines = lines.slice(0, rows.length ? 2 : 3);
-  const r = await sendEmail(env, db, `Weekly summary ${fmtWeek(w)}: ${usd(tw + te)} for ${r2(th)} hours`, htmlLines, origin + '/#week', 'summary_email', null, table);
+  const html = rows.length ? rows.map(block).join('') + totals : '';
+  // plain-text copy in the same order
+  const textLines = [intro, ''];
+  for (const r of rows) {
+    textLines.push(r.name.toUpperCase(), ...r.dayList.map(([d, h]) => `  ${d}: ${hrsTxt(h)}`), `  Hours total: ${hrsTxt(r.h)}${r.rate ? ` × ${usd(r.rate)} = ${usd(r.wage)}` : ''}`);
+    if (r.exList.length) textLines.push('  Expenses:', ...r.exList.map(([d, c]) => `    ${d}: ${usd(c)}`), `  Expenses total: ${usd(r.e)}`);
+    textLines.push(`  Owed to ${r.name.split(' ')[0]}: ${usd(r.wage + r.e)}`, '');
+  }
+  if (rows.length) textLines.push('EVERYONE', `  Hours: ${hrsTxt(th)}`, `  Wages: ${usd(tw)}`, `  Expenses: ${usd(te)}`, `  Total: ${usd(tw + te)}`);
+  const r = await sendEmail(env, db, `Weekly summary ${fmtWeek(w)}: ${usd(tw + te)} for ${r2(th)} hours`, lines, origin + '/#week', 'summary_email', null, html, null, textLines);
   return { ...r, text: textLines };
 }
 // ---- year-end summary (for the accountant) ----
