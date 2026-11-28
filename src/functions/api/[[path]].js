@@ -1,0 +1,922 @@
+// Care Log API — runs as a Cloudflare Pages Function with a D1 database bound as DB.
+class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
+const fail = (status, message) => { throw new HttpError(status, message); };
+const bad = (m) => fail(400, m);
+
+const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
+  status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
+});
+
+const enc = new TextEncoder();
+const hex = (buf) => [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, '0')).join('');
+const rand = (n = 16) => hex(crypto.getRandomValues(new Uint8Array(n)));
+const sha = async (s) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+async function pbkdf2(pw, salt) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: 100000 }, key, 256));
+}
+const same = (a, b) => { if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; };
+
+const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s + 'T00:00:00Z'));
+const isTime = (s) => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+const monday = (s) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
+const addDays = (s, n) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const text = (v, max) => String(v ?? '').trim().slice(0, max);
+const all = async (stmt) => (await stmt.all()).results || [];
+
+const SCHEMA = [
+  "CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL COLLATE NOCASE, name TEXT NOT NULL, phone TEXT DEFAULT '', role TEXT NOT NULL, salt TEXT NOT NULL, pass TEXT NOT NULL, rate_cents INTEGER DEFAULT 0, active INTEGER DEFAULT 1, created TEXT)",
+  'CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires INTEGER NOT NULL)',
+  "CREATE TABLE IF NOT EXISTS shifts (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, date TEXT NOT NULL, t_in TEXT NOT NULL, t_out TEXT NOT NULL, note TEXT DEFAULT '')",
+  'CREATE INDEX IF NOT EXISTS shifts_by_date ON shifts (date)',
+  'CREATE TABLE IF NOT EXISTS hours (user_id TEXT NOT NULL, date TEXT NOT NULL, hrs REAL NOT NULL, PRIMARY KEY (user_id, date))',
+  'CREATE TABLE IF NOT EXISTS receipts (expense_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, mime TEXT NOT NULL, data BLOB NOT NULL, created TEXT)',
+  'CREATE TABLE IF NOT EXISTS weeks (user_id TEXT NOT NULL, week TEXT NOT NULL, hours_sub TEXT, exp_sub TEXT, hours_ok TEXT, exp_ok TEXT, PRIMARY KEY (user_id, week))',
+  'CREATE TABLE IF NOT EXISTS expenses (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, date TEXT NOT NULL, week TEXT NOT NULL, cents INTEGER NOT NULL, category TEXT, description TEXT)',
+  'CREATE INDEX IF NOT EXISTS expenses_by_week ON expenses (week)',
+  'CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, at TEXT NOT NULL, tag TEXT, body TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)',
+  "CREATE TABLE IF NOT EXISTS visits (id TEXT PRIMARY KEY, name TEXT NOT NULL, date TEXT NOT NULL, time TEXT DEFAULT '', note TEXT DEFAULT '', created TEXT, created_by TEXT, acks TEXT DEFAULT '[]')",
+  "CREATE TABLE IF NOT EXISTS todos (id TEXT PRIMARY KEY, title TEXT NOT NULL, details TEXT DEFAULT '', kind TEXT DEFAULT 'task', assigned TEXT DEFAULT '', due TEXT DEFAULT '', done_at TEXT, done_by TEXT, created TEXT, created_by TEXT)",
+  'CREATE TABLE IF NOT EXISTS login_fail (username TEXT NOT NULL, at INTEGER NOT NULL)',
+];
+let schemaReady = false;
+const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, user_id TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created TEXT)', "ALTER TABLE users ADD COLUMN color TEXT DEFAULT ''", 'CREATE TABLE IF NOT EXISTS carry (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires INTEGER NOT NULL)', "ALTER TABLE users ADD COLUMN email TEXT DEFAULT ''", 'CREATE TABLE IF NOT EXISTS chat_photos (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL)', 'CREATE TABLE IF NOT EXISTS chat_reads (user_id TEXT PRIMARY KEY, last_at TEXT)', 'ALTER TABLE users ADD COLUMN works INTEGER DEFAULT 0', 'ALTER TABLE notes ADD COLUMN to_user TEXT', 'ALTER TABLE notes ADD COLUMN seen_at TEXT',
+  'CREATE TABLE IF NOT EXISTS chat (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, at TEXT NOT NULL, body TEXT NOT NULL)',
+  "CREATE TABLE IF NOT EXISTS invites (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT DEFAULT '', phone TEXT DEFAULT '', rate_cents INTEGER DEFAULT 0, zelle TEXT DEFAULT '', created TEXT, created_by TEXT, expires INTEGER, used_at TEXT)",
+  "ALTER TABLE users ADD COLUMN zelle TEXT DEFAULT ''", 'ALTER TABLE users ADD COLUMN can_pay INTEGER DEFAULT 0', 'ALTER TABLE weeks ADD COLUMN paid_at TEXT', 'ALTER TABLE weeks ADD COLUMN paid_cents INTEGER', 'ALTER TABLE weeks ADD COLUMN paid_by TEXT', "UPDATE users SET role = 'owner' WHERE id = (SELECT id FROM users WHERE role = 'admin' ORDER BY created LIMIT 1) AND NOT EXISTS (SELECT 1 FROM users WHERE role = 'owner')",
+  "UPDATE users SET role = 'payer' WHERE can_pay = 1 AND role = 'admin'", "ALTER TABLE chat ADD COLUMN to_ids TEXT DEFAULT ''", 'ALTER TABLE chat ADD COLUMN photo INTEGER DEFAULT 0', 'ALTER TABLE notes ADD COLUMN photo INTEGER DEFAULT 0', 'CREATE TABLE IF NOT EXISTS note_photos (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL)',
+  "CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT DEFAULT 'Appointment', date TEXT NOT NULL, time TEXT DEFAULT '', place TEXT DEFAULT '', note TEXT DEFAULT '', created TEXT, created_by TEXT)", 'ALTER TABLE users ADD COLUMN guided INTEGER DEFAULT 0',
+  "ALTER TABLE users ADD COLUMN lang TEXT DEFAULT 'en'", "ALTER TABLE invites ADD COLUMN lang TEXT DEFAULT 'en'",
+  'CREATE TABLE IF NOT EXISTS tr_cache (k TEXT PRIMARY KEY, out TEXT NOT NULL, at TEXT)', "ALTER TABLE invites ADD COLUMN role TEXT DEFAULT 'aide'", "ALTER TABLE chat ADD COLUMN edited TEXT DEFAULT ''"
+];
+async function ensureSchema(db) {
+  if (schemaReady) return;
+  await db.batch(SCHEMA.map((s) => db.prepare(s)));
+  for (const m of MIGRATIONS) { try { await db.prepare(m).run(); } catch (e) { /* column already there */ } }
+  schemaReady = true;
+}
+
+const COOKIE = 'cl_sid';
+const MAX_AGE = 30 * 86400;
+const cookieToken = (req) => { const m = (req.headers.get('cookie') || '').match(/(?:^|;\s*)cl_sid=([a-f0-9]{64})/); return m ? m[1] : null; };
+const cookie = (token, age) => `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
+async function startSession(db, uid) {
+  const token = rand(32);
+  await db.prepare('INSERT INTO sessions (id, user_id, expires) VALUES (?, ?, ?)').bind(await sha(token), uid, Date.now() + MAX_AGE * 1000).run();
+  return cookie(token, MAX_AGE);
+}
+async function currentUser(db, req) {
+  const t = cookieToken(req); if (!t) return null;
+  return db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.expires > ? AND u.active = 1').bind(await sha(t), Date.now()).first();
+}
+// Everyone gets their own color for the schedule and calendar. Kept once given, never shared while there are colors left.
+const PALETTE = ['#0071e3', '#34a853', '#ff9500', '#af52de', '#ff2d55', '#30b0c7', '#a2845e', '#5856d6', '#e5484d', '#0f9d8a', '#d97706', '#c026d3'];
+async function ensureColors(db) {
+  const us = (await db.prepare('SELECT id, color FROM users WHERE active = 1 ORDER BY rowid').all()).results;
+  const used = new Set(us.map((u) => u.color).filter(Boolean)), todo = us.filter((u) => !u.color);
+  if (!todo.length) return;
+  let i = 0;
+  await db.batch(todo.map((u) => {
+    let c = PALETTE.find((x) => !used.has(x)) || PALETTE[i++ % PALETTE.length]; used.add(c);
+    return db.prepare('UPDATE users SET color = ? WHERE id = ?').bind(c, u.id);
+  }));
+}
+/* ---------- push notifications (Web Push, RFC 8291 + VAPID). Free: the phone's own push service delivers them. ---------- */
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = (s) => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(s).length + 3) % 4)), (c) => c.charCodeAt(0));
+const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
+const te = (s) => new TextEncoder().encode(s);
+async function vapidKeys(db) {
+  let v = await setting(db, 'vapid');
+  if (!v) {
+    const k = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    v = JSON.stringify({ pub: b64u(await crypto.subtle.exportKey('raw', k.publicKey)), jwk: await crypto.subtle.exportKey('jwk', k.privateKey) });
+    await db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING').bind('vapid', v).run();
+    v = await setting(db, 'vapid');
+  }
+  return JSON.parse(v);
+}
+const hkdf = async (salt, ikm, info, bits) => new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']), bits));
+async function encryptPush(sub, text) {
+  const ua = unb64u(sub.p256dh), auth = unb64u(sub.auth);
+  const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const asPub = new Uint8Array(await crypto.subtle.exportKey('raw', eph.publicKey));
+  const uaKey = await crypto.subtle.importKey('raw', ua, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, eph.privateKey, 256));
+  const ikm = await hkdf(auth, shared, cat(te('WebPush: info\0'), ua, asPub), 256);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdf(salt, ikm, te('Content-Encoding: aes128gcm\0'), 128), nonce = await hkdf(salt, ikm, te('Content-Encoding: nonce\0'), 96);
+  const key = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, key, cat(te(text), new Uint8Array([2]))));
+  return cat(salt, new Uint8Array([0, 0, 16, 0]), new Uint8Array([65]), asPub, ct);
+}
+async function vapidAuth(keys, endpoint, origin) {
+  const aud = new URL(endpoint).origin;
+  const head = b64u(te(JSON.stringify({ typ: 'JWT', alg: 'ES256' }))), body = b64u(te(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: origin })));
+  const pk = await crypto.subtle.importKey('jwk', keys.jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pk, te(head + '.' + body));
+  return `vapid t=${head}.${body}.${b64u(sig)}, k=${keys.pub}`;
+}
+// items: [{ user, title, body, url, tag }]
+async function pushTo(db, origin, items) {
+  try {
+    items = items.filter((x) => x && x.user);
+    if (!items.length) return;
+    const ids = [...new Set(items.map((x) => x.user))];
+    const subs = await all(db.prepare(`SELECT * FROM push_subs WHERE user_id IN (${ids.map(() => '?').join(',')})`).bind(...ids));
+    if (!subs.length) return;
+    const keys = await vapidKeys(db);
+    await Promise.allSettled(subs.flatMap((sub) => items.filter((x) => x.user === sub.user_id).map(async (x) => {
+      const r = await fetch(sub.endpoint, { method: 'POST', body: await encryptPush(sub, JSON.stringify({ title: x.title, body: String(x.body || '').slice(0, 400), url: x.url || '/', tag: x.tag || '' })),
+        headers: { authorization: await vapidAuth(keys, sub.endpoint, origin), 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '86400', urgency: 'high' } });
+      if (r.status === 404 || r.status === 410) await db.prepare('DELETE FROM push_subs WHERE endpoint = ?').bind(sub.endpoint).run();
+    })));
+  } catch (e) { /* a notification failing must never break the action that caused it */ }
+}
+const pub = (u) => ({ id: u.id, username: u.username, name: u.name, phone: u.phone || '', email: u.email || '', role: u.role, rate: (u.rate_cents || 0) / 100, active: !!u.active, zelle: u.zelle || '', works: u.role === 'aide' || !!u.works, lang: u.lang === 'ka' ? 'ka' : 'en', color: u.color || '' });
+const ROLES = ['owner', 'admin', 'payer', 'aide'];
+const payStatus = (s) => ({ paid_at: s.paid_at || null, paid_amount: s.paid_cents != null ? s.paid_cents / 100 : null, paid_by: s.paid_by || null });
+
+// Usernames are people's first and last names; spaces and capitals don't matter.
+const uname = (v) => String(v ?? '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 40);
+async function createUser(db, b, role) {
+  const name = text(b.name, 60), username = uname(b.username || b.name), pw = String(b.password || '');
+  if (!name) bad('Enter a name.');
+  if (!/^[\p{L}\p{N}][\p{L}\p{N}\p{M}._' -]{2,39}$/u.test(username)) bad('Use your first and last name as your username.');
+  if (pw.length < 8) bad('Passwords need at least 8 characters.');
+  if (await db.prepare('SELECT 1 FROM users WHERE username = ?').bind(username).first()) fail(409, 'That username is already taken.');
+  const id = rand(8), salt = rand(16);
+  const rate = Math.round(Math.max(0, Math.min(1000, Number(b.rate) || 0)) * 100);
+  await db.prepare('INSERT INTO users (id, username, name, phone, role, salt, pass, rate_cents, active, created, zelle) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)')
+    .bind(id, username, name, text(b.phone, 30), role, salt, await pbkdf2(pw, salt), rate, new Date().toISOString(), text(b.zelle, 100)).run();
+  return db.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
+}
+const weekStatus = async (db, uid, w) => (await db.prepare('SELECT * FROM weeks WHERE user_id = ? AND week = ?').bind(uid, w).first()) || {};
+async function setWeek(db, uid, w, fields) {
+  await db.prepare('INSERT OR IGNORE INTO weeks (user_id, week) VALUES (?, ?)').bind(uid, w).run();
+  const cols = Object.keys(fields).filter((k) => ['hours_sub', 'exp_sub', 'hours_ok', 'exp_ok'].includes(k));
+  if (cols.length) await db.prepare(`UPDATE weeks SET ${cols.map((c) => c + ' = ?').join(', ')} WHERE user_id = ? AND week = ?`).bind(...cols.map((c) => fields[c]), uid, w).run();
+}
+const KIND = { hours: ['hours_sub', 'hours_ok', 'approved'], exp: ['exp_sub', 'exp_ok', 'paid'] };
+
+export async function onRequest(ctx) {
+  const { request: req, env } = ctx;
+  try {
+    if (!env.DB) return json({ error: 'The database is not connected. Add a D1 binding named DB.' }, 500);
+    const url = new URL(req.url);
+    if (req.method !== 'GET') {
+      const origin = req.headers.get('origin');
+      if (origin && origin !== url.origin) fail(403, 'Blocked.');
+      if (!(req.headers.get('content-type') || '').includes('application/json')) fail(415, 'Bad request.');
+    }
+    await ensureSchema(env.DB);
+    return await route(req, env.DB, [].concat(ctx.params.path || []), url, env, ctx);
+  } catch (e) {
+    if (e instanceof HttpError) return json({ error: e.message }, e.status);
+    console.error(e);
+    return json({ error: 'Something went wrong on the server.' }, 500);
+  }
+}
+
+// ---- email alerts (Resend) ----
+const DEFAULTS = { title: 'Lisina', summary_email: 'simonsays@nyc.rr.com', alert_email: 'simonsays@nyc.rr.com', email_cc: 'caseyzanesimons@gmail.com' };
+const setting = async (db, k) => { const r = await db.prepare('SELECT value FROM settings WHERE key = ?').bind(k).first(); return r ? r.value : (DEFAULTS[k] || ''); };
+const putSetting = (db, k, v) => db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').bind(k, v).run();
+const htmlEsc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+async function sendEmail(env, db, subject, lines, link, toKey = 'alert_email', direct = null, extraHtml = '', attachments = null) {
+  const ok = (x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x);
+  const to = (direct ? direct.join(',') : await setting(db, toKey)).split(/[,\s]+/).filter(ok);
+  // family emails (summaries, alerts) copy the CC address; invites to aides don't
+  const cc = direct ? [] : (await setting(db, 'email_cc')).split(/[,\s]+/).filter((x) => ok(x) && !to.some((t) => t.toLowerCase() === x.toLowerCase()));
+  if (!env.RESEND_API_KEY) return { ok: false, error: 'Email isn’t connected yet. Add RESEND_API_KEY in Cloudflare (see the README).' };
+  const html0 = `${lines.map((l) => `<p>${htmlEsc(l)}</p>`).join('')}${extraHtml}`;
+  if (env.EMAIL_DEBUG) return { ok: true, debug: { to, subject, html: html0 } };
+  if (!to.length) return { ok: false, error: 'Add an email address on the Team tab first.' };
+  const html = `<div style="font:16px/1.5 -apple-system,Helvetica,Arial,sans-serif;color:#1d1d1f">${lines.map((l) => `<p style="margin:0 0 10px">${htmlEsc(l)}</p>`).join('')}${extraHtml}<p style="margin:18px 0 0"><a href="${htmlEsc(link)}" style="background:#0071e3;color:#fff;padding:10px 18px;border-radius:980px;text-decoration:none">Open the care log</a></p></div>`;
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json' },
+    body: JSON.stringify({ from: env.ALERT_FROM || 'Care Log <onboarding@resend.dev>', to, ...(cc.length ? { cc } : {}), subject, html, text: lines.join('\n') + '\n\n' + link, ...(attachments ? { attachments } : {}) }),
+  }).catch((e) => ({ ok: false, status: 0, text: async () => String(e) }));
+  if (!r.ok) {
+    const t = await r.text(); console.error('email failed', r.status, t);
+    if (!r.status) return { ok: false, error: 'Couldn’t reach the email service. Try again in a minute.' };
+    if (r.status === 401 || r.status === 403) return { ok: false, error: 'Resend rejected the key or address. With Resend’s free test sender, alerts can only go to the email you signed up to Resend with.' };
+    return { ok: false, error: 'The email service returned an error (' + r.status + ').' };
+  }
+  return { ok: true };
+}
+// ---- text messages (Twilio, optional) ----
+const toE164 = (p) => { const d = String(p || '').replace(/\D/g, ''); return d.length === 10 ? '+1' + d : d.length === 11 && d[0] === '1' ? '+' + d : ''; };
+async function sendText(env, to, body) {
+  if (!env.TWILIO_SID || !env.TWILIO_TOKEN || !env.TWILIO_FROM) return { ok: false, off: true };
+  const num = toE164(to); if (!num) return { ok: false };
+  const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${env.TWILIO_SID}/Messages.json`, {
+    method: 'POST', headers: { authorization: 'Basic ' + btoa(env.TWILIO_SID + ':' + env.TWILIO_TOKEN), 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ To: num, From: env.TWILIO_FROM, Body: body }),
+  }).catch(() => ({ ok: false }));
+  if (!r.ok) console.error('text failed', r.status);
+  return { ok: !!r.ok };
+}
+const fmtWeek = (w) => { const a = new Date(w + 'T00:00:00Z'), b = new Date(addDays(w, 6) + 'T00:00:00Z'), m = (d) => d.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }); return `${m(a)} ${a.getUTCDate()} – ${m(a) === m(b) ? '' : m(b) + ' '}${b.getUTCDate()}`; };
+const usd = (n) => '$' + n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+// base64 data URL → bytes (receipt photos, compressed on the phone first)
+function decodePhoto(dataUrl) {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
+  if (!m) bad('That photo couldn’t be read. Try taking it again.');
+  const bin = atob(m[2]); if (bin.length > 1800000) bad('That photo is too large. Try again a little further away.');
+  const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return { mime: m[1], bytes };
+}
+
+// ---- weekly summary ----
+async function weeklySummary(env, db, w, origin) {
+  const end = addDays(w, 6);
+  const workers = await all(db.prepare("SELECT * FROM users u WHERE (u.role = 'aide' OR u.works = 1) AND u.active = 1 ORDER BY u.name"));
+  const hours = await all(db.prepare('SELECT * FROM hours WHERE date >= ? AND date <= ? ORDER BY date').bind(w, end));
+  const exps = await all(db.prepare('SELECT * FROM expenses WHERE week = ? ORDER BY date').bind(w));
+  const weeks = await all(db.prepare('SELECT * FROM weeks WHERE week = ?').bind(w));
+  const day = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  let th = 0, tw = 0, te = 0, tp = 0;
+  const rows = [];
+  for (const u of workers) {
+    const hs = hours.filter((h) => h.user_id === u.id), ex = exps.filter((e) => e.user_id === u.id), st = weeks.find((x) => x.user_id === u.id) || {};
+    const h = hs.reduce((a, x) => a + x.hrs, 0), wage = h * (u.rate_cents || 0) / 100, e = ex.reduce((a, x) => a + x.cents, 0) / 100;
+    if (!h && !e) continue;
+    th += h; tw += wage; te += e; if (st.paid_at) tp += (st.paid_cents || 0) / 100;
+    const status = st.paid_at ? `Paid ${usd((st.paid_cents || 0) / 100)}` : st.hours_ok ? 'Approved, not paid yet' : st.hours_sub ? 'Submitted, needs approval' : 'Not submitted';
+    rows.push({ name: u.name, h, wage, e, status, days: hs.map((x) => `${day(x.date)}: ${Math.round(x.hrs * 100) / 100} hrs`).join(', '), ex: ex.map((x) => `${x.description} ${usd(x.cents / 100)}`).join(', '), rate: (u.rate_cents || 0) / 100 });
+  }
+  const who = await setting(db, 'title');
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const lines = [`Here’s the week of ${fmtWeek(w)}${who ? ' for ' + who : ''}.`, `Total: ${r2(th)} hours, ${usd(tw)} in wages and ${usd(te)} in expenses, ${usd(tw + te)} altogether. ${tp ? usd(tp) + ' has been paid so far.' : 'Nothing has been paid yet.'}`];
+  if (!rows.length) lines.push('Nobody logged hours or expenses this week.');
+  const cell = 'padding:8px 10px;border-bottom:1px solid #e5e5ea;vertical-align:top;text-align:left';
+  const table = rows.length ? `<table style="border-collapse:collapse;width:100%;margin:8px 0 16px;font-size:14px"><tr style="color:#6e6e73"><th style="${cell}">Worker</th><th style="${cell}">Hours</th><th style="${cell}">Wages</th><th style="${cell}">Expenses</th><th style="${cell}">Owed</th><th style="${cell}">Status</th></tr>` +
+    rows.map((r) => `<tr><td style="${cell}"><b>${htmlEsc(r.name)}</b><div style="color:#6e6e73;font-size:12px">${htmlEsc(r.days)}${r.ex ? '<br>' + htmlEsc(r.ex) : ''}</div></td><td style="${cell}">${r2(r.h)}</td><td style="${cell}">${usd(r.wage)}</td><td style="${cell}">${usd(r.e)}</td><td style="${cell}"><b>${usd(r.wage + r.e)}</b></td><td style="${cell}">${htmlEsc(r.status)}</td></tr>`).join('') +
+    `<tr><td style="${cell}"><b>Total</b></td><td style="${cell}"><b>${r2(th)}</b></td><td style="${cell}"><b>${usd(tw)}</b></td><td style="${cell}"><b>${usd(te)}</b></td><td style="${cell}"><b>${usd(tw + te)}</b></td><td style="${cell}"></td></tr></table>` : '';
+  for (const r of rows) lines.push(`${r.name}: ${r2(r.h)} hrs × ${usd(r.rate)} = ${usd(r.wage)}${r.e ? ' + ' + usd(r.e) + ' expenses' : ''}. ${r.status}.`);
+  const textLines = lines.slice(); const htmlLines = lines.slice(0, rows.length ? 2 : 3);
+  const r = await sendEmail(env, db, `Weekly summary ${fmtWeek(w)}: ${usd(tw + te)} for ${r2(th)} hours`, htmlLines, origin + '/#week', 'summary_email', null, table);
+  return { ...r, text: textLines };
+}
+// ---- year-end summary (for the accountant) ----
+async function yearlyReport(db, y) {
+  const from = `${y}-01-01`, to = `${y}-12-31`;
+  const users = await all(db.prepare("SELECT * FROM users u WHERE u.role = 'aide' OR u.works = 1 ORDER BY u.name"));
+  const hrs = await all(db.prepare('SELECT user_id, SUM(hrs) AS h, COUNT(*) AS d FROM hours WHERE date >= ? AND date <= ? GROUP BY user_id').bind(from, to));
+  const exp = await all(db.prepare('SELECT user_id, SUM(cents) AS c FROM expenses WHERE date >= ? AND date <= ? GROUP BY user_id').bind(from, to));
+  const paid = await all(db.prepare('SELECT user_id, SUM(paid_cents) AS c, COUNT(*) AS n FROM weeks WHERE paid_at IS NOT NULL AND week >= ? AND week <= ? GROUP BY user_id').bind(addDays(from, -6), to));
+  const rows = users.map((u) => {
+    const h = hrs.find((x) => x.user_id === u.id) || {}, e = (exp.find((x) => x.user_id === u.id) || {}).c || 0, pd = paid.find((x) => x.user_id === u.id) || {};
+    const hours = Math.round((h.h || 0) * 100) / 100, wages = hours * (u.rate_cents || 0) / 100;
+    return { name: u.name, phone: u.phone || '', email: u.email || '', zelle: u.zelle || '', rate: (u.rate_cents || 0) / 100, days: h.d || 0, hours, wages, expenses: e / 100, paid: (pd.c || 0) / 100, paidWeeks: pd.n || 0 };
+  }).filter((r) => r.hours || r.expenses || r.paid);
+  const t = rows.reduce((a, r) => ({ hours: a.hours + r.hours, wages: a.wages + r.wages, expenses: a.expenses + r.expenses, paid: a.paid + r.paid }), { hours: 0, wages: 0, expenses: 0, paid: 0 });
+  const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
+  const csv = ['Worker,Phone,Email,Zelle,Hourly rate,Days worked,Hours,Wages (hours x rate),Expense reimbursements (not wages),Total sent by Zelle (wages + reimbursements),Weeks paid']
+    .concat(rows.map((r) => [q(r.name), q(r.phone), q(r.email), q(r.zelle), r.rate.toFixed(2), r.days, r.hours, r.wages.toFixed(2), r.expenses.toFixed(2), r.paid.toFixed(2), r.paidWeeks].join(',')))
+    .concat([['"Total"', '', '', '', '', '', Math.round(t.hours * 100) / 100, t.wages.toFixed(2), t.expenses.toFixed(2), t.paid.toFixed(2), ''].join(',')]).join('\r\n');
+  return { rows, t, csv };
+}
+async function yearlySummary(env, db, y, origin) {
+  const { rows, t, csv } = await yearlyReport(db, y), who = await setting(db, 'title');
+  const lines = [`Here’s the year-end summary for ${y}${who ? ', for ' + who + '’s care' : ''}. The spreadsheet is attached, ready to forward to the accountant.`,
+    `Wages: ${usd(t.wages)} for ${Math.round(t.hours * 100) / 100} hours. Expense reimbursements, kept separate because they aren’t wages: ${usd(t.expenses)}. Total sent by Zelle: ${usd(t.paid)}.`];
+  if (!rows.length) lines.push('Nobody logged hours or expenses this year.');
+  const cell = 'padding:8px 10px;border-bottom:1px solid #e5e5ea;text-align:left';
+  const table = rows.length ? `<table style="border-collapse:collapse;width:100%;margin:8px 0 16px;font-size:14px"><tr style="color:#6e6e73"><th style="${cell}">Worker</th><th style="${cell}">Hours</th><th style="${cell}">Wages</th><th style="${cell}">Reimbursed expenses</th><th style="${cell}">Sent by Zelle</th></tr>` +
+    rows.map((r) => `<tr><td style="${cell}"><b>${htmlEsc(r.name)}</b><div style="color:#6e6e73;font-size:12px">${r.days} days · ${usd(r.rate)}/hr</div></td><td style="${cell}">${r.hours}</td><td style="${cell}"><b>${usd(r.wages)}</b></td><td style="${cell}">${usd(r.expenses)}</td><td style="${cell}">${usd(r.paid)}</td></tr>`).join('') +
+    `<tr><td style="${cell}"><b>Total</b></td><td style="${cell}"><b>${Math.round(t.hours * 100) / 100}</b></td><td style="${cell}"><b>${usd(t.wages)}</b></td><td style="${cell}"><b>${usd(t.expenses)}</b></td><td style="${cell}"><b>${usd(t.paid)}</b></td></tr></table><p style="color:#6e6e73;font-size:13px">Wages use each worker’s current hourly rate.</p>` : '';
+  const att = [{ filename: `care-log-${y}-wages.csv`, content: btoa(unescape(encodeURIComponent(csv))) }];
+  return sendEmail(env, db, `${y} year-end summary: ${usd(t.wages)} in wages`, lines, origin + '/#week', 'summary_email', null, table, att);
+}
+
+export async function runWeekly(env) {
+  const db = env.DB; await ensureSchema(db);
+  const now = new Date(), origin0 = env.SITE_URL || 'https://care-log.caseyzane.workers.dev', py = now.getUTCFullYear() - 1;
+  if (now.getUTCMonth() === 0 && (await setting(db, 'yearly_sent')) !== String(py)) { const yr = await yearlySummary(env, db, py, origin0); if (yr.ok) await putSetting(db, 'yearly_sent', String(py)); }
+  const w = monday(addDays(new Date().toISOString().slice(0, 10), -1));
+  if ((await setting(db, 'summary_week')) === w) return;
+  const origin = env.SITE_URL || 'https://care-log.caseyzane.workers.dev';
+  const r = await weeklySummary(env, db, w, origin);
+  if (r.ok) await putSetting(db, 'summary_week', w);
+}
+
+// ---- read a receipt photo (Cloudflare Workers AI, optional) ----
+/* ---- translation between English and Georgian (Workers AI), cached in D1 ---- */
+const KA = new RegExp('[\\u10A0-\\u10FF]');
+const okTr = (out, to) => !!out && (to === 'ka' ? KA.test(out) : /[A-Za-z]/.test(out) && !KA.test(out));
+async function aiTranslate(env, t, to) {
+  const from = to === 'en' ? 'ka' : 'en', L = { en: 'English', ka: 'Georgian' };
+  try {
+    const r = await env.AI.run('@cf/meta/llama-4-scout-17b-16e-instruct', { messages: [
+      { role: 'system', content: `You translate short messages written by a home care team looking after an elderly woman. Translate the user's text from ${L[from]} to ${L[to]}. Keep people's names, numbers, times and money amounts exactly as they are. Keep the tone plain and friendly. Reply with only the translation.` },
+      { role: 'user', content: t }], max_tokens: 1000, temperature: 0 });
+    const o = String(typeof r?.response === 'string' ? r.response : r?.response?.text || r?.result?.response || '').trim().replace(new RegExp('^["\\u201C]|["\\u201D]$', 'g'), '');
+    if (okTr(o, to)) return o;
+  } catch (e) { /* fall back below */ }
+  try {
+    const r = await env.AI.run('@cf/meta/m2m100-1.2b', { text: t, source_lang: from, target_lang: to });
+    const o = String(r?.translated_text || '').trim();
+    if (okTr(o, to) && !/^ERROR/.test(o)) return o;
+  } catch (e) { /* give up */ }
+  return null;
+}
+async function translate(env, db, texts, to) {
+  const out = [];
+  for (const t of texts) {
+    const src = String(t || '').slice(0, 2000);
+    const needs = to === 'en' ? KA.test(src) : /[A-Za-z]{2}/.test(src) && !KA.test(src);
+    if (!src.trim() || !needs || !env.AI) { out.push(src); continue; }
+    const k = await sha(to + '|' + src);
+    const hit = await db.prepare('SELECT out FROM tr_cache WHERE k = ?').bind(k).first();
+    if (hit) { out.push(hit.out); continue; }
+    const o = await aiTranslate(env, src, to);
+    if (o) await db.prepare('INSERT OR REPLACE INTO tr_cache (k, out, at) VALUES (?, ?, ?)').bind(k, o, new Date().toISOString()).run();
+    out.push(o || src);
+  }
+  return out;
+}
+const trOne = async (env, db, t, to) => (to === 'ka' ? (await translate(env, db, [t], 'ka'))[0] : t);
+
+async function readReceipt(env, dataUrl) {
+  if (!env.AI) return null;
+  const prompt = 'This is a photo of a store receipt. Reply with only JSON like {"total": 12.34, "store": "CVS", "date": "2026-11-26"}. "total" is the final amount paid as a number. Use null for anything you cannot read.';
+  const tries = [
+    () => env.AI.run('@cf/meta/llama-4-scout-17b-16e-instruct', { messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: dataUrl } }] }], max_tokens: 200 }),
+    () => env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', { messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: dataUrl } }] }], max_tokens: 200 }),
+    () => { const bin = atob(dataUrl.split(',')[1]); return env.AI.run('@cf/llava-hf/llava-1.5-7b-hf', { image: Array.from(bin, (c) => c.charCodeAt(0)), prompt, max_tokens: 200 }); },
+  ];
+  for (const t of tries) {
+    try {
+      const r = await t(); const out = String(r?.response ?? r?.description ?? (typeof r === 'string' ? r : JSON.stringify(r || '')));
+      let j = null; const m = out.match(/\{[\s\S]*\}/); if (m) { try { j = JSON.parse(m[0]); } catch (e) { j = null; } }
+      let total = j && j.total != null ? Number(String(j.total).replace(/[^0-9.]/g, '')) : null;
+      if (!(total > 0)) { const mm = out.match(/total[^0-9]{0,20}(\d+[.,]\d{2})/i); total = mm ? Number(mm[1].replace(',', '.')) : null; }
+      if (total > 0 && total < 100000) return { total: Math.round(total * 100) / 100, store: j && typeof j.store === 'string' ? j.store.slice(0, 60) : '', date: j && isDate(j.date) ? j.date : '' };
+    } catch (e) { console.error('receipt read failed', String(e)); }
+  }
+  return null;
+}
+
+async function route(req, db, p, url, env, ctx) {
+  const key = req.method + ' ' + (p[0] || '');
+  const q = url.searchParams;
+  const b = req.method === 'GET' ? {} : await req.json().catch(() => bad('Bad request.'));
+  const userCount = async () => (await db.prepare('SELECT COUNT(*) AS n FROM users').first()).n;
+  const title = () => setting(db, 'title');
+
+  // ---- public ----
+  if (key === 'GET status') return json({ needsSetup: !(await userCount()), title: await title() });
+  if (key === 'POST setup') {
+    if (await userCount()) fail(403, 'This site is already set up.');
+    const u = await createUser(db, b, 'owner');
+    return json({ user: pub(u) }, 200, { 'set-cookie': await startSession(db, u.id) });
+  }
+  // The home screen app on an iPhone doesn't share Safari's sign-in, so the install
+  // screen hands it a one-time key in its start address. Used once, gone in a day.
+  if (key === 'GET manifest') {
+    const k = String(q.get('k') || '');
+    return new Response(JSON.stringify({ name: 'Care Log', short_name: 'Care Log', start_url: /^[a-f0-9]{64}$/.test(k) ? '/?k=' + k : '/', scope: '/', display: 'standalone', background_color: '#f5f5f7', theme_color: '#f5f5f7',
+      icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] }), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'no-store' } });
+  }
+  if (key === 'POST carryin') {
+    const k = String(b.k || '');
+    if (!/^[a-f0-9]{64}$/.test(k)) fail(400, 'This link isn’t valid.');
+    const id = await sha(k);
+    const c = await db.prepare('SELECT c.user_id FROM carry c JOIN users u ON u.id = c.user_id WHERE c.id = ? AND c.expires > ? AND u.active = 1').bind(id, Date.now()).first();
+    await db.prepare('DELETE FROM carry WHERE id = ? OR expires < ?').bind(id, Date.now()).run();
+    if (!c) fail(410, 'Please sign in.');
+    return json({ ok: true }, 200, { 'set-cookie': await startSession(db, c.user_id) });
+  }
+  if (key === 'POST login') {
+    const username = uname(b.username), pw = String(b.password || '');
+    const since = Date.now() - 15 * 60 * 1000;
+    const fails = (await db.prepare('SELECT COUNT(*) AS n FROM login_fail WHERE username = ? AND at > ?').bind(username, since).first()).n;
+    if (fails >= 8) fail(429, 'Too many tries. Wait 15 minutes, or ask the family to reset your password.');
+    // either their username or their first and last name signs them in
+    const cands = (await db.prepare("SELECT * FROM users WHERE active = 1 AND (username = ? OR lower(replace(trim(name), '  ', ' ')) = ?) LIMIT 5").bind(username, username).all()).results;
+    let u = null;
+    for (const c of cands) if (same(await pbkdf2(pw, c.salt), c.pass)) { u = c; break; }
+    if (!cands.length) await pbkdf2(pw, 'no-user-salt');
+    if (!u) {
+      await db.prepare('INSERT INTO login_fail (username, at) VALUES (?, ?)').bind(username, Date.now()).run();
+      fail(401, 'That name and password don’t match.');
+    }
+    await db.batch([
+      db.prepare('DELETE FROM login_fail WHERE username = ? OR at < ?').bind(username, since),
+      db.prepare('DELETE FROM sessions WHERE expires < ?').bind(Date.now()),
+    ]);
+    return json({ user: pub(u) }, 200, { 'set-cookie': await startSession(db, u.id) });
+  }
+  if (key === 'GET invite' || key === 'POST join') {
+    const tok = String((key === 'GET invite' ? p[1] : b.token) || '');
+    if (!/^[a-f0-9]{48}$/.test(tok)) fail(404, 'This invite link isn’t valid.');
+    const inv = await db.prepare('SELECT * FROM invites WHERE id = ?').bind(await sha(tok)).first();
+    if (!inv || inv.used_at) fail(410, 'This invite has already been used. Sign in instead, or ask Josh for a new link.');
+    if (inv.expires < Date.now()) fail(410, 'This invite has expired. Ask Josh to send a new one.');
+    if (key === 'GET invite') return json({ name: inv.name, title: await title(), lang: inv.lang === 'ka' ? 'ka' : 'en' });
+    const role = inv.role === 'admin' ? 'admin' : 'aide';
+    const u = await createUser(db, { name: inv.name, username: b.username, password: b.password, phone: inv.phone, rate: inv.rate_cents / 100, zelle: inv.zelle }, role);
+    if (role === 'admin') await db.prepare('UPDATE users SET works = 1 WHERE id = ?').bind(u.id).run();
+    await db.batch([db.prepare('UPDATE users SET email = ?, lang = ? WHERE id = ?').bind(inv.email || '', (b.lang || inv.lang) === 'ka' ? 'ka' : 'en', u.id), db.prepare('UPDATE invites SET used_at = ? WHERE id = ?').bind(new Date().toISOString(), inv.id)]);
+    return json({ user: pub({ ...u, works: role === 'admin' ? 1 : u.works, lang: (b.lang || inv.lang) === 'ka' ? 'ka' : 'en' }) }, 200, { 'set-cookie': await startSession(db, u.id) });
+  }
+  if (key === 'POST logout') {
+    const t = cookieToken(req);
+    if (t) await db.prepare('DELETE FROM sessions WHERE id = ?').bind(await sha(t)).run();
+    return json({ ok: true }, 200, { 'set-cookie': cookie('', 0) });
+  }
+
+  // ---- signed in ----
+  let me = await currentUser(db, req);
+  if (!me) fail(401, 'Please sign in.');
+  // Casey can preview the app as anyone else, read-only
+  const viewAs = req.headers.get('x-view-as');
+  if (viewAs && me.role === 'owner' && viewAs !== me.id) {
+    const t = await db.prepare('SELECT * FROM users WHERE id = ?').bind(viewAs).first();
+    if (t) { if (req.method !== 'GET' && key !== 'POST translate') fail(403, 'This is a preview. Switch back to Me to make changes.'); me = t; }
+  }
+  if (key === 'GET pushkey') return json({ key: (await vapidKeys(db)).pub });
+  if (key === 'POST pushsub') {
+    const ep = String(b.endpoint || ''), k = b.keys || {};
+    if (!/^https:\/\//.test(ep) || ep.length > 1000 || !k.p256dh || !k.auth) bad('That notification setup didn’t work.');
+    await db.prepare('INSERT INTO push_subs (endpoint, user_id, p256dh, auth, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth').bind(ep, me.id, String(k.p256dh).slice(0, 200), String(k.auth).slice(0, 100), new Date().toISOString()).run();
+    return json({ ok: true });
+  }
+  if (key === 'POST pushtest') { ctx.waitUntil(pushTo(db, url.origin, [{ user: me.id, title: 'Care Log', body: me.lang === 'ka' ? 'შეტყობინებები ჩართულია.' : 'Notifications are on.', tag: 'test' }])); return json({ ok: true }); }
+  if (key === 'POST carry') {
+    const k = rand(32);
+    await db.prepare('INSERT INTO carry (id, user_id, expires) VALUES (?, ?, ?)').bind(await sha(k), me.id, Date.now() + 86400000).run();
+    return json({ k });
+  }
+
+  const R = me.role, isOwner = R === 'owner', canSchedule = isOwner || R === 'admin', canApprove = isOwner || R === 'payer', canPay = R === 'payer', canTeam = isOwner || R === 'payer';
+  const admin = R !== 'aide';
+  // pay rates and Zelle details: only Josh, Casey and the worker themself see them
+  const see = (u) => (canTeam || u.id === me.id ? pub(u) : { ...pub(u), rate: 0, zelle: '' });
+  const need = (ok, msg) => { if (!ok) fail(403, msg || 'Your account can’t do that.'); };
+  const adminOnly = () => need(admin, 'Only a family account can do that.');
+  const who = (v) => (canApprove && v ? String(v) : me.id);
+
+  switch (key) {
+    case 'GET me': return json({ user: { ...see(me), isOwner, canSchedule, canApprove, canPay, canTeam, guided: !!me.guided }, title: await title(), ...(admin ? { alertEmail: await setting(db, 'alert_email'), summaryEmail: await setting(db, 'summary_email'), emailCc: await setting(db, 'email_cc'), emailReady: !!env.RESEND_API_KEY } : {}) });
+
+    case 'POST password': {
+      if (!same(await pbkdf2(String(b.current || ''), me.salt), me.pass)) bad('Your current password isn’t right.');
+      const next = String(b.next || ''); if (next.length < 8) bad('Use at least 8 characters.');
+      const salt = rand(16);
+      await db.prepare('UPDATE users SET salt = ?, pass = ? WHERE id = ?').bind(salt, await pbkdf2(next, salt), me.id).run();
+      await db.prepare('DELETE FROM sessions WHERE user_id = ? AND id != ?').bind(me.id, await sha(cookieToken(req))).run();
+      return json({ ok: true });
+    }
+
+    case 'GET users': adminOnly();
+      return json({ users: (await all(db.prepare('SELECT * FROM users ORDER BY active DESC, role DESC, name'))).map(see) });
+    case 'POST users': {
+      need(canTeam, 'Only Josh or Casey can add people.');
+      const role = isOwner && ROLES.includes(b.role) && b.role !== 'owner' ? b.role : 'aide';
+      const nu = await createUser(db, b, role);
+      if (b.works && role !== 'aide') await db.prepare('UPDATE users SET works = 1 WHERE id = ?').bind(nu.id).run();
+      return json({ user: pub(await db.prepare('SELECT * FROM users WHERE id = ?').bind(nu.id).first()) });
+    }
+    case 'PATCH users': {
+      need(canTeam, 'Only Josh or Casey can change accounts.');
+      const u = await db.prepare('SELECT * FROM users WHERE id = ?').bind(p[1] || '').first(); if (!u) fail(404, 'Not found.');
+      if (!isOwner && u.role !== 'aide' && !(u.role === 'admin' && u.works) && u.id !== me.id) fail(403, 'Only Casey can change family accounts.');
+      const name = b.name !== undefined ? text(b.name, 60) : u.name; if (!name) bad('Enter a name.');
+      const phone = b.phone !== undefined ? text(b.phone, 30) : u.phone;
+      const rate = b.rate !== undefined ? Math.round(Math.max(0, Math.min(1000, Number(b.rate) || 0)) * 100) : u.rate_cents;
+      let active = b.active !== undefined ? (b.active ? 1 : 0) : u.active;
+      if (u.id === me.id) active = 1;
+      const zelle = b.zelle !== undefined ? text(b.zelle, 100) : (u.zelle || '');
+      let role = u.role;
+      if (b.role !== undefined && b.role !== u.role) { need(isOwner, 'Only Casey can change roles.'); if (u.role === 'owner' || !ROLES.includes(b.role) || b.role === 'owner') bad('That role can’t be changed.'); role = b.role; }
+      const email = b.email !== undefined ? text(b.email, 200) : (u.email || '');
+      let works = u.works || 0; if (b.works !== undefined) { need(isOwner, 'Only Casey can change that.'); works = b.works ? 1 : 0; }
+      await db.prepare('UPDATE users SET name = ?, phone = ?, rate_cents = ?, active = ?, zelle = ?, role = ?, email = ?, works = ? WHERE id = ?').bind(name, phone, rate, active, zelle, role, email, works, u.id).run();
+      if (b.password) {
+        const pw = String(b.password); if (pw.length < 8) bad('Passwords need at least 8 characters.');
+        const salt = rand(16);
+        await db.prepare('UPDATE users SET salt = ?, pass = ? WHERE id = ?').bind(salt, await pbkdf2(pw, salt), u.id).run();
+      }
+      if (b.password || !active) await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id).run();
+      return json({ user: pub(await db.prepare('SELECT * FROM users WHERE id = ?').bind(u.id).first()) });
+    }
+
+    case 'GET shifts': {
+      const from = isDate(q.get('from')) ? q.get('from') : '0000-01-01';
+      const to = isDate(q.get('to')) ? q.get('to') : '9999-12-31';
+      const rows = admin && !q.get('user')
+        ? await all(db.prepare('SELECT s.*, u.name FROM shifts s JOIN users u ON u.id = s.user_id WHERE s.date >= ? AND s.date <= ? AND u.active = 1 ORDER BY s.date, s.t_in LIMIT 500').bind(from, to))
+        : await all(db.prepare('SELECT * FROM shifts WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date, t_in LIMIT 200').bind(who(q.get('user')), from, to));
+      return json({ shifts: rows });
+    }
+    case 'POST shifts': {
+      need(canSchedule, 'Only Keighly or Casey can change the schedule.');
+      const u = await db.prepare("SELECT id FROM users WHERE id = ? AND active = 1").bind(String(b.user_id || '')).first();
+      if (!u) bad('Pick who the shift is for.');
+      if (!isDate(b.date)) bad('Pick a date.');
+      if (!isTime(b.t_in) || !isTime(b.t_out)) bad('Enter a start and end time.');
+      const reps = Math.max(1, Math.min(12, parseInt(b.repeat) || 1));
+      await db.batch(Array.from({ length: reps }, (_, i) => db.prepare('INSERT INTO shifts (id, user_id, date, t_in, t_out, note) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(rand(8), u.id, addDays(b.date, 7 * i), b.t_in, b.t_out, text(b.note, 200))));
+      return json({ ok: true, added: reps });
+    }
+    case 'DELETE shifts': need(canSchedule, 'Only Keighly or Casey can change the schedule.');
+      await db.prepare('DELETE FROM shifts WHERE id = ?').bind(p[1] || '').run(); return json({ ok: true });
+
+    case 'GET week': {
+      const uid = who(q.get('user'));
+      const w = monday(isDate(q.get('week')) ? q.get('week') : new Date().toISOString().slice(0, 10));
+      const u = await db.prepare('SELECT * FROM users WHERE id = ?').bind(uid).first(); if (!u) fail(404, 'Not found.');
+      const days = {};
+      for (const d of await all(db.prepare('SELECT * FROM hours WHERE user_id = ? AND date >= ? AND date <= ?').bind(uid, w, addDays(w, 6)))) days[d.date] = d.hrs;
+      const expenses = (await all(db.prepare('SELECT e.*, (r.expense_id IS NOT NULL) AS has_receipt FROM expenses e LEFT JOIN receipts r ON r.expense_id = e.id WHERE e.user_id = ? AND e.week = ? ORDER BY e.date').bind(uid, w)))
+        .map((e) => ({ id: e.id, date: e.date, amount: e.cents / 100, category: e.category, description: e.description, receipt: !!e.has_receipt }));
+      const shifts = await all(db.prepare('SELECT * FROM shifts WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date, t_in').bind(uid, w, addDays(w, 6)));
+      const s = await weekStatus(db, uid, w);
+      return json({ week: w, user: see(u), days, expenses, shifts, status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } });
+    }
+    case 'PUT hours': {
+      const uid = who(b.user_id);
+      if (!isDate(b.date)) bad('Pick a date.');
+      if ((await weekStatus(db, uid, monday(b.date))).hours_sub && uid === me.id) fail(409, 'This week’s hours are already submitted. Tap “Make changes” first.');
+      const scheduled = await db.prepare('SELECT 1 FROM shifts WHERE user_id = ? AND date = ?').bind(uid, b.date).first();
+      const raw = String(b.hrs ?? '').trim();
+      const hrs = raw === '' ? 0 : Math.round(Number(raw) * 100) / 100;
+      if (!(hrs >= 0 && hrs <= 24)) bad('Hours for a day must be between 0 and 24.');
+      if (hrs && !scheduled && uid === me.id) fail(409, 'You can only log hours on days you’re scheduled. Ask Keighly to add the shift.');
+      if (!hrs) await db.prepare('DELETE FROM hours WHERE user_id = ? AND date = ?').bind(uid, b.date).run();
+      else await db.prepare('INSERT INTO hours (user_id, date, hrs) VALUES (?, ?, ?) ON CONFLICT (user_id, date) DO UPDATE SET hrs = excluded.hrs').bind(uid, b.date, hrs).run();
+      return json({ ok: true, hrs });
+    }
+
+    case 'GET receipt': {
+      const r = await db.prepare('SELECT * FROM receipts WHERE expense_id = ?').bind(p[1] || '').first();
+      if (!r || (r.user_id !== me.id && !canApprove)) fail(404, 'Not found.');
+      const bytes = r.data instanceof ArrayBuffer ? new Uint8Array(r.data) : new Uint8Array(r.data);
+      return new Response(bytes, { headers: { 'content-type': r.mime, 'cache-control': 'private, max-age=86400', 'content-disposition': 'inline' } });
+    }
+    case 'POST receipt': {
+      const e = await db.prepare('SELECT * FROM expenses WHERE id = ?').bind(String(b.expense_id || '')).first();
+      if (!e || (e.user_id !== me.id && !admin)) fail(404, 'Not found.');
+      const ph = decodePhoto(b.photo);
+      await db.prepare('INSERT INTO receipts (expense_id, user_id, mime, data, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT (expense_id) DO UPDATE SET mime = excluded.mime, data = excluded.data, created = excluded.created').bind(e.id, e.user_id, ph.mime, ph.bytes, new Date().toISOString()).run();
+      return json({ ok: true });
+    }
+
+    case 'POST expenses': {
+      const uid = who(b.user_id);
+      if (!isDate(b.date)) bad('Pick a date.');
+      const w = monday(b.date);
+      if ((await weekStatus(db, uid, w)).exp_sub && uid === me.id) fail(409, 'This week’s expenses are already submitted. Tap “Make changes” first.');
+      if (uid === me.id && !(await db.prepare('SELECT 1 FROM shifts WHERE user_id = ? AND date = ?').bind(uid, b.date).first())) fail(409, 'You can only add expenses on days you’re scheduled.');
+      const cents = Math.round(Number(b.amount) * 100);
+      if (!(cents > 0 && cents <= 10000000)) bad('Enter the amount.');
+      const desc = text(b.description, 200) || text(b.category, 40) || 'Expense';
+      const ph = b.photo ? decodePhoto(b.photo) : null;
+      const id = rand(8), stmts = [db.prepare('INSERT INTO expenses (id, user_id, date, week, cents, category, description) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, uid, b.date, w, cents, text(b.category, 40) || 'Other', desc)];
+      if (ph) stmts.push(db.prepare('INSERT INTO receipts (expense_id, user_id, mime, data, created) VALUES (?, ?, ?, ?, ?)').bind(id, uid, ph.mime, ph.bytes, new Date().toISOString()));
+      await db.batch(stmts);
+      return json({ ok: true, id });
+    }
+    case 'DELETE expenses': {
+      const e = await db.prepare('SELECT * FROM expenses WHERE id = ?').bind(p[1] || '').first(); if (!e) return json({ ok: true });
+      if (e.user_id !== me.id && !admin) fail(403, 'You can only remove your own expenses.');
+      if ((await weekStatus(db, e.user_id, e.week)).exp_sub && !admin) fail(409, 'This week’s expenses are already submitted. Tap “Make changes” first.');
+      await db.batch([db.prepare('DELETE FROM expenses WHERE id = ?').bind(e.id), db.prepare('DELETE FROM receipts WHERE expense_id = ?').bind(e.id)]);
+      return json({ ok: true });
+    }
+
+    case 'POST submit': {
+      const k = KIND[b.kind]; if (!k || !isDate(b.week)) bad('Bad request.');
+      const w = monday(b.week), s = await weekStatus(db, me.id, w);
+      if (!b.on && s[k[1]]) fail(409, 'The family already signed off on this week.');
+      await setWeek(db, me.id, w, { [k[0]]: b.on ? new Date().toISOString() : null });
+      if (b.on) {
+        const link = url.origin + '/#week';
+        let subject, lines;
+        if (b.kind === 'hours') {
+          const t = (await db.prepare('SELECT SUM(hrs) AS h, COUNT(*) AS n FROM hours WHERE user_id = ? AND date >= ? AND date <= ?').bind(me.id, w, addDays(w, 6)).first());
+          const h = Math.round((t.h || 0) * 100) / 100, pay = h * (me.rate_cents || 0) / 100;
+          subject = `${me.name} submitted ${h} hours (${fmtWeek(w)})`;
+          lines = [`${me.name} submitted their hours for the week of ${fmtWeek(w)}.`, `${h} hours over ${t.n} day${t.n === 1 ? '' : 's'}${me.rate_cents ? ` · ${usd(pay)} at ${usd(me.rate_cents / 100)}/hr` : ''}.`, 'Open the care log to approve them or send them back.'];
+        } else {
+          const t = await db.prepare('SELECT SUM(e.cents) AS c, COUNT(*) AS n, SUM(r.expense_id IS NOT NULL) AS rc FROM expenses e LEFT JOIN receipts r ON r.expense_id = e.id WHERE e.user_id = ? AND e.week = ?').bind(me.id, w).first();
+          subject = `${me.name} submitted ${usd((t.c || 0) / 100)} in expenses (${fmtWeek(w)})`;
+          lines = [`${me.name} submitted their expenses for the week of ${fmtWeek(w)}.`, `${t.n} expense${t.n === 1 ? '' : 's'} totalling ${usd((t.c || 0) / 100)}, ${t.rc || 0} with receipt photos.`, 'Open the care log to see the receipts and mark them as paid back.'];
+        }
+        ctx.waitUntil(sendEmail(env, db, subject, lines, link));
+      }
+      return json({ ok: true });
+    }
+    case 'POST review': {
+      need(canApprove, 'Only Josh can approve hours and expenses.');
+      const k = KIND[b.kind]; if (!k || !isDate(b.week) || !b.user_id) bad('Bad request.');
+      const w = monday(b.week), uid = String(b.user_id), s = await weekStatus(db, uid, w);
+      if (b.action === 'approve') { if (!s[k[0]]) fail(409, 'This hasn’t been submitted yet.'); await setWeek(db, uid, w, { [k[1]]: k[2] }); }
+      else if (b.action === 'undo') await setWeek(db, uid, w, { [k[1]]: null });
+      else if (b.action === 'return') await setWeek(db, uid, w, { [k[0]]: null, [k[1]]: null });
+      else bad('Bad request.');
+      return json({ ok: true });
+    }
+    case 'GET overview': {
+      need(canApprove, 'Only Josh or Casey can see wages.');
+      const w = monday(isDate(q.get('week')) ? q.get('week') : new Date().toISOString().slice(0, 10));
+      const aides = await all(db.prepare("SELECT * FROM users u WHERE (u.role = 'aide' OR u.works = 1) AND u.active = 1 ORDER BY u.name"));
+      const days = await all(db.prepare('SELECT * FROM hours WHERE date >= ? AND date <= ?').bind(w, addDays(w, 6)));
+      const ex = await all(db.prepare('SELECT user_id, SUM(cents) AS c, COUNT(*) AS n FROM expenses WHERE week = ? GROUP BY user_id').bind(w));
+      const st = await all(db.prepare('SELECT * FROM weeks WHERE week = ?').bind(w));
+      return json({
+        week: w,
+        aides: aides.map((a) => {
+          const s = st.find((x) => x.user_id === a.id) || {}, e = ex.find((x) => x.user_id === a.id);
+          return { ...pub(a), hours: days.filter((d) => d.user_id === a.id).reduce((s, d) => s + d.hrs, 0),
+            expenses: (e?.c || 0) / 100, expenseCount: e?.n || 0,
+            status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } };
+        }),
+      });
+    }
+
+    case 'POST pay': {
+      need(canPay, 'Only Josh’s account can record payments.');
+      if (!isDate(b.week) || !b.user_id) bad('Bad request.');
+      const w = monday(b.week), uid = String(b.user_id), s = await weekStatus(db, uid, w);
+      if (b.undo) { await db.prepare('UPDATE weeks SET paid_at = NULL, paid_cents = NULL, paid_by = NULL WHERE user_id = ? AND week = ?').bind(uid, w).run(); return json({ ok: true }); }
+      const cents = Math.round(Number(b.amount) * 100); if (!(cents > 0)) bad('Nothing to pay for this week.');
+      await setWeek(db, uid, w, { ...(s.hours_sub ? { hours_ok: 'approved' } : {}), ...(s.exp_sub ? { exp_ok: 'paid' } : {}) });
+      await db.prepare('UPDATE weeks SET paid_at = ?, paid_cents = ?, paid_by = ? WHERE user_id = ? AND week = ?').bind(new Date().toISOString(), cents, me.name, uid, w).run();
+      return json({ ok: true });
+    }
+    case 'GET nextshift': {
+      const d = isDate(q.get('date')) ? q.get('date') : new Date().toISOString().slice(0, 10), t = isTime(q.get('time')) ? q.get('time') : '00:00';
+      const n = await db.prepare("SELECT s.date, s.t_in, s.t_out, u.id AS user_id, u.name FROM shifts s JOIN users u ON u.id = s.user_id WHERE u.active = 1 AND (u.role = 'aide' OR u.works = 1) AND s.user_id != ? AND (s.date > ? OR (s.date = ? AND s.t_in >= ?)) ORDER BY s.date, s.t_in LIMIT 1").bind(me.id, d, d, t).first();
+      return json({ next: n || null });
+    }
+    case 'GET handoffs':
+      return json({ handoffs: await all(db.prepare('SELECT n.id, n.at, n.body, n.photo, n.tag, u.name FROM notes n JOIN users u ON u.id = n.user_id WHERE n.to_user = ? AND n.seen_at IS NULL AND n.at > ? ORDER BY n.at').bind(me.id, new Date(Date.now() - 7 * 864e5).toISOString())) });
+    case 'POST notes': {
+      if (p[1] && p[2] === 'seen') { await db.prepare('UPDATE notes SET seen_at = ? WHERE id = ? AND to_user = ?').bind(new Date().toISOString(), p[1], me.id).run(); return json({ ok: true }); }
+      const body = text(b.body, 4000), nph = b.photo ? decodePhoto(b.photo) : null; if (!body && !nph) bad('Write a note first.');
+      let to = null, toName = '', toPhone = '', toLang = 'en', texted = false, message = '';
+      if (b.handoff) {
+        const d = isDate(b.date) ? b.date : new Date().toISOString().slice(0, 10), t = isTime(b.time) ? b.time : '00:00';
+        const n = await db.prepare("SELECT u.id, u.name, u.phone, u.lang FROM shifts s JOIN users u ON u.id = s.user_id WHERE u.active = 1 AND (u.role = 'aide' OR u.works = 1) AND s.user_id != ? AND (s.date > ? OR (s.date = ? AND s.t_in >= ?)) ORDER BY s.date, s.t_in LIMIT 1").bind(me.id, d, d, t).first();
+        if (n) { to = n.id; toName = n.name; toPhone = n.phone || ''; toLang = n.lang; }
+      }
+      const nid = rand(8), nst = [db.prepare('INSERT INTO notes (id, user_id, at, tag, body, to_user, photo) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(nid, me.id, new Date().toISOString(), b.handoff ? 'For the next shift' : (text(b.tag, 40) || 'General'), body, to, nph ? 1 : 0)];
+      if (nph) nst.push(db.prepare('INSERT INTO note_photos (id, mime, data) VALUES (?, ?, ?)').bind(nid, nph.mime, nph.bytes));
+      await db.batch(nst);
+      if (to) {
+        message = toLang === 'ka'
+          ? `შენიშვნა ${me.name.split(' ')[0]}-სგან შენი შემდეგი ცვლისთვის: ${body ? await trOne(env, db, body, 'ka') : '(ფოტო, გახსენი მოვლის ჟურნალი)'}${body && nph ? ' (ფოტო მოვლის ჟურნალშია)' : ''}`
+          : `Note from ${me.name.split(' ')[0]} for your next shift: ${body ? (await translate(env, db, [body], 'en'))[0] : '(a photo, open the care log to see it)'}${body && nph ? ' (there’s a photo in the care log)' : ''}`;
+        if (env.TWILIO_SID && toPhone) texted = (await sendText(env, toPhone, message)).ok;
+        ctx.waitUntil(pushTo(db, url.origin, [{ user: to, title: toLang === 'ka' ? 'შენიშვნა შენი ცვლისთვის' : 'Note for your next shift', body: message, url: '/#shifts', tag: 'note' }]));
+      }
+      return json({ ok: true, to: toName, phone: texted ? '' : toPhone, texted, message });
+    }
+    case 'GET chat': {
+      // edited messages only go to apps that know how to swap them in place (they send ed=); older apps would show them twice
+      const after = String(q.get('after') || ''), ed = q.has('ed') ? String(q.get('ed') || after) : '~';
+      const vis = "(c.to_ids = '' OR c.to_ids IS NULL OR c.user_id = ? OR instr(',' || c.to_ids || ',', ',' || ? || ',') > 0)";
+      const rows = after
+        ? await all(db.prepare(`SELECT c.*, u.name FROM chat c JOIN users u ON u.id = c.user_id WHERE (c.at > ? OR c.edited > ?) AND ${vis} ORDER BY c.at LIMIT 200`).bind(after, ed, me.id, me.id))
+        : (await all(db.prepare(`SELECT c.*, u.name FROM chat c JOIN users u ON u.id = c.user_id WHERE ${vis} ORDER BY c.at DESC LIMIT 150`).bind(me.id, me.id))).reverse();
+      const names = Object.fromEntries((await all(db.prepare('SELECT id, name FROM users'))).map((u) => [u.id, u.name]));
+      return json({ messages: rows.map((m) => ({ id: m.id, user_id: m.user_id, name: m.name, at: m.at, body: m.body, edited: m.edited || '', photo: !!m.photo, to: (m.to_ids || '').split(',').filter(Boolean).map((x) => names[x]).filter(Boolean) })) });
+    }
+    case 'POST chat': {
+      if (p[1] === 'read') { const at = String(b.at || new Date().toISOString()).slice(0, 40); await db.prepare('INSERT INTO chat_reads (user_id, last_at) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET last_at = MAX(last_at, excluded.last_at)').bind(me.id, at).run(); return json({ ok: true }); }
+      const body = text(b.body, 2000), ph = b.photo ? decodePhoto(b.photo) : null;
+      if (!body && !ph) bad('Type a message first.');
+      let to = Array.isArray(b.to) ? [...new Set(b.to.map(String))].slice(0, 20) : [];
+      if (to.length) { const ok = new Set((await all(db.prepare('SELECT id FROM users WHERE active = 1'))).map((u) => u.id)); to = to.filter((x) => ok.has(x) && x !== me.id); }
+      const id = rand(8), now = new Date().toISOString();
+      const st = [db.prepare('INSERT INTO chat (id, user_id, at, body, to_ids, photo) VALUES (?, ?, ?, ?, ?, ?)').bind(id, me.id, now, body, to.join(','), ph ? 1 : 0),
+        db.prepare('INSERT INTO chat_reads (user_id, last_at) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET last_at = excluded.last_at').bind(me.id, now)];
+      if (ph) st.push(db.prepare('INSERT INTO chat_photos (id, mime, data) VALUES (?, ?, ?)').bind(id, ph.mime, ph.bytes));
+      await db.batch(st);
+      const rcpt = await all(db.prepare('SELECT id, lang FROM users WHERE active = 1 AND id != ?').bind(me.id));
+      const first = me.name.split(' ')[0];
+      ctx.waitUntil(pushTo(db, url.origin, rcpt.filter((u) => !to.length || to.includes(u.id)).map((u) => ({ user: u.id, title: u.lang === 'ka' ? `${first} (ჩატი)` : `${first} in Chat`, body: body || (u.lang === 'ka' ? '📷 ფოტო' : '📷 Photo'), url: '/#chat', tag: 'chat' }))));
+      return json({ ok: true });
+    }
+    case 'PATCH chat': {
+      const m = await db.prepare('SELECT * FROM chat WHERE id = ?').bind(p[1] || '').first();
+      if (!m) fail(404, 'That message is gone.');
+      if (m.user_id !== me.id) fail(403, 'You can only edit your own messages.');
+      const body = text(b.body, 2000); if (!body && !m.photo) bad('Type a message first.');
+      const now = new Date().toISOString();
+      await db.prepare('UPDATE chat SET body = ?, edited = ? WHERE id = ?').bind(body, now, m.id).run();
+      return json({ ok: true, edited: now });
+    }
+    case 'GET vcard': {
+      need(canTeam || canSchedule);
+      const u = await db.prepare('SELECT * FROM users WHERE id = ?').bind(p[1] || '').first(); if (!u) fail(404, 'Not found.');
+      const v = (x) => String(x || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/[,;]/g, (c) => '\\' + c);
+      const parts = u.name.trim().split(/\s+/), last = parts.length > 1 ? parts.pop() : '', place = (await title()) || 'Lisina';
+      const card = ['BEGIN:VCARD', 'VERSION:3.0', `N:${v(last)};${v(parts.join(' '))};;;`, `FN:${v(u.name)}`, u.phone ? `TEL;TYPE=CELL:${v(u.phone)}` : '', u.email ? `EMAIL:${v(u.email)}` : '', `NOTE:${v(`${place}’s care team (${u.role === 'aide' ? 'aide' : u.role === 'admin' ? 'makes the schedule' : 'family'})`)}`, 'END:VCARD'].filter(Boolean).join('\r\n');
+      return new Response(card + '\r\n', { headers: { 'content-type': 'text/vcard; charset=utf-8', 'content-disposition': `inline; filename="${u.name.replace(/[^\w -]/g, '')}.vcf"`, 'cache-control': 'no-store' } });
+    }
+    case 'GET chatphoto': {
+      const m = await db.prepare("SELECT c.to_ids, c.user_id, p.mime, p.data FROM chat c JOIN chat_photos p ON p.id = c.id WHERE c.id = ?").bind(p[1] || '').first();
+      if (!m || !(!m.to_ids || m.user_id === me.id || (',' + m.to_ids + ',').includes(',' + me.id + ','))) fail(404, 'Not found.');
+      return new Response(new Uint8Array(m.data), { headers: { 'content-type': m.mime, 'cache-control': 'private, max-age=86400' } });
+    }
+    case 'GET notephoto': {
+      const r = await db.prepare('SELECT * FROM note_photos WHERE id = ?').bind(p[1] || '').first(); if (!r) fail(404, 'Not found.');
+      return new Response(new Uint8Array(r.data), { headers: { 'content-type': r.mime, 'cache-control': 'private, max-age=86400' } });
+    }
+    case 'GET events': {
+      const from = isDate(q.get('from')) ? q.get('from') : new Date().toISOString().slice(0, 10), to = isDate(q.get('to')) ? q.get('to') : addDays(from, 60);
+      return json({ events: await all(db.prepare("SELECT e.*, u.name AS by_name FROM events e LEFT JOIN users u ON u.id = e.created_by WHERE e.date >= ? AND e.date <= ? ORDER BY e.date, CASE WHEN e.time = '' THEN '99' ELSE e.time END").bind(from, to)) });
+    }
+    case 'POST events': {
+      adminOnly();
+      const t = text(b.title, 120); if (!t) bad('Say what it is, like “Dr. Patel”.'); if (!isDate(b.date)) bad('Pick a day.'); if (b.time && !isTime(b.time)) bad('Enter a valid time.');
+      await db.prepare('INSERT INTO events (id, title, kind, date, time, place, note, created, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(rand(8), t, text(b.kind, 30) || 'Appointment', b.date, b.time || '', text(b.place, 200), text(b.note, 500), new Date().toISOString(), me.id).run();
+      return json({ ok: true });
+    }
+    case 'PATCH events': {
+      adminOnly();
+      const ev = await db.prepare('SELECT id FROM events WHERE id = ?').bind(p[1] || '').first(); if (!ev) fail(404, 'That appointment is gone.');
+      const t = text(b.title, 120); if (!t) bad('Say what it is, like “Dr. Patel”.'); if (!isDate(b.date)) bad('Pick a day.'); if (b.time && !isTime(b.time)) bad('Enter a valid time.');
+      await db.prepare('UPDATE events SET title = ?, date = ?, time = ?, place = ?, note = ? WHERE id = ?').bind(t, b.date, b.time || '', text(b.place, 200), text(b.note, 500), ev.id).run();
+      return json({ ok: true });
+    }
+    case 'DELETE events': adminOnly();
+      await db.prepare('DELETE FROM events WHERE id = ?').bind(p[1] || '').run(); return json({ ok: true });
+    case 'POST yearly': {
+      need(canApprove, 'Only Josh or Casey can send the year-end summary.');
+      const y = parseInt(b.year) || new Date().getUTCFullYear(); const r = await yearlySummary(env, db, y, url.origin); if (!r.ok) bad(r.error);
+      return json({ ok: true, to: await setting(db, 'summary_email') });
+    }
+    case 'GET yearlycsv': {
+      need(canApprove, 'Only Josh or Casey can download this.');
+      const y = parseInt(q.get('year')) || new Date().getUTCFullYear(), r = await yearlyReport(db, y);
+      return new Response(r.csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="care-log-${y}-wages.csv"`, 'cache-control': 'no-store' } });
+    }
+    case 'POST scan': {
+      const ph = decodePhoto(b.photo); const r = await readReceipt(env, b.photo).catch(() => null);
+      return json({ ok: !!r, ...(r || {}), available: !!env.AI });
+    }
+    case 'POST lang': {
+      const l = b.lang === 'ka' ? 'ka' : 'en';
+      await db.prepare('UPDATE users SET lang = ? WHERE id = ?').bind(l, me.id).run(); return json({ ok: true, lang: l });
+    }
+    case 'POST translate': {
+      const to = b.to === 'ka' ? 'ka' : 'en';
+      const texts = (Array.isArray(b.texts) ? b.texts : []).slice(0, 40).map((x) => String(x || '').slice(0, 2000));
+      if (!env.AI) return json({ available: false, texts });
+      return json({ available: true, texts: await translate(env, db, texts, to) });
+    }
+    case 'POST guided': await db.prepare('UPDATE users SET guided = 1 WHERE id = ?').bind(me.id).run(); return json({ ok: true });
+    case 'GET people': await ensureColors(db); return json({ people: (await all(db.prepare('SELECT id, name, role, color FROM users WHERE active = 1 ORDER BY name'))) });
+    case 'GET unread': {
+      const last = (await db.prepare('SELECT last_at FROM chat_reads WHERE user_id = ?').bind(me.id).first())?.last_at || new Date(Date.now() - 3 * 864e5).toISOString();
+      const rows = await all(db.prepare("SELECT c.id, c.at, c.body, c.photo, c.to_ids, u.name FROM chat c JOIN users u ON u.id = c.user_id WHERE c.at > ? AND c.user_id != ? AND (c.to_ids = '' OR c.to_ids IS NULL OR instr(',' || c.to_ids || ',', ',' || ? || ',') > 0) ORDER BY c.at").bind(last, me.id, me.id));
+      const l = rows[rows.length - 1];
+      return json({ count: rows.length, latest: l ? { name: l.name, body: l.body, photo: !!l.photo, direct: !!l.to_ids, at: l.at } : null });
+    }
+    case 'GET invites': need(canTeam);
+      return json({ invites: (await all(db.prepare('SELECT id, name, email, phone, created, expires FROM invites WHERE used_at IS NULL AND expires > ? ORDER BY created DESC').bind(Date.now()))) });
+    case 'DELETE invites': need(canTeam);
+      await db.prepare('DELETE FROM invites WHERE id = ?').bind(p[1] || '').run(); return json({ ok: true });
+    case 'POST invites': {
+      need(canTeam, 'Only Josh or Casey can invite aides.');
+      const name = text(b.name, 60); if (!name) bad('Enter their name.');
+      const email = text(b.email, 200), phone = text(b.phone, 30);
+      if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) bad('That email address doesn’t look right.');
+      if (!email && !phone) bad('Add their email or mobile number.');
+      const tok = rand(24), rate = Math.round(Math.max(0, Math.min(1000, Number(b.rate) || 0)) * 100);
+      await db.prepare('INSERT INTO invites (id, name, email, phone, rate_cents, zelle, created, created_by, expires, lang, role) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(await sha(tok), name, email, phone, rate, text(b.zelle, 100), new Date().toISOString(), me.id, Date.now() + 14 * 864e5, b.lang === 'ka' ? 'ka' : 'en', b.role === 'admin' ? 'admin' : 'aide').run();
+      const link = url.origin + '/join/' + tok, who = await title();
+      let emailed = false, emailError = '';
+      if (email) {
+        const r = await sendEmail(env, db, `You’re invited to the care log${who ? ' for ' + who : ''}`, [`Hi ${name.split(' ')[0]},`, `${me.name} invited you to the care log${who ? ' for ' + who : ''}. It’s where you’ll see your shifts, log your hours and add receipts.`, 'Tap the button below on your phone to choose a username and password. The link works for 14 days.'], link, null, [email]);
+        emailed = r.ok; emailError = r.ok ? '' : r.error;
+      }
+      // with a texting service set up, the invite goes out by itself
+      const first = name.split(' ')[0], place = who || 'Lisina';
+      const sms = b.lang === 'ka' ? `გამარჯობა ${first}, აი შენი ბმული ${place}-ს მოვლის ჟურნალისთვის: ${link} დააჭირე და შექმენი ანგარიში.` : `Hi ${first}, here’s your link to the care log for ${place}: ${link} Tap it to set up your sign-in.`;
+      const texted = !!(phone && env.TWILIO_SID && (await sendText(env, phone, sms)).ok);
+      return json({ ok: true, link, emailed, emailError, texted, message: sms });
+    }
+    case 'POST summary': {
+      need(canApprove, 'Only Josh or Casey can send the summary.');
+      const w = monday(isDate(b.week) ? b.week : new Date().toISOString().slice(0, 10));
+      const r = await weeklySummary(env, db, w, url.origin); if (!r.ok) bad(r.error);
+      return json({ ok: true, to: await setting(db, 'summary_email') });
+    }
+    case 'GET todos': {
+      const since = new Date(Date.now() - 14 * 864e5).toISOString();
+      const rows = await all(db.prepare(`SELECT t.*, a.name AS assigned_name, d.name AS done_name FROM todos t LEFT JOIN users a ON a.id = t.assigned LEFT JOIN users d ON d.id = t.done_by
+        WHERE (t.done_at IS NULL OR t.done_at > ?) ${admin ? '' : "AND (t.assigned = '' OR t.assigned = ?)"} ORDER BY (t.done_at IS NOT NULL), CASE WHEN t.due = '' THEN 1 ELSE 0 END, t.due, t.created`).bind(...(admin ? [since] : [since, me.id])));
+      return json({ todos: rows });
+    }
+    case 'POST todos': {
+      need(canSchedule, 'Only Keighly or Casey can add to-dos.');
+      const t = text(b.title, 200); if (!t) bad('Say what needs doing.');
+      const assigned = String(b.assigned || '');
+      if (assigned && !(await db.prepare("SELECT 1 FROM users u WHERE u.id = ? AND (u.role = 'aide' OR u.works = 1)").bind(assigned).first())) bad('Pick who it’s for.');
+      if (b.due && !isDate(b.due)) bad('Pick a valid date.');
+      await db.prepare('INSERT INTO todos (id, title, details, kind, assigned, due, created, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(rand(8), t, text(b.details, 1000), b.kind === 'purchase' ? 'purchase' : 'task', assigned, b.due || '', new Date().toISOString(), me.id).run();
+      return json({ ok: true });
+    }
+    case 'PATCH todos': {
+      const t = await db.prepare('SELECT * FROM todos WHERE id = ?').bind(p[1] || '').first(); if (!t) fail(404, 'Not found.');
+      if (!admin && t.assigned && t.assigned !== me.id) fail(403, 'That to-do is for someone else.');
+      await db.prepare('UPDATE todos SET done_at = ?, done_by = ? WHERE id = ?').bind(b.done ? new Date().toISOString() : null, b.done ? me.id : null, t.id).run();
+      return json({ ok: true });
+    }
+    case 'DELETE todos': need(canSchedule, 'Only Keighly or Casey can delete to-dos.');
+      await db.prepare('DELETE FROM todos WHERE id = ?').bind(p[1] || '').run(); return json({ ok: true });
+
+    case 'GET visits': {
+      const from = isDate(q.get('from')) ? q.get('from') : new Date().toISOString().slice(0, 10);
+      const rows = await all(db.prepare('SELECT v.*, u.name AS by_name FROM visits v LEFT JOIN users u ON u.id = v.created_by WHERE v.date >= ? ORDER BY v.date, v.time LIMIT 100').bind(from));
+      const names = Object.fromEntries((await all(db.prepare('SELECT id, name FROM users'))).map((u) => [u.id, u.name]));
+      return json({ visits: rows.map((v) => { const acks = JSON.parse(v.acks || '[]'); return { id: v.id, name: v.name, date: v.date, time: v.time, note: v.note, by: v.by_name || '', seen: acks.includes(me.id), seenBy: admin ? acks.map((a) => names[a]).filter(Boolean) : undefined }; }) });
+    }
+    case 'POST visits': {
+      if (p[1] && p[2] === 'ack') {
+        const v = await db.prepare('SELECT * FROM visits WHERE id = ?').bind(p[1]).first(); if (!v) fail(404, 'Not found.');
+        const acks = JSON.parse(v.acks || '[]'); if (!acks.includes(me.id)) acks.push(me.id);
+        await db.prepare('UPDATE visits SET acks = ? WHERE id = ?').bind(JSON.stringify(acks), v.id).run();
+        return json({ ok: true });
+      }
+      adminOnly();
+      const name = text(b.name, 60) || 'Ken'; if (!isDate(b.date)) bad('Pick a day.');
+      if (b.time && !isTime(b.time)) bad('Enter a valid time.');
+      await db.prepare('INSERT INTO visits (id, name, date, time, note, created, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(rand(8), name, b.date, b.time || '', text(b.note, 300), new Date().toISOString(), me.id).run();
+      // who to tell: aides scheduled that day, otherwise every active aide
+      let aides = await all(db.prepare("SELECT DISTINCT u.id, u.name, u.phone, u.lang FROM shifts s JOIN users u ON u.id = s.user_id WHERE s.date = ? AND u.active = 1 AND (u.role = 'aide' OR u.works = 1) AND u.id != ?").bind(b.date, me.id));
+      if (!aides.length) aides = await all(db.prepare("SELECT id, name, phone, lang FROM users u WHERE u.active = 1 AND (u.role = 'aide' OR u.works = 1) AND u.id != ?").bind(me.id));
+      const t12 = (t) => { let [h, m] = t.split(':').map(Number); return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h >= 12 ? ' PM' : ' AM'); };
+      const dayTxt = new Date(b.date + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' });
+      const msg = `Heads up: ${name} is coming to see ${(await title()) || 'her'} ${b.today === b.date ? 'today' : 'on ' + dayTxt}${b.time ? ' around ' + t12(b.time) : ''}.${b.note ? ' ' + text(b.note, 300) : ''} (from ${me.name.split(' ')[0]})`;
+      const KDAY = ['კვირას', 'ორშაბათს', 'სამშაბათს', 'ოთხშაბათს', 'ხუთშაბათს', 'პარასკევს', 'შაბათს'], dk = new Date(b.date + 'T00:00:00Z').getUTCDay();
+      const msgKa = aides.some((a) => a.lang === 'ka') ? `ყურადღება: ${name} მოდის ${(await title()) || 'მის'} სანახავად ${b.today === b.date ? 'დღეს' : KDAY[dk] + ', ' + b.date.slice(8).replace(/^0/, '') + '.' + b.date.slice(5, 7)}${b.time ? ', დაახლოებით ' + b.time.replace(/^0/, '') + '-ზე' : ''}.${b.note ? ' ' + await trOne(env, db, text(b.note, 300), 'ka') : ''} (${me.name.split(' ')[0]})` : '';
+      const texted = [];
+      if (env.TWILIO_SID) for (const a of aides) if ((await sendText(env, a.phone, a.lang === 'ka' ? msgKa : msg)).ok) texted.push(a.id);
+      ctx.waitUntil(pushTo(db, url.origin, aides.map((a) => ({ user: a.id, title: a.lang === 'ka' ? `${name} მოდის` : `${name} is coming`, body: a.lang === 'ka' ? msgKa : msg, url: '/#shifts', tag: 'visit' }))));
+      return json({ ok: true, message: msg, aides: aides.map((a) => ({ id: a.id, name: a.name, phone: a.phone || '', texted: texted.includes(a.id), message: a.lang === 'ka' ? msgKa : msg })), autoText: !!env.TWILIO_SID });
+    }
+    case 'DELETE visits': adminOnly();
+      await db.prepare('DELETE FROM visits WHERE id = ?').bind(p[1] || '').run(); return json({ ok: true });
+
+
+    case 'GET schedstatus': {
+      const w = monday(isDate(q.get('week')) ? q.get('week') : new Date().toISOString().slice(0, 10));
+      return json({ submitted: (await setting(db, 'schedsub:' + w)) || null });
+    }
+    case 'POST schedstatus': {
+      need(canSchedule, 'Only Keighly or Casey can change the schedule.');
+      const w = monday(isDate(b.week) ? b.week : new Date().toISOString().slice(0, 10));
+      if (!b.submitted) { await db.prepare('DELETE FROM settings WHERE key = ?').bind('schedsub:' + w).run(); return json({ ok: true }); }
+      const rows = await all(db.prepare("SELECT s.*, u.name, u.phone, u.lang FROM shifts s JOIN users u ON u.id = s.user_id WHERE s.date >= ? AND s.date <= ? AND u.active = 1 AND u.id != ? ORDER BY s.date, s.t_in").bind(w, addDays(w, 6), me.id));
+      if (!rows.length) bad('Nobody else is on the schedule this week.');
+      const EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], KD = ['კვ', 'ორშ', 'სამ', 'ოთხ', 'ხუთ', 'პარ', 'შაბ'];
+      const t12 = (t) => { let [h, m] = t.split(':').map(Number); return (h % 12 || 12) + (m ? ':' + String(m).padStart(2, '0') : '') + (h >= 12 ? ' PM' : ' AM'); };
+      const t24 = (t) => t.replace(/^0/, '');
+      const dd = (d) => new Date(d + 'T00:00:00Z').getUTCDay(), md = (d) => +d.slice(8) + '.' + d.slice(5, 7);
+      const people = [...new Map(rows.map((r) => [r.user_id, r])).values()], from = me.name.split(' ')[0], wk = fmtWeek(w);
+      const aides = [], now = new Date().toISOString(), st = [];
+      for (const u of people) {
+        const mine = rows.filter((r) => r.user_id === u.user_id);
+        const body = u.lang === 'ka'
+          ? `შენი განრიგი (${md(w)}–${md(addDays(w, 6))}): ` + mine.map((r) => `${KD[dd(r.date)]} ${md(r.date)}, ${t24(r.t_in)}–${t24(r.t_out)}`).join('; ')
+          : `Your schedule for the week of ${wk}: ` + mine.map((r) => `${EN[dd(r.date)]} ${+r.date.slice(5, 7)}/${+r.date.slice(8)}, ${t12(r.t_in)}–${t12(r.t_out)}`).join('; ');
+        st.push(db.prepare('INSERT INTO notes (id, user_id, at, tag, body, to_user, photo) VALUES (?, ?, ?, ?, ?, ?, 0)').bind(rand(8), me.id, now, 'Schedule', body, u.user_id));
+        const message = body + (u.lang === 'ka' ? ` (${from})` : ` (from ${from})`);
+        const texted = !!(env.TWILIO_SID && u.phone && (await sendText(env, u.phone, message)).ok);
+        aides.push({ id: u.user_id, name: u.name, phone: u.phone || '', texted, message });
+      }
+      st.push(db.prepare("DELETE FROM notes WHERE tag = 'Schedule' AND seen_at IS NULL AND at < ? AND to_user IN (" + people.map(() => '?').join(',') + ')').bind(now, ...people.map((u) => u.user_id)));
+      await db.batch(st);
+      await putSetting(db, 'schedsub:' + w, now);
+      const langOf = Object.fromEntries(people.map((u) => [u.user_id, u.lang]));
+      ctx.waitUntil(pushTo(db, url.origin, aides.map((a) => ({ user: a.id, title: langOf[a.id] === 'ka' ? 'შენი განრიგი მზადაა' : 'Your schedule is ready', body: a.message, url: '/#shifts', tag: 'schedule' }))));
+      return json({ ok: true, aides, autoText: !!env.TWILIO_SID });
+    }
+    case 'PUT settings': need(isOwner, 'Only Casey can change settings.');
+      if (b.title !== undefined) await putSetting(db, 'title', text(b.title, 60));
+      if (b.alert_email !== undefined) await putSetting(db, 'alert_email', text(b.alert_email, 300));
+      if (b.summary_email !== undefined) await putSetting(db, 'summary_email', text(b.summary_email, 300));
+      if (b.email_cc !== undefined) await putSetting(db, 'email_cc', text(b.email_cc, 300));
+      return json({ ok: true });
+    case 'POST testemail': {
+      need(isOwner, 'Only Casey can change settings.');
+      const r = await sendEmail(env, db, 'Care log alerts are working', ['This is a test from your care log.', 'You’ll get an email like this whenever an aide submits their hours or expenses for the week.'], url.origin + '/#week');
+      if (!r.ok) bad(r.error);
+      return json({ ok: true });
+    }
+  }
+  fail(404, 'Not found.');
+}

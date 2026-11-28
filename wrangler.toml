@@ -1,0 +1,21 @@
+# Cloudflare deploys this automatically whenever a change is pushed to GitHub.
+name = "care-log"
+main = "worker.js"
+compatibility_date = "2026-11-26"
+# keep anything set by hand in the dashboard (like the email key)
+keep_vars = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "care-log"
+database_id = "f829af0d-ac6e-4aad-a22b-8727639be02f"
+
+[ai]
+binding = "AI"
+
+# Sunday 8 PM New York time: weekly summary email
+[triggers]
+crons = ["0 1 * * MON"]
+
+[observability]
+enabled = true
