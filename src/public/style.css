@@ -623,3 +623,9 @@ html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direc
 .garrow svg { filter: drop-shadow(0 2px 4px rgba(0,0,0,.3)); }
 @keyframes gbounce { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, 12px); } }
 .gate { padding-bottom: 120px; }
+
+.garrow.top { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 4px); }
+.garrow.top svg { transform: rotate(180deg); }
+.garrow.top span { margin: 4px 0 0; }
+.gate:has(~ .x), .garrow.top ~ .gate { padding-top: 110px; }
+.garrow.top { left: 64px; }
