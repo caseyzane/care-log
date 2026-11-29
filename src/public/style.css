@@ -630,3 +630,44 @@ html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direc
 .gate:has(~ .x), .garrow.top ~ .gate { padding-top: 110px; }
 .garrow.top { left: 64px; }
 .gbar { margin: 4px 0 8px; justify-content: center; }
+
+/* install demo: a pretend phone that plays the steps (not tappable) */
+.demo { margin: 8px auto 18px; display: flex; flex-direction: column; align-items: center; pointer-events: none; user-select: none; }
+.demo-tag { font-size: 13px; font-weight: 700; color: #86868b; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 8px; }
+.demo-phone { position: relative; width: 190px; height: 330px; border-radius: 30px; border: 7px solid #1d1d1f; background: #f5f5f7; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+.demo-cap { margin-top: 12px; font-size: 20px; font-weight: 700; color: var(--ink, #1d1d1f); min-height: 28px; text-align: center; }
+.db-scene { position: absolute; inset: 0; opacity: 0; transition: opacity .35s; }
+.db-scene.on { opacity: 1; }
+.db-page { position: absolute; inset: 0; padding: 34px 12px; }
+.db-page.dim { background: #d9d9de; }
+.db-h { font-size: 13px; font-weight: 800; color: #1d1d1f; line-height: 1.2; }
+.db-l { height: 8px; border-radius: 4px; background: #d2d2d7; margin-top: 12px; } .db-l.s { width: 60%; }
+.db-bar { position: absolute; left: 6px; right: 6px; bottom: 10px; display: flex; align-items: center; gap: 5px; }
+.db-bar.top { bottom: auto; top: 22px; }
+.db-back, .db-tabs { width: 26px; height: 26px; border-radius: 13px; background: #fff; display: grid; place-items: center; font-size: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+.db-addr { flex: 1; height: 26px; border-radius: 13px; background: #fff; display: flex; align-items: center; gap: 5px; padding: 0 8px; font-size: 10px; color: #1d1d1f; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+.db-addr i { margin-left: auto; font-style: normal; }
+.db-ham { color: #0071e3; font-size: 13px; }
+.db-menu { position: absolute; left: 30px; bottom: 42px; width: 120px; background: #fff; border-radius: 12px; padding: 4px; box-shadow: 0 6px 20px rgba(0,0,0,.2); }
+.db-menu.top { bottom: auto; top: 54px; }
+.db-sheet, .db-add { position: absolute; left: 0; right: 0; bottom: 0; background: #ececf0; border-radius: 16px 16px 0 0; padding: 12px 8px 16px; }
+.db-row { background: #fff; border-radius: 8px; padding: 7px 8px; font-size: 10.5px; margin-bottom: 5px; color: #1d1d1f; }
+.db-row.hi { outline: 2.5px solid #ff3b30; font-weight: 700; }
+.db-add { top: 30px; border-radius: 16px 16px 0 0; }
+.db-addtop { display: flex; justify-content: space-between; align-items: center; font-size: 9px; margin-bottom: 14px; }
+.db-addtop em { font-style: normal; font-weight: 800; color: #0071e3; outline: 2.5px solid #ff3b30; border-radius: 6px; padding: 2px 5px; font-size: 11px; }
+.db-app { display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 10px; padding: 8px; font-size: 11px; font-weight: 600; }
+.db-icon { width: 30px; height: 30px; border-radius: 8px; background: #0071e3; display: grid; place-items: center; }
+.db-tog { display: flex; justify-content: space-between; align-items: center; background: #fff; border-radius: 10px; padding: 8px; font-size: 10px; margin-top: 8px; }
+.db-tog i { width: 26px; height: 15px; border-radius: 8px; background: #34c759; position: relative; } .db-tog i::after { content: ''; position: absolute; right: 2px; top: 2px; width: 11px; height: 11px; border-radius: 6px; background: #fff; }
+.db-home { position: absolute; inset: 0; background: linear-gradient(160deg, #8ec5fc, #e0c3fc); display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 10px; padding: 34px 14px; align-content: start; }
+.db-ic { width: 30px; height: 30px; border-radius: 8px; background: rgba(255,255,255,.55); justify-self: center; }
+.db-ic.care { background: #0071e3; display: grid; place-items: center; outline: 2.5px solid #ff3b30; outline-offset: 2px; }
+.db-cap { position: absolute; left: 0; right: 0; top: 112px; text-align: right; padding-right: 14px; font-size: 8px; color: #fff; font-weight: 600; }
+.db-finger { position: absolute; width: 26px; height: 26px; border-radius: 13px; background: rgba(255,59,48,.35); border: 2.5px solid #ff3b30; animation: dbtap 1.3s ease-in-out infinite; }
+.f0 { left: 37px; bottom: 10px; } .f0.top { bottom: auto; top: 22px; }
+.f1 { left: 46px; bottom: 112px; } .f1.top { bottom: auto; top: 58px; }
+.f2 { left: 120px; bottom: 54px; }
+.f3 { right: 4px; top: 40px; }
+.f4 { left: 140px; top: 76px; }
+@keyframes dbtap { 0%, 100% { transform: scale(1); opacity: .9; } 50% { transform: scale(.75); opacity: 1; } }
