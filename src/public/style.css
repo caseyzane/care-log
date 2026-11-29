@@ -336,15 +336,13 @@ h2.sec.first { margin-top: 8px; }
 .plan .pnav h1 { font-size: 28px; letter-spacing: -.02em; margin: 0; }
 .plan .pbtn { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--fill); color: var(--ink); font-size: 26px; line-height: 1; cursor: pointer; }
 .pday { background: var(--card); border-radius: 18px; padding: 12px 12px 10px; margin-bottom: 10px; }
-.pday.now { box-shadow: 0 0 0 2px var(--blue); }
-.pday.past { opacity: .6; }
 .phead { font-size: 17px; margin: 0 2px 8px; }
 .phead span { color: var(--ink2); }
 .phead em { font-style: normal; font-size: 13px; color: var(--blue); font-weight: 600; margin-left: 4px; }
 .pextra { font-size: 14px; color: var(--orange); margin: -4px 2px 8px; }
 .prow { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 6px; margin-bottom: 6px; }
 .prow select { min-height: 46px; padding: 10px 26px 10px 12px; font-size: 16px; background-position: right 10px center; border-radius: 10px; }
-.prow select:disabled { opacity: .45; }
+.prow select:disabled { opacity: 1; color: var(--ink2, #6e6e73); }
 .padd { background: none; border: 0; color: var(--blue); font-size: 15px; padding: 4px 2px; cursor: pointer; }
 .psend { margin: 8px 0 12px; }
 .pmore { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -580,3 +578,6 @@ html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direc
 
 /* compact rows so all 24 hours fit; short blocks keep just the name */
 .grid7:not(.one) .gblk span { font-size: 10px; }
+
+/* Make schedule: every day reads normally; today's date is circled */
+.pcirc { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 4px; border-radius: 14px; background: var(--blue); color: #fff; font-style: normal; font-weight: 700; margin-left: 2px; }
