@@ -64,6 +64,7 @@ const KDS = { Sun: 'კვ', Mon: 'ორშ', Tue: 'სამ', Wed: 'ოთხ
 const KM = { January: 'იანვარი', February: 'თებერვალი', March: 'მარტი', April: 'აპრილი', May: 'მაისი', June: 'ივნისი', July: 'ივლისი', August: 'აგვისტო', September: 'სექტემბერი', October: 'ოქტომბერი', November: 'ნოემბერი', December: 'დეკემბერი' };
 const KMS = { Jan: 'იან', Feb: 'თებ', Mar: 'მარ', Apr: 'აპრ', May: 'მაი', Jun: 'ივნ', Jul: 'ივლ', Aug: 'აგვ', Sep: 'სექ', Oct: 'ოქტ', Nov: 'ნოე', Dec: 'დეკ' };
 const KA = {
+  'Scroll for all 24 hours. Tap a block to see it.': 'გადაახვიეთ 24 საათის სანახავად. შეეხეთ ბლოკს სანახავად.',
   'My schedule': 'ჩემი განრიგი',
   // tabs, headings
   'Home': 'მთავარი', 'Hours & Expenses': 'საათები და ხარჯები', 'My Hours & Expenses': 'ჩემი საათები და ხარჯები', 'Chat': 'ჩატი',
@@ -210,7 +211,7 @@ function kaTok(t) {
 }
 const HE = {
   Schedule: 'לוח זמנים', Receipts: 'קבלות', Chat: 'צ׳אט', Day: 'יום', Week: 'שבוע', Month: 'חודש', Today: 'היום', Tomorrow: 'מחר', Yesterday: 'אתמול',
-  'This week': 'השבוע', 'Next week': 'השבוע הבא', 'Last week': 'השבוע שעבר', 'Tap a block to see it.': 'הקישי על משבצת כדי לראות פרטים.',
+  'This week': 'השבוע', 'Next week': 'השבוע הבא', 'Last week': 'השבוע שעבר', 'Tap a block to see it.': 'הקישי על משבצת כדי לראות פרטים.', 'Scroll for all 24 hours. Tap a block to see it.': 'גללי כדי לראות את כל 24 השעות. הקישי על משבצת לפרטים.',
   '● appointment or visitor. Tap a day to see it.': '● תור או ביקור. הקישי על יום כדי לראות.', 'Nobody scheduled and nothing on the calendar.': 'אין משמרות ואין אירועים ביום הזה.',
   'Receipts.': 'קבלות.', 'Bought something for Lisina? Add the receipt here and Josh pays you back.': 'קנית משהו לליסינה? הוסיפי כאן את הקבלה וג׳וש יחזיר לך את הכסף.',
   'Add a receipt': 'הוספת קבלה', 'Snap a photo and the amount fills in': 'צלמי את הקבלה והסכום יתמלא לבד', 'No receipt?': 'אין קבלה?', 'Type in what you paid': 'הקלידי כמה שילמת',
@@ -967,7 +968,8 @@ async function vGrid(one) {
   for (const e of evs.events) if (e.time) { const a = mins(e.time); items.push({ k: 'event', id: e.id, date: e.date, a, b: a + 60, color: '#3a3a3c', label: e.title, sub: ap(e.time) }); }
   for (const v of visits) if (v.time) { const a = mins(v.time); items.push({ k: 'visit', id: v.id, date: v.date, a, b: a + 60, color: 'var(--orange)', label: v.name, sub: ap(v.time) }); }
   const allDay = [...evs.events.filter((e) => !e.time).map((e) => ({ k: 'event', id: e.id, date: e.date, label: e.title })), ...visits.filter((v) => !v.time).map((v) => ({ k: 'visit', id: v.id, date: v.date, label: v.name + ' visiting' }))];
-  const h0 = Math.min(7, ...items.map((x) => Math.floor(x.a / 60))), h1 = Math.max(21, ...items.map((x) => Math.ceil(x.b / 60))), H = 46;
+  const h0 = 0, h1 = 24, H = 46; // round-the-clock care: always the full day; the box scrolls to the morning (or to now)
+  setTimeout(() => { const g = $('.gscroll'); if (g && !g.__s) { g.__s = 1; const key = w + (one ? 'd' : 'w'), td0 = days.includes(td), at = td0 ? Math.max(0, nowMin / 60 - 2) : Math.min(7, ...items.filter((x) => days.includes(x.date) && x.a > 0).map((x) => x.a / 60), 24); g.scrollTop = S.gKey === key ? S.gTop : at * H; S.gKey = key; S.gTop = g.scrollTop; g.onscroll = () => { S.gTop = g.scrollTop; }; } }, 0);
   const days = one ? [w] : [...Array(7)].map((_, i) => addDays(w, i));
   const col = (d) => {
     // shifts share the column side by side only where they overlap; appointments and visits sit on top, on the right
@@ -984,9 +986,9 @@ async function vGrid(one) {
   return visitBtns() + `<div class="mnav"><button class="btn gray" data-act="ggo" data-n="-${step}" aria-label="Back">‹</button><b>${esc(title)}</b><button class="btn gray" data-act="ggo" data-n="${step}" aria-label="Forward">›</button></div>
     <div class="grid7${one ? ' one' : ''}"><div class="ghead"><span></span>${days.map((d) => `<span class="${d === td ? 'now' : ''}">${esc(dayName(d).slice(0, 3))}<i>${parse(d).getDate()}</i></span>`).join('')}</div>
     ${allDay.length ? `<div class="gall"><span></span>${days.map((d) => `<span>${allDay.filter((x) => x.date === d).map((x) => `<button type="button" class="gpill" data-act="gopen" data-k="${x.k}" data-id="${esc(x.id)}">${x.k === 'event' ? ux(x.label) : esc(x.label)}</button>`).join('')}</span>`).join('')}</div>` : ''}
-    <div class="gbody" style="height:${(h1 - h0) * H}px"><div class="gtimes">${[...Array(h1 - h0)].map((_, i) => `<span style="top:${i * H}px">${i ? shortT(pad(h0 + i) + ':00') + ((h0 + i) < 12 ? 'a' : 'p') : ''}</span>`).join('')}</div>
-    ${days.map((d) => `<div class="gcol${d === td ? ' today' : ''}">${d === td && nowMin >= h0 * 60 && nowMin <= h1 * 60 ? `<div class="gnow" style="top:${(nowMin - h0 * 60) / 60 * H}px"></div>` : ''}${col(d)}</div>`).join('')}</div></div>
-    ${legend(people)}<p class="hint mhint">Tap a block to see it.</p>`;
+    <div class="gscroll"><div class="gbody" style="height:${(h1 - h0) * H}px"><div class="gtimes">${[...Array(h1 - h0)].map((_, i) => `<span style="top:${i * H}px">${i ? shortT(pad(h0 + i) + ':00') + ((h0 + i) < 12 ? 'a' : 'p') : ''}</span>`).join('')}</div>
+    ${days.map((d) => `<div class="gcol${d === td ? ' today' : ''}">${d === td && nowMin >= h0 * 60 && nowMin <= h1 * 60 ? `<div class="gnow" style="top:${(nowMin - h0 * 60) / 60 * H}px"></div>` : ''}${col(d)}</div>`).join('')}</div></div></div>
+    ${legend(people)}<p class="hint mhint">Scroll for all 24 hours. Tap a block to see it.</p>`;
 }
 
 // aides only see their own shifts ("My schedule"); everyone else sees the whole team
