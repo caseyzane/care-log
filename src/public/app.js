@@ -64,6 +64,8 @@ const KDS = { Sun: 'კვ', Mon: 'ორშ', Tue: 'სამ', Wed: 'ოთხ
 const KM = { January: 'იანვარი', February: 'თებერვალი', March: 'მარტი', April: 'აპრილი', May: 'მაისი', June: 'ივნისი', July: 'ივლისი', August: 'აგვისტო', September: 'სექტემბერი', October: 'ოქტომბერი', November: 'ნოემბერი', December: 'დეკემბერი' };
 const KMS = { Jan: 'იან', Feb: 'თებ', Mar: 'მარ', Apr: 'აპრ', May: 'მაი', Jun: 'ივნ', Jul: 'ივლ', Aug: 'აგვ', Sep: 'სექ', Oct: 'ოქტ', Nov: 'ნოე', Dec: 'დეკ' };
 const KA = {
+  'Your Home page shows who works after you. Before you leave, write them a note here.': 'მთავარ გვერდზე ჩანს, ვინ მუშაობს შენ შემდეგ. წასვლამდე დაუტოვე შენიშვნა აქ.',
+  'All your shifts, by day, week or month. Overnight shifts carry on into the next morning.': 'ყველა შენი ცვლა დღის, კვირის ან თვის მიხედვით. ღამის ცვლა გრძელდება მეორე დილამდე.',
   'Who’s next': 'ვინ არის შემდეგი',
   'Scroll for all 24 hours. Tap a block to see it.': 'გადაახვიეთ 24 საათის სანახავად. შეეხეთ ბლოკს სანახავად.',
   'My schedule': 'ჩემი განრიგი',
@@ -220,7 +222,7 @@ const HE = {
   'Make changes': 'עריכה', 'Josh paid you back for this week.': 'ג׳וש החזיר לך את הכסף על השבוע הזה.', 'Send once you’ve added everything for the week.': 'שלחי אחרי שהוספת את כל הקבלות של השבוע.',
   'Log an expense': 'רישום הוצאה', 'No receipt? Type in what you paid and what it was for.': 'אין קבלה? הקלידי כמה שילמת ועל מה.', Amount: 'סכום',
   Save: 'שמירה', Cancel: 'ביטול', Close: 'סגירה', Delete: 'מחיקה', Done: 'סיום', Edit: 'עריכה', Edited: 'נערך', 'Edit message': 'עריכת הודעה', 'Message updated': 'ההודעה עודכנה',
-  Everyone: 'כולם', To: 'אל', Send: 'שליחה', 'Sign out': 'יציאה', 'Pinch or double-tap to zoom': 'צביטה או הקשה כפולה להגדלה', 'Care Log was updated.': 'האפליקציה עודכנה.',
+  Everyone: 'כולם', Open: 'פתיחה', 'Chat.': 'צ׳אט.', 'My schedule': 'הלוח שלי', To: 'אל', Send: 'שליחה', 'Sign out': 'יציאה', 'Pinch or double-tap to zoom': 'צביטה או הקשה כפולה להגדלה', 'Care Log was updated.': 'האפליקציה עודכנה.',
   'Turn on notifications': 'הפעלת התראות', 'So your phone buzzes for new messages and schedule changes.': 'כדי שהטלפון יודיע לך על הודעות חדשות ועל שינויים בלוח הזמנים.',
   'Turn on': 'הפעלה', 'Not now': 'לא עכשיו', 'Notifications are on.': 'ההתראות פועלות.',
   'First, put Care Log on your phone.': 'קודם כול, הוסיפי את Care Log לטלפון.', 'It takes a moment. After that it opens like any other app.': 'זה לוקח רגע. אחר כך היא נפתחת כמו כל אפליקציה.',
@@ -239,7 +241,7 @@ const HE = {
 };
 const HE_P = [
   [/^Care for (.+)$/, 'הטיפול ב$1'], [/^Step (\d+) of (\d+)$/, 'שלב $1 מתוך $2'], [/^Hi (.+), welcome to (.+)’s care app\.$/, 'היי $1, ברוכה הבאה לאפליקציית הטיפול של $2.'],
-  [/^Week of (.+)$/, 'שבוע $1'], [/^Welcome, (.+)\.$/, 'ברוכה הבאה, $1.'], [/^to (.+)$/, 'אל $1'],
+  [/^Week of (.+)$/, 'שבוע $1'], [/^New message from (.+)$/, 'הודעה חדשה מ$1'], [/^(\d+) new messages from (.+)$/, '$1 הודעות חדשות מ$2'], [/^Welcome, (.+)\.$/, 'ברוכה הבאה, $1.'], [/^to (.+)$/, 'אל $1'],
 ];
 const HE_D = { Sunday: 'ראשון', Monday: 'שני', Tuesday: 'שלישי', Wednesday: 'רביעי', Thursday: 'חמישי', Friday: 'שישי', Saturday: 'שבת', Sun: 'א׳', Mon: 'ב׳', Tue: 'ג׳', Wed: 'ד׳', Thu: 'ה׳', Fri: 'ו׳', Sat: 'ש׳' };
 const HE_M = { January: 'ינואר', February: 'פברואר', March: 'מרץ', April: 'אפריל', May: 'מאי', June: 'יוני', July: 'יולי', August: 'אוגוסט', September: 'ספטמבר', October: 'אוקטובר', November: 'נובמבר', December: 'דצמבר',
@@ -372,7 +374,7 @@ function showSetup() {
 
 /* ---------- app shell ---------- */
 const TABS = {
-  aide: [['shifts', 'Home', I.today], ['hours', 'Hours & Expenses', I.clock], ['chat', 'Chat', I.chat]],
+  aide: [['shifts', 'Home', I.today], ['hours', 'Hours & Expenses', I.clock], ['schedule', 'My schedule', I.week], ['chat', 'Chat', I.chat]],
   helper: [['schedule', 'Schedule', I.week], ['hours', 'Receipts', I.receipt], ['chat', 'Chat', I.chat]],
   owner: [['week', 'This Week', I.week], ['schedule', 'Schedule', I.today], ['todos', 'To-dos', I.check], ['chat', 'Chat', I.chat], ['team', 'Team', I.team]],
   admin: [['shifts', 'Home', I.today], ['schedule', 'Make schedule', I.week], ['chat', 'Chat', I.chat]],
@@ -623,7 +625,8 @@ const G = {
   hours: [I.clock, 'Type your hours', 'Tap the box for each day you worked and type the hours, like 8. It saves by itself.'],
   receipts: [I.camera, 'Add a receipt', 'Bought something for Lisina? Tap here and take a photo of the receipt. The amount fills in for you.'],
   friday: [I.check, 'Submit on Friday', 'Every Friday, tap Submit my week. Josh checks it and pays you with Zelle.'],
-  handoff: [I.notes, 'Leave a note', 'Before you leave, write a note here for the next person. They see it when they start.'],
+  handoff: [I.notes, 'Who’s next', 'Your Home page shows who works after you. Before you leave, write them a note here.'],
+  mysched: [I.week, 'My schedule', 'All your shifts, by day, week or month. Overnight shifts carry on into the next morning.'],
   chat: [I.chat, 'Talk to the team', 'Write to everyone here: the aides, Keighly and Josh. Then tap Send.'],
   home: [I.heart, 'Keep it on your home screen', 'On iPhone, tap the Share button, then Add to Home Screen. On Android, tap the ⋮ menu, then Add to Home screen. It will open like an app.'],
   schedule: [I.today, 'The schedule', 'The whole week is here. Pick who’s working each day and their hours.'],
@@ -654,17 +657,18 @@ const TOUR_H = { hsched: ['schedule', '.grid7'], hrec: ['hours', '[data-act=adde
 const TOUR = {
   shifts: ['shifts', '#view .card.today,#view .card:not(.pushbar)'], mine: ['shifts', '#view .card.today,#view .card:not(.pushbar)'],
   hours: ['hours', 'input[data-hrs]:not([disabled])', '8', 1, 'input'], receipts: ['hours', '[data-act=addexp]', '', 1, '.addbig'], friday: ['hours', '[data-act=submitweek],[data-act=submit]', '', 1, '.btn'],
-  handoff: ['chat', '.nextnote textarea', 'She ate lunch at 1. Walk at 3.', 1, 'textarea'], chat: ['chat', 'form[data-form=chat] textarea', 'Hi everyone! She’s napping now.', 1, 'textarea'],
+  mysched: ['schedule', '.grid7'],
+  handoff: ['shifts', '.nextnote textarea', 'She ate lunch at 1. Walk at 3.', 1, 'textarea'], chat: ['chat', 'form[data-form=chat] textarea', 'Hi everyone! She’s napping now.', 1, 'textarea'],
   makesched: ['schedule', '.plan select[data-pl]:not([disabled])', '', 1], schedsub: ['schedule', '[data-act=schedsubmit],[data-act=schedreopen]', '', 1], ken: ['schedule', '[data-act=addvisit]', '', 1],
   todosA: ['shifts', '[data-act=addtodo]', '', 1], invite: ['team', '[data-act=invite]', '', 1], review: ['week', '[data-act=review]', '', 1], pay: ['week', '[data-act=review]', '', 1],
   schedule: ['schedule', '.plan select[data-pl]:not([disabled]),#view .card', '', 1], summary: ['week', ''],
 };
 function guideSteps() {
-  const r = S.me.role, w = ['hours', 'receipts', 'friday', 'handoff'];
+  const r = S.me.role, w = ['handoff', 'hours', 'receipts', 'friday'];
   return ['intro', ...guideSteps0(r, w)];
 }
 function guideSteps0(r, w) {
-  if (r === 'aide') return ['shifts', ...w, 'chat'];
+  if (r === 'aide') return ['shifts', ...w, 'mysched', 'chat'];
   if (r === 'helper') return ['hsched', 'hrec', 'hsend', 'hchat'];
   if (r === 'admin') return [...(S.me.works ? ['mine'] : []), 'makesched', 'schedsub', 'ken', 'todosA', ...(S.me.works ? w : []), 'chat'];
   if (r === 'payer') return ['invite', 'review', 'pay', 'summary', 'ken', 'chat'];
@@ -818,7 +822,7 @@ async function vShifts() {
   const shiftToday = mine.length
     ? uRow(`You’re working ${mine.map((s) => ts(s.t_in) + '–' + ts(s.t_out)).join(', ')}`, (wk.status.hours_sub ? 'Hours submitted for this week' : todays ? 'Logged ' + fmtH(todays) + ' today' : 'Log today’s hours when you’re done') + (mine.find((s) => s.note) ? ' · ' + ux(mine.find((s) => s.note).note) : ''), 'Hours', ' data-go="hours"')
     : uRow('You’re not working today', fmtH(logged) + ' logged so far this week', 'Hours', ' data-go="hours"');
-  const todayHtml = `<h2 class="sec first">Today</h2><div class="card list today">${shiftToday}${alerts}${chatA}</div><h2 class="sec">Who’s next</h2>${nextNoteBox(nx.next)}`;
+  const todayHtml = `<h2 class="sec first">Today</h2><div class="card list today">${shiftToday}${alerts}${chatA}</div>${isWorker(S.me) ? `<h2 class="sec">Who’s next</h2>${nextNoteBox(nx.next)}` : ''}`;
   const open = td.todos.filter((x) => !x.done_at), done = td.todos.filter((x) => x.done_at);
   const ad = S.me.canSchedule;
   const todos = ad ? `<h2 class="sec">To-do</h2><button class="btn gray addtd" data-act="addtodo">Add to-do</button>` + (td.todos.length ? `<div class="card list">${open.map((x) => todoRow(x, true)).join('')}${done.map((x) => todoRow(x, true)).join('')}</div>` : '')
@@ -861,11 +865,6 @@ async function vHours(part) {
 const viewOnly = () => S.me.role === 'aide' || S.me.role === 'helper';
 async function vPay() {
   if (S.me.role === 'helper') return vReceipts();
-  if (S.me.role === 'aide') {
-    const seg = `<div class="seg2 hourstog" role="tablist" aria-label="Show"><button type="button" role="tab" data-act="hoursmode" data-v="hours" aria-selected="${S.hoursMode !== 'sched'}">Hours & Expenses</button><button type="button" role="tab" data-act="hoursmode" data-v="sched" aria-selected="${S.hoursMode === 'sched'}">My schedule</button></div>`;
-    if (S.hoursMode === 'sched') return seg + await schedView();
-    return seg + await vPay0();
-  }
   return vPay0();
 }
 async function vPay0() {
@@ -1534,7 +1533,7 @@ document.addEventListener('submit', async (e) => {
 /* ---------- boot ---------- */
 function setSettings(m) { S.settings = { summaryEmail: m.summaryEmail || '', alertEmail: m.alertEmail || '', emailCc: m.emailCc || '', emailReady: !!m.emailReady }; }
 async function loadColors() { try { S.people = (await api('people')).people; S.colors = Object.fromEntries(S.people.map((u) => [u.id, u.color])); } catch (e) { /* hashed colors still work */ } }
-async function start() { lsSet('cl_lang', curLang()); setDir(); if (mustInstall()) return showGate(); await loadColors(); pushSync(); if (S.me.role === 'owner') { S.owner = true; S.viewAs = ''; try { S.pv = (await api('users')).users.filter((u) => u.active && u.role !== 'owner'); } catch (e) { S.pv = []; } } shell(); await go(location.hash.slice(1)); if (!S.me.guided && S.me.role !== 'owner') showGuide(0); }
+async function start() { lsSet('cl_lang', curLang()); setDir(); if (mustInstall()) return showGate(); await loadColors(); pushSync(); if (S.me.role === 'owner') { S.owner = true; S.viewAs = ''; try { S.pv = (await api('users')).users.filter((u) => u.active && u.role !== 'owner'); } catch (e) { S.pv = []; } if (!S.pv.some((u) => u.role === 'helper')) S.pv.push({ id: 'preview-helper', name: 'Eva (preview)', role: 'helper' }); } shell(); await go(location.hash.slice(1)); if (!S.me.guided && S.me.role !== 'owner') showGuide(0); }
 function showJoin(tok, inv) {
   document.title = 'Join · Care Log';
   authShell(`<h1>Welcome, ${esc(inv.name.split(' ')[0])}.</h1><p class="lede">Your username is your name. Just choose a password.</p>

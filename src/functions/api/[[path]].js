@@ -533,7 +533,8 @@ async function route(req, db, p, url, env, ctx) {
   // Casey can preview the app as anyone else, read-only
   const viewAs = req.headers.get('x-view-as');
   if (viewAs && me.role === 'owner' && viewAs !== me.id) {
-    const t = await db.prepare('SELECT * FROM users WHERE id = ?').bind(viewAs).first();
+    const t = viewAs === 'preview-helper' ? { id: 'preview-helper', name: 'Eva (preview)', role: 'helper', lang: 'he', active: 1, guided: 1, rate: 0, zelle: '', works: 0 }
+      : await db.prepare('SELECT * FROM users WHERE id = ?').bind(viewAs).first();
     if (t) { if (req.method !== 'GET' && key !== 'POST translate') fail(403, 'This is a preview. Switch back to Me to make changes.'); me = t; }
   }
   if (key === 'GET pushkey') return json({ key: (await vapidKeys(db)).pub });
@@ -630,7 +631,7 @@ async function route(req, db, p, url, env, ctx) {
     case 'GET week': {
       const uid = who(q.get('user'));
       const w = monday(isDate(q.get('week')) ? q.get('week') : new Date().toISOString().slice(0, 10));
-      const u = await db.prepare('SELECT * FROM users WHERE id = ?').bind(uid).first(); if (!u) fail(404, 'Not found.');
+      const u = uid === me.id && me.id === 'preview-helper' ? me : await db.prepare('SELECT * FROM users WHERE id = ?').bind(uid).first(); if (!u) fail(404, 'Not found.');
       const days = {};
       for (const d of await all(db.prepare('SELECT * FROM hours WHERE user_id = ? AND date >= ? AND date <= ?').bind(uid, w, addDays(w, 6)))) days[d.date] = d.hrs;
       const expenses = (await all(db.prepare('SELECT e.*, (r.expense_id IS NOT NULL) AS has_receipt FROM expenses e LEFT JOIN receipts r ON r.expense_id = e.id WHERE e.user_id = ? AND e.week = ? ORDER BY e.date').bind(uid, w)))
@@ -878,8 +879,10 @@ async function route(req, db, p, url, env, ctx) {
     case 'POST guided': await db.prepare('UPDATE users SET guided = 1 WHERE id = ?').bind(me.id).run(); return json({ ok: true });
     case 'GET people': await ensureColors(db); return json({ people: (await all(db.prepare('SELECT id, name, role, color FROM users WHERE active = 1 ORDER BY name'))) });
     case 'GET unread': {
-      const last = (await db.prepare('SELECT last_at FROM chat_reads WHERE user_id = ?').bind(me.id).first())?.last_at || new Date(Date.now() - 3 * 864e5).toISOString();
-      const rows = await all(db.prepare("SELECT c.id, c.at, c.body, c.photo, c.to_ids, u.name FROM chat c JOIN users u ON u.id = c.user_id WHERE c.at > ? AND c.user_id != ? AND (c.to_ids = '' OR c.to_ids IS NULL OR instr(',' || c.to_ids || ',', ',' || ? || ',') > 0) ORDER BY c.at").bind(last, me.id, me.id));
+      // the "new message" banner clears once the chat is opened, or after 24 hours either way
+      const day = new Date(Date.now() - 864e5).toISOString(), seen = (await db.prepare('SELECT last_at FROM chat_reads WHERE user_id = ?').bind(me.id).first())?.last_at || day;
+      const last = seen > day ? seen : day;
+      const rows = await all(db.prepare("SELECT c.id, c.at, c.body, c.photo, c.to_ids, u.name FROM chat c JOIN users u ON u.id = c.user_id WHERE c.at > ? AND c.user_id != ? AND ((c.to_ids = '' OR c.to_ids IS NULL)" + (isHelper ? ' AND c.inc_helpers = 1' : '') + " OR instr(',' || c.to_ids || ',', ',' || ? || ',') > 0) ORDER BY c.at").bind(last, me.id, me.id));
       const l = rows[rows.length - 1];
       return json({ count: rows.length, latest: l ? { name: l.name, body: l.body, photo: !!l.photo, direct: !!l.to_ids, at: l.at } : null });
     }
