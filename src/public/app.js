@@ -55,7 +55,9 @@ const S = { me: null, title: '', tab: '', week: mondayOf(today()), data: {}, set
    visits) is marked with class "ux" and translated by the server instead, in both directions. */
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } };
-const curLang = () => (S.me ? (S.me.role === 'aide' && S.me.lang === 'ka' ? 'ka' : 'en') : (lsGet('cl_lang') === 'ka' ? 'ka' : 'en'));
+const curLang = () => (S.me ? (S.me.role === 'aide' && S.me.lang === 'ka' ? 'ka' : S.me.role === 'helper' && S.me.lang === 'he' ? 'he' : 'en') : (['ka', 'he'].includes(lsGet('cl_lang')) ? lsGet('cl_lang') : 'en'));
+const OTHER_LANG = { aide: ['ka', 'ქარ'], helper: ['he', 'עב'] }; // the second language each kind of user can switch to
+const setDir = () => { const l = curLang(); document.documentElement.lang = l; document.documentElement.dir = l === 'he' ? 'rtl' : 'ltr'; };
 const KA_RE = /[Ⴀ-ჿ]/;
 const KD = { Sunday: 'კვირა', Monday: 'ორშაბათი', Tuesday: 'სამშაბათი', Wednesday: 'ოთხშაბათი', Thursday: 'ხუთშაბათი', Friday: 'პარასკევი', Saturday: 'შაბათი' };
 const KDS = { Sun: 'კვ', Mon: 'ორშ', Tue: 'სამ', Wed: 'ოთხ', Thu: 'ხუთ', Fri: 'პარ', Sat: 'შაბ' };
@@ -205,6 +207,62 @@ function kaTok(t) {
   t = t.replace(/\bby (\d)/g, 'ვადა: $1');
   return t;
 }
+const HE = {
+  Schedule: 'לוח זמנים', Receipts: 'קבלות', Chat: 'צ׳אט', Day: 'יום', Week: 'שבוע', Month: 'חודש', Today: 'היום', Tomorrow: 'מחר', Yesterday: 'אתמול',
+  'This week': 'השבוע', 'Next week': 'השבוע הבא', 'Last week': 'השבוע שעבר', 'Tap a block to see it.': 'הקישי על משבצת כדי לראות פרטים.',
+  '● appointment or visitor. Tap a day to see it.': '● תור או ביקור. הקישי על יום כדי לראות.', 'Nobody scheduled and nothing on the calendar.': 'אין משמרות ואין אירועים ביום הזה.',
+  'Receipts.': 'קבלות.', 'Bought something for Lisina? Add the receipt here and Josh pays you back.': 'קנית משהו לליסינה? הוסיפי כאן את הקבלה וג׳וש יחזיר לך את הכסף.',
+  'Add a receipt': 'הוספת קבלה', 'Snap a photo and the amount fills in': 'צלמי את הקבלה והסכום יתמלא לבד', 'No receipt?': 'אין קבלה?', 'Type in what you paid': 'הקלידי כמה שילמת',
+  'To be paid back': 'להחזר', 'Nothing added this week.': 'לא נוספו קבלות השבוע.', 'Send to Josh': 'שליחה לג׳וש', 'Sent to Josh': 'נשלח לג׳וש', 'Paid back': 'הוחזר',
+  'Make changes': 'עריכה', 'Josh paid you back for this week.': 'ג׳וש החזיר לך את הכסף על השבוע הזה.', 'Send once you’ve added everything for the week.': 'שלחי אחרי שהוספת את כל הקבלות של השבוע.',
+  'Log an expense': 'רישום הוצאה', 'No receipt? Type in what you paid and what it was for.': 'אין קבלה? הקלידי כמה שילמת ועל מה.', Amount: 'סכום',
+  Save: 'שמירה', Cancel: 'ביטול', Close: 'סגירה', Delete: 'מחיקה', Done: 'סיום', Edit: 'עריכה', Edited: 'נערך', 'Edit message': 'עריכת הודעה', 'Message updated': 'ההודעה עודכנה',
+  Everyone: 'כולם', To: 'אל', Send: 'שליחה', 'Sign out': 'יציאה', 'Pinch or double-tap to zoom': 'צביטה או הקשה כפולה להגדלה', 'Care Log was updated.': 'האפליקציה עודכנה.',
+  'Turn on notifications': 'הפעלת התראות', 'So your phone buzzes for new messages and schedule changes.': 'כדי שהטלפון יודיע לך על הודעות חדשות ועל שינויים בלוח הזמנים.',
+  'Turn on': 'הפעלה', 'Not now': 'לא עכשיו', 'Notifications are on.': 'ההתראות פועלות.',
+  'First, put Care Log on your phone.': 'קודם כול, הוסיפי את Care Log לטלפון.', 'It takes a moment. After that it opens like any other app.': 'זה לוקח רגע. אחר כך היא נפתחת כמו כל אפליקציה.',
+  'Tap the Share button': 'הקישי על כפתור השיתוף', 'At the bottom of the screen. If you don’t see it, tap ••• first.': 'בתחתית המסך. אם לא רואים אותו, הקישי קודם על •••.',
+  'At the top right, next to the web address.': 'למעלה בצד ימין, ליד כתובת האתר.', 'Tap “Add to Home Screen”': 'הקישי על „הוספה למסך הבית”',
+  'Scroll down the list. If it isn’t there, tap View More. Then tap Add.': 'גללי למטה ברשימה. אם זה לא שם, הקישי על „עוד”. אחר כך הקישי על „הוספה”.',
+  'Open Care Log from your home screen': 'פתחי את Care Log ממסך הבית', 'Look for the blue heart. You can close this page.': 'חפשי את הלב הכחול. אפשר לסגור את הדף הזה.',
+  'Now open Care Log from your home screen.': 'עכשיו פתחי את Care Log ממסך הבית.', 'Add to my phone': 'הוספה לטלפון', 'Tap the menu': 'הקישי על התפריט',
+  'The three dots at the top right of the screen.': 'שלוש הנקודות למעלה בצד ימין של המסך.', 'Tap “Add to Home screen” or “Install app”': 'הקישי על „הוספה למסך הבית” או „התקנת האפליקציה”', 'Then tap Add or Install.': 'אחר כך הקישי על „הוספה” או „התקנה”.',
+  'Here’s a quick walkthrough.': 'הנה סיור קצר.', Next: 'הבא', Back: 'הקודם', 'Skip the tour': 'דלגי על הסיור', 'Get started': 'בואי נתחיל', Example: 'דוגמה',
+  'The schedule': 'לוח הזמנים', 'See who’s with Lisina and when. Switch between Day, Week and Month.': 'כאן רואים מי נמצא עם ליסינה ומתי. אפשר לעבור בין יום, שבוע וחודש.',
+  'Bought something for Lisina? Tap here and take a photo of the receipt. The amount fills in for you.': 'קנית משהו לליסינה? הקישי כאן וצלמי את הקבלה. הסכום יתמלא לבד.',
+  'Send them to Josh': 'שליחה לג׳וש', 'When you’ve added them, tap Send to Josh. He pays you back.': 'אחרי שהוספת אותן, הקישי על „שליחה לג׳וש”. הוא יחזיר לך את הכסף.',
+  'Talk to the team': 'דברי עם הצוות', 'Write to the family and Keighly here. Then tap Send.': 'כאן כותבים למשפחה ולקיילי. אחר כך הקישי על „שליחה”.',
+  Password: 'סיסמה', 'Sign in': 'כניסה', 'First and last name': 'שם פרטי ומשפחה', 'Your username is your name. Just choose a password.': 'שם המשתמש שלך הוא השם שלך. רק בחרי סיסמה.',
+};
+const HE_P = [
+  [/^Care for (.+)$/, 'הטיפול ב$1'], [/^Step (\d+) of (\d+)$/, 'שלב $1 מתוך $2'], [/^Hi (.+), welcome to (.+)’s care app\.$/, 'היי $1, ברוכה הבאה לאפליקציית הטיפול של $2.'],
+  [/^Week of (.+)$/, 'שבוע $1'], [/^Welcome, (.+)\.$/, 'ברוכה הבאה, $1.'], [/^to (.+)$/, 'אל $1'],
+];
+const HE_D = { Sunday: 'ראשון', Monday: 'שני', Tuesday: 'שלישי', Wednesday: 'רביעי', Thursday: 'חמישי', Friday: 'שישי', Saturday: 'שבת', Sun: 'א׳', Mon: 'ב׳', Tue: 'ג׳', Wed: 'ד׳', Thu: 'ה׳', Fri: 'ו׳', Sat: 'ש׳' };
+const HE_M = { January: 'ינואר', February: 'פברואר', March: 'מרץ', April: 'אפריל', May: 'מאי', June: 'יוני', July: 'יולי', August: 'אוגוסט', September: 'ספטמבר', October: 'אוקטובר', November: 'נובמבר', December: 'דצמבר',
+  Jan: 'ינו׳', Feb: 'פבר׳', Mar: 'מרץ', Apr: 'אפר׳', Jun: 'יוני', Jul: 'יולי', Aug: 'אוג׳', Sep: 'ספט׳', Oct: 'אוק׳', Nov: 'נוב׳', Dec: 'דצמ׳' };
+let HE_AI = {}; try { HE_AI = JSON.parse(lsGet('cl_heui') || '{}'); } catch (e) { /* fresh */ }
+const heQueue = new Set(); let heT = 0;
+function heTr(str) {
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(str), core = m[2];
+  if (!/[A-Za-z]/.test(core)) return str;
+  let t = HE[core] ?? HE_AI[core];
+  if (t === undefined) for (const [re, r] of HE_P) if (re.test(core)) { t = core.replace(re, r); break; }
+  if (t === undefined) {
+    const tok = core.replace(new RegExp('\\b(' + Object.keys(HE_D).join('|') + ')\\b', 'g'), (x) => HE_D[x]).replace(new RegExp('\\b(' + Object.keys(HE_M).join('|') + ')\\b', 'g'), (x) => HE_M[x]);
+    if (!/[A-Za-z]{2}/.test(tok.replace(/\b(AM|PM|am|pm|hrs?|Zelle|Care Log|Josh|Keighly|Casey|Lisina|Ken|Eva)\b/g, ''))) t = tok;
+    else { heQueue.add(core); clearTimeout(heT); heT = setTimeout(heFetch, 300); return str; }
+  }
+  return m[1] + t + m[3];
+}
+async function heFetch() { // anything without a hand-written Hebrew version: translated once by the server, then kept on this phone
+  const todo = [...heQueue].filter((x) => HE_AI[x] === undefined).slice(0, 40); heQueue.clear();
+  if (!todo.length || !S.me) return;
+  try { const r = await api('translate', 'POST', { to: 'he', texts: todo }); todo.forEach((x, i) => { if (r.texts[i] && r.texts[i] !== x) HE_AI[x] = r.texts[i]; }); lsSet('cl_heui', JSON.stringify(HE_AI)); }
+  catch (e) { return; }
+  document.querySelectorAll('*').forEach((el) => { for (const n of el.childNodes) if (n.nodeType === 3) n.__k = null; }); trTree(document.body);
+}
+const uiTr = (str) => (curLang() === 'he' ? heTr(str) : kaTr(str));
 function kaTr(str) {
   const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(str), core = m[2];
   if (!/[A-Za-z]/.test(core)) return str;
@@ -216,11 +274,11 @@ function kaTr(str) {
 const skipTr = (el) => el && el.closest && el.closest('.ux, script, style, textarea, .notr');
 function trText(n) {
   if (n.__k === n.data || skipTr(n.parentElement)) return;
-  const v = kaTr(n.data); n.__k = v; if (v !== n.data) n.data = v;
+  const v = uiTr(n.data); n.__k = v; if (v !== n.data) n.data = v;
 }
 function trEl(el) {
   if (skipTr(el)) return;
-  for (const a of ['placeholder', 'aria-label']) { const v = el.getAttribute && el.getAttribute(a); if (v && /[A-Za-z]/.test(v)) { const t = kaTr(v); if (t !== v) el.setAttribute(a, t); } }
+  for (const a of ['placeholder', 'aria-label']) { const v = el.getAttribute && el.getAttribute(a); if (v && /[A-Za-z]/.test(v)) { const t = uiTr(v); if (t !== v) el.setAttribute(a, t); } }
 }
 function trTree(root) {
   if (root.nodeType === 3) return trText(root);
@@ -232,7 +290,8 @@ function trTree(root) {
 }
 /* what people typed: ask the server to translate it into the reader's language */
 const txCache = new Map(); let txBusy = false, txT = 0;
-const needsTx = (t, to) => (to === 'en' ? KA_RE.test(t) : /[A-Za-z]{2}/.test(t) && !KA_RE.test(t));
+const HE_RE = /[\u0590-\u05FF]/;
+const needsTx = (t, to) => (to === 'en' ? KA_RE.test(t) || HE_RE.test(t) : to === 'he' ? (/[A-Za-z]{2}/.test(t) || KA_RE.test(t)) && !HE_RE.test(t) : (/[A-Za-z]{2}/.test(t) || HE_RE.test(t)) && !KA_RE.test(t));
 const schedTx = () => { clearTimeout(txT); txT = setTimeout(txPass, 60); };
 async function txPass() {
   if (!S.me || txBusy) return;
@@ -248,12 +307,12 @@ async function txPass() {
   for (const e of document.querySelectorAll('.ux:not([data-txd])')) {
     const t = e.textContent, o = txCache.get(to + '|' + t); if (o === undefined) continue;
     e.dataset.txd = '1';
-    if (o !== t) { e.dataset.orig = t; e.textContent = o; e.classList.add('txd'); e.dataset.tl = to === 'ka' ? 'ნათარგმნია · ორიგინალი' : 'Translated · see original'; }
+    if (o !== t) { e.dataset.orig = t; e.textContent = o; e.classList.add('txd'); e.dataset.tl = to === 'ka' ? 'ნათარგმნია · ორიგინალი' : to === 'he' ? 'תורגם · להצגת המקור' : 'Translated · see original'; }
   }
   if (document.querySelector('.ux:not([data-txd])') && [...document.querySelectorAll('.ux:not([data-txd])')].some((e) => needsTx(e.textContent, to) && !txCache.has(to + '|' + e.textContent))) schedTx();
 }
 new MutationObserver((ms) => {
-  if (curLang() === 'ka') for (const m of ms) { if (m.type === 'characterData') trText(m.target); else m.addedNodes.forEach(trTree); }
+  if (curLang() !== 'en') for (const m of ms) { if (m.type === 'characterData') trText(m.target); else m.addedNodes.forEach(trTree); }
   schedTx();
 }).observe(document.body, { subtree: true, childList: true, characterData: true });
 const langPills = (cur, act) => `<div class="seg2 langseg notr" role="group" aria-label="Language"><button type="button" data-act="${act}" data-v="en" aria-pressed="${cur !== 'ka'}">English</button><button type="button" data-act="${act}" data-v="ka" aria-pressed="${cur === 'ka'}">ქართული</button></div>`;
@@ -310,7 +369,8 @@ function showSetup() {
 
 /* ---------- app shell ---------- */
 const TABS = {
-  aide: [['shifts', 'Home', I.today], ['schedule', 'Schedule', I.week], ['hours', 'Hours & Expenses', I.clock], ['chat', 'Chat', I.chat]],
+  aide: [['shifts', 'Home', I.today], ['hours', 'Hours & Expenses', I.clock], ['chat', 'Chat', I.chat]],
+  helper: [['schedule', 'Schedule', I.week], ['hours', 'Receipts', I.receipt], ['chat', 'Chat', I.chat]],
   owner: [['week', 'This Week', I.week], ['schedule', 'Schedule', I.today], ['todos', 'To-dos', I.check], ['chat', 'Chat', I.chat], ['team', 'Team', I.team]],
   admin: [['shifts', 'Home', I.today], ['schedule', 'Make schedule', I.week], ['chat', 'Chat', I.chat]],
   payer: [['week', 'Overview', I.week], ['schedule', 'Schedule', I.today], ['chat', 'Chat', I.chat], ['team', 'Team', I.team]],
@@ -326,7 +386,7 @@ function shell() {
   const tabs = tabsFor();
   $('#app').innerHTML = (S.owner ? `<div class="pvbar notr"><span>See as</span>${[{ id: '', name: 'Me' }].concat(S.pv || []).map((u) => `<button type="button" data-act="pview" data-id="${esc(u.id)}" aria-pressed="${(S.viewAs || '') === u.id}">${esc(u.name.split(' ')[0])}</button>`).join('')}</div>` : '') + `<header class="bar"><div class="bar-in"><div class="brand">${I.heart}<span id="brand"></span></div>
     <nav class="tabs" aria-label="Sections">${tabs.map(([k, l]) => `<button data-tab="${k}">${l}</button>`).join('')}</nav>
-    ${S.me.role === 'aide' ? `<div class="langtog notr" role="group" aria-label="Language"><button type="button" data-act="setlang" data-v="en" aria-pressed="${curLang() !== 'ka'}">EN</button><button type="button" data-act="setlang" data-v="ka" aria-pressed="${curLang() === 'ka'}">ქარ</button></div>` : ''}<button class="me" data-act="account" aria-label="Account" style="background:${colorOf(S.me.id)}">${esc(initials(S.me.name))}</button></div></header>
+    ${langTog()}<button class="me" data-act="account" aria-label="Account" style="background:${colorOf(S.me.id)}">${esc(initials(S.me.name))}</button></div></header>
     <main id="view"></main>
     <nav class="tabbar" aria-label="Sections">${tabs.map(([k, l, ic]) => `<button data-tab="${k}">${ic}<span>${l}</span></button>`).join('')}</nav>`;
   setBrand();
@@ -571,6 +631,10 @@ const G = {
   invite: [I.team, 'Invite someone', 'Tap here. Add their name, mobile, rate and Zelle, then tap Text the link. They sign up from their phone.'],
   review: [I.week, 'Review the week', 'Each worker and what they’re owed is here. Tap a name to see their days and receipts, then approve.'],
   pay: [I.receipt, 'Pay with Zelle', 'After you approve, tap Pay with Zelle. Send it from your bank’s app, then tap I sent it, mark as paid.'],
+  hsched: [I.week, 'The schedule', 'See who’s with Lisina and when. Switch between Day, Week and Month.'],
+  hrec: [I.camera, 'Add a receipt', 'Bought something for Lisina? Tap here and take a photo of the receipt. The amount fills in for you.'],
+  hsend: [I.check, 'Send them to Josh', 'When you’ve added them, tap Send to Josh. He pays you back.'],
+  hchat: [I.chat, 'Talk to the team', 'Write to the family and Keighly here. Then tap Send.'],
   schedsub: [I.check, 'Submit the schedule', 'When the week is set, tap Submit schedule. Everyone on it gets their shifts on their app and by text.'],
   summary: [I.week, 'Your Sunday summary', 'Every Sunday evening you get an email with the week’s totals and each worker’s hours, pay, expenses and whether they’ve been paid.'],
 };
@@ -581,7 +645,9 @@ const DEMO = {
   handoff: () => '<div class="card nextnote"><b>Note for the next person</b><span>It pops up for whoever works next</span><textarea readonly tabindex="-1"></textarea></div>',
   chat: () => `<div class="composer"><div class="crow"><span class="camb">${I.camera}</span><textarea rows="1" readonly tabindex="-1"></textarea><span class="btn">Send</span></div></div>`,
 };
-const DEMO_AT = { hours: ['#view .card.list', 'beforebegin'], receipts: ['#view .plede', 'afterend', 0, 1], friday: ['#view', 'beforeend'], handoff: ['#view .nextnote', 'afterend', 1] };
+const DEMO_H = { hsend: () => '<button type="button" class="btn big wide" tabindex="-1">Send to Josh</button>' };
+const DEMO_AT = { hsend: ['#view', 'beforeend'], hours: ['#view .card.list', 'beforebegin'], receipts: ['#view .plede', 'afterend', 0, 1], friday: ['#view', 'beforeend'], handoff: ['#view .nextnote', 'afterend', 1] };
+const TOUR_H = { hsched: ['schedule', '.grid7'], hrec: ['hours', '[data-act=addexp]', '', 1], hsend: ['hours', '[data-act=submit][data-k=exp]', '', 1, '.btn'], hchat: ['chat', 'form[data-form=chat] textarea', 'Thank you! I picked up her medicine.', 1, 'textarea'] };
 const TOUR = {
   shifts: ['shifts', '#view .card.today,#view .card:not(.pushbar)'], mine: ['shifts', '#view .card.today,#view .card:not(.pushbar)'],
   hours: ['hours', 'input[data-hrs]:not([disabled])', '8', 1, 'input'], receipts: ['hours', '[data-act=addexp]', '', 1, '.addbig'], friday: ['hours', '[data-act=submitweek],[data-act=submit]', '', 1, '.btn'],
@@ -596,13 +662,14 @@ function guideSteps() {
 }
 function guideSteps0(r, w) {
   if (r === 'aide') return ['shifts', ...w, 'chat'];
+  if (r === 'helper') return ['hsched', 'hrec', 'hsend', 'hchat'];
   if (r === 'admin') return [...(S.me.works ? ['mine'] : []), 'makesched', 'schedsub', 'ken', 'todosA', ...(S.me.works ? w : []), 'chat'];
   if (r === 'payer') return ['invite', 'review', 'pay', 'summary', 'ken', 'chat'];
   return ['invite', 'schedule', 'review', 'pay', 'summary'];
 }
 /* The walkthrough is a live tour: it opens each tab, dims the screen around the button or box
    to use, taps it with an animated finger and types an example, without changing anything. */
-const langTog = () => (S.me && S.me.role === 'aide' ? `<div class="langtog notr" role="group" aria-label="Language"><button type="button" data-act="setlang" data-v="en" aria-pressed="${curLang() !== 'ka'}">EN</button><button type="button" data-act="setlang" data-v="ka" aria-pressed="${curLang() === 'ka'}">ქარ</button></div>` : '');
+const langTog = () => { const o = S.me && OTHER_LANG[S.me.role]; return o ? `<div class="langtog notr" role="group" aria-label="Language"><button type="button" data-act="setlang" data-v="en" aria-pressed="${curLang() === 'en'}">EN</button><button type="button" data-act="setlang" data-v="${o[0]}" aria-pressed="${curLang() === o[0]}">${o[1]}</button></div>` : ''; };
 let tourTimer = 0;
 function cleanTour() {
   clearInterval(tourTimer);
@@ -628,7 +695,9 @@ async function showGuide(i = 0) {
   if (!S.me.guided) { S.me.guided = true; api('guided', 'POST').catch(() => {}); }
   if (i >= steps.length) { endTour(); go(tabsFor()[0][0]); scrollTo(0, 0); return; }
   closeSheet(); cleanTour(); S.tourI = i;
-  const k = steps[i], [tab, sel, typed, tap, demoSel] = TOUR[k] || [], last = i === steps.length - 1;
+  const k = steps[i], [tab, sel, typed, tap, demoSel] = TOUR_H[k] || TOUR[k] || [], last = i === steps.length - 1;
+  if (tab === 'hours') S.hoursMode = 'hours';
+  if (tab === 'schedule' && S.me.role === 'helper') S.schedMode = 'grid';
   const [, title, body] = k === 'intro' ? [0, `Hi ${S.me.name.split(' ')[0]}, welcome to ${S.title || 'Lisina'}’s care app.`, 'Here’s a quick walkthrough.'] : G[k];
   const live = () => S.tourI === i;
   document.documentElement.classList.add('touring');
@@ -656,11 +725,12 @@ async function showGuide(i = 0) {
   }
   // 2. find the thing, or put an example of it where it would be on the page
   let el = sel ? [...document.querySelectorAll(sel)].find(seen) : null;
-  if (!el && DEMO[k]) {
+  const demo = DEMO_H[k] || DEMO[k];
+  if (!el && demo) {
     const [at, pos, hide, nth] = DEMO_AT[k] || ['#view', 'afterbegin'];
     const a = document.querySelectorAll(at)[nth || 0] || $('#view');
     if (hide) a.classList.add('tourhide');
-    a.insertAdjacentHTML(pos, `<div class="tdemoin"><span class="tex">Example</span>${DEMO[k]()}</div>`);
+    a.insertAdjacentHTML(pos, `<div class="tdemoin"><span class="tex">Example</span>${demo()}</div>`);
     el = $('.tdemoin ' + demoSel);
   }
   // 3. scroll there smoothly, keeping it in the open space above the card
@@ -717,7 +787,7 @@ function visitForm(who = 'Ken') {
   <label class="field"><span>Note (optional)</span><input name="note" maxlength="300" placeholder="Staying for dinner"></label>
   <p class="err" id="err"></p><div class="actions"><button class="btn big wide">Let the aides know</button></div></form>`);
 }
-const ROLE_LABEL = { owner: 'Owner', admin: 'Makes the schedule', payer: 'Approvals and payments', aide: 'Aide' };
+const ROLE_LABEL = { owner: 'Owner', admin: 'Makes the schedule', payer: 'Approvals and payments', aide: 'Aide', helper: 'Family helper: schedule, receipts, chat' };
 const smsHref = (phone, body) => 'sms:' + String(phone || '').replace(/[^\d+]/g, '') + '?&body=' + encodeURIComponent(body);
 const noteImg = (id) => (window.__noteImg ? window.__noteImg(id) : '/api/notephoto/' + encodeURIComponent(id));
 const notePic = (n) => n.photo ? `<a class="pic" href="${esc(noteImg(n.id))}" target="_blank" rel="noopener"><img src="${esc(noteImg(n.id))}" alt="Photo with the note" loading="lazy"></a>` : '';
@@ -782,11 +852,34 @@ async function vHours(part) {
     <div class="card list">${rows}</div><div class="actions">${action}</div>`;
 }
 
+const viewOnly = () => S.me.role === 'aide' || S.me.role === 'helper';
 async function vPay() {
+  if (S.me.role === 'helper') return vReceipts();
+  if (S.me.role === 'aide') {
+    const seg = `<div class="seg2 hourstog" role="tablist" aria-label="Show"><button type="button" role="tab" data-act="hoursmode" data-v="hours" aria-selected="${S.hoursMode !== 'sched'}">Hours & Expenses</button><button type="button" role="tab" data-act="hoursmode" data-v="sched" aria-selected="${S.hoursMode === 'sched'}">Schedule</button></div>`;
+    if (S.hoursMode === 'sched') return seg + await schedView();
+    return seg + await vPay0();
+  }
+  return vPay0();
+}
+async function vPay0() {
   const h = await vHours(true), e = await vExpenses(true), d = S.data.wk, st = d.status;
   const needH = !st.hours_sub && sumHours(d.days) > 0, needE = !st.exp_sub && d.expenses.length > 0;
   const sub = (needH || needE) ? `<div class="actions psub"><button class="btn big wide" data-act="submitweek">Submit my week</button><span class="hint">Everything saves as you go. Submit once at the end of the week so you get paid.</span></div>` : '';
   return hero(S.me.role !== 'aide' ? 'My Hours & Expenses.' : 'Hours & Expenses.', '') + weekNav() + h + e + sub;
+}
+// Eva: receipts for things she bought for Lisina; Josh pays her back
+async function vReceipts() {
+  const d = await api('week?week=' + S.week); S.data.wk = d;
+  const st = d.status, locked = !!st.exp_sub, total = d.expenses.reduce((a, e) => a + e.amount, 0);
+  const rows = d.expenses.map((e) => `<button class="item" data-act="viewexp" data-id="${esc(e.id)}">${e.receipt ? `<img class="thumb" src="/api/receipt/${encodeURIComponent(e.id)}" alt="" loading="lazy">` : `<span class="thumb none">${I.receipt}</span>`}<div class="main"><div class="t">${ux(e.description || e.category || 'Receipt')}</div><div class="s">${esc(relDay(e.date))}</div></div><div class="amt">${money(e.amount)}</div></button>`).join('');
+  const action = st.exp_ok ? `<span class="chip ok">Paid back</span><span class="hint">Josh paid you back for this week.</span>`
+    : locked ? `<span class="chip wait">Sent to Josh</span><button class="link" data-act="unsubmit" data-k="exp">Make changes</button>`
+    : d.expenses.length ? `<button class="btn big wide" data-act="submit" data-k="exp">Send to Josh</button><span class="hint">Send once you’ve added everything for the week.</span>` : '';
+  const add = locked ? '' : `<button class="addbig" data-act="addexp">${I.camera}<span><b>Add a receipt</b><small>Snap a photo and the amount fills in</small></span></button><button class="addbig manual" data-act="addexpmanual">${I.receipt}<span><b>No receipt?</b><small>Type in what you paid</small></span></button>`;
+  return hero('Receipts.', 'Bought something for Lisina? Add the receipt here and Josh pays you back.') + weekNav() + add +
+    `<div class="stats"><div class="card stat"><div class="l">To be paid back</div><div class="n">${money(total)}</div></div></div>` +
+    (rows ? `<div class="card list">${rows}</div>` : emptyCard('Nothing added this week.', '')) + `<div class="actions">${action}</div>`;
 }
 async function vExpenses(part) {
   const d = await api('week?week=' + S.week);
@@ -825,8 +918,8 @@ function todoForm() {
 }
 
 /* ---------- make schedule: one simple week ---------- */
-const TIMES = (() => { const a = []; for (let m = 5 * 60; m <= 23 * 60; m += 30) a.push(pad(Math.floor(m / 60)) + ':' + pad(m % 60)); return a; })();
-const tOpts = (v) => TIMES.map((t) => `<option value="${t}"${t === v ? ' selected' : ''}>${t12(t).replace(':00', '')}</option>`).join('');
+const TIMES = (() => { const a = []; for (let m = 0; m < 24 * 60; m += 30) a.push(pad(Math.floor(m / 60)) + ':' + pad(m % 60)); return a; })(); // all 24 hours; an end before the start means overnight
+const tOpts = (v) => TIMES.map((t) => `<option value="${t}"${t === v ? ' selected' : ''}>${t === '00:00' ? 'Midnight' : t === '12:00' ? 'Noon' : t12(t).replace(':00', '')}</option>`).join('');
 async function vPlan() {
   const w = S.planW || (S.planW = mondayOf(today())), end = addDays(w, 6);
   const [sh, us, vs, evs, ss] = await Promise.all([api('shifts?from=' + w + '&to=' + end), api('users'), api('visits?from=' + w), api('events?from=' + w + '&to=' + end), api('schedstatus?week=' + w)]);
@@ -852,38 +945,43 @@ async function vPlan() {
   return legend(people) + `<div class="plan"><div class="pmore ptop"><button class="btn" data-act="addvisit" data-name="Ken">Ken’s coming</button><button class="btn" data-act="addvisit" data-name="Eva">Eva’s coming</button><button class="btn gray pwide" data-act="addevent">Add appointment</button></div><div class="pnav"><button class="pbtn" data-act="planw" data-n="-7" aria-label="Previous week">‹</button><h1>${esc(label)}</h1><button class="pbtn" data-act="planw" data-n="7" aria-label="Next week">›</button></div>
     ${days}${sub}</div>`;
 }
-const schedModeNow = () => { const m = S.schedMode || (S.me.canSchedule ? 'week' : 'grid'); return S.me.role === 'aide' && m === 'week' ? 'grid' : m; };
+const schedModeNow = () => { const m = S.schedMode || (S.me.canSchedule ? 'week' : 'grid'); return m === 'week' && !S.me.canSchedule ? 'grid' : m; };
 const schedTog = () => { const m = schedModeNow(), b = (v, l) => `<button type="button" role="tab" data-act="schedmode" data-v="${v}" aria-selected="${m === v}">${l}</button>`;
-  const aide = S.me.role === 'aide';
-  return `<div class="seg2 schedtog${aide ? '' : ' three'}" role="tablist" aria-label="Calendar view">${aide ? '' : b('week', S.me.canSchedule ? 'Edit' : 'List')}${b('grid', 'Week')}${b('month', 'Month')}</div>`; };
+  return `<div class="seg2 schedtog${S.me.canSchedule ? ' four' : ' three'}" role="tablist" aria-label="Calendar view">${S.me.canSchedule ? b('week', 'Edit') : ''}${b('day', 'Day')}${b('grid', 'Week')}${b('month', 'Month')}</div>`; };
+async function schedView() { const m = schedModeNow(); return schedTog() + (m === 'month' ? await vMonth() : m === 'grid' || m === 'day' ? await vGrid(m === 'day') : await vPlan()); }
 /* Week as a calendar grid, like Google Calendar: days across, hours down, a block per shift in that person's color */
-async function vGrid() {
-  const w = S.gridW || (S.gridW = mondayOf(today())), end = addDays(w, 6);
-  const [sh, vs, evs] = await Promise.all([api('shifts?team=1&from=' + w + '&to=' + end), api('visits?from=' + w), api('events?from=' + w + '&to=' + end)]);
+async function vGrid(one) {
+  const w = one ? (S.gridD || (S.gridD = today())) : S.gridW || (S.gridW = mondayOf(today())), end = one ? w : addDays(w, 6);
+  const [sh, vs, evs] = await Promise.all([api('shifts?team=1&from=' + addDays(w, -1) + '&to=' + end), api('visits?from=' + w), api('events?from=' + w + '&to=' + end)]);
   const visits = vs.visits.filter((v) => v.date <= end);
   S.data.events = evs.events; S.data.visits = visits; S.data.gridShifts = sh.shifts;
   const mins = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0); };
   const items = [];
-  for (const x of sh.shifts) { const a = mins(x.t_in); let b = mins(x.t_out); if (b <= a) b = 24 * 60; items.push({ k: 'shift', id: x.id, date: x.date, a, b, color: colorOf(x.user_id), label: (x.name || nameOf(x.user_id)).split(' ')[0], sub: shortT(x.t_in) + '–' + shortT(x.t_out) }); }
+  for (const x of sh.shifts) {
+    const a = mins(x.t_in), b = mins(x.t_out), base = { k: 'shift', id: x.id, uid: x.user_id, color: colorOf(x.user_id), name: x.name || nameOf(x.user_id), label: (x.name || nameOf(x.user_id)).split(' ')[0], sub: shortT(x.t_in) + '–' + shortT(x.t_out) };
+    if (b > a) items.push({ ...base, date: x.date, a, b });
+    else { items.push({ ...base, date: x.date, a, b: 24 * 60 }); if (b > 0) items.push({ ...base, date: addDays(x.date, 1), a: 0, b, cont: 1 }); } // overnight
+  }
   const ap = (t) => shortT(t) + (mins(t) < 720 ? 'a' : 'p');
   for (const e of evs.events) if (e.time) { const a = mins(e.time); items.push({ k: 'event', id: e.id, date: e.date, a, b: a + 60, color: '#3a3a3c', label: e.title, sub: ap(e.time) }); }
   for (const v of visits) if (v.time) { const a = mins(v.time); items.push({ k: 'visit', id: v.id, date: v.date, a, b: a + 60, color: 'var(--orange)', label: v.name, sub: ap(v.time) }); }
   const allDay = [...evs.events.filter((e) => !e.time).map((e) => ({ k: 'event', id: e.id, date: e.date, label: e.title })), ...visits.filter((v) => !v.time).map((v) => ({ k: 'visit', id: v.id, date: v.date, label: v.name + ' visiting' }))];
   const h0 = Math.min(7, ...items.map((x) => Math.floor(x.a / 60))), h1 = Math.max(21, ...items.map((x) => Math.ceil(x.b / 60))), H = 46;
-  const days = [...Array(7)].map((_, i) => addDays(w, i));
+  const days = one ? [w] : [...Array(7)].map((_, i) => addDays(w, i));
   const col = (d) => {
     // shifts share the column side by side only where they overlap; appointments and visits sit on top, on the right
     const its = items.filter((x) => x.date === d).sort((p, q) => p.a - q.a || q.b - p.b), shifts = its.filter((x) => x.k === 'shift'), lanes = [];
     for (const x of shifts) { let l = lanes.findIndex((e) => e <= x.a); if (l < 0) { l = lanes.length; lanes.push(0); } lanes[l] = x.b; x.lane = l; }
     const n = Math.max(1, lanes.length);
     const pos = (x) => (x.k === 'shift' ? `left:calc(${x.lane / n * 100}% + 1px);width:calc(${100 / n}% - 2px)` : 'left:30%;width:calc(70% - 1px);z-index:1');
-    return [...shifts, ...its.filter((x) => x.k !== 'shift')].map((x) => `<button type="button" class="gblk ${x.k}" data-act="gopen" data-k="${x.k}" data-id="${esc(x.id)}" style="top:${(x.a - h0 * 60) / 60 * H}px;height:${Math.max(22, (x.b - x.a) / 60 * H - 2)}px;${pos(x)};background:${x.color}"><b>${x.k === 'event' ? ux(x.label) : esc(x.label)}</b><span>${esc(x.sub)}</span></button>`).join('');
+    return [...shifts, ...its.filter((x) => x.k !== 'shift')].map((x) => `<button type="button" class="gblk ${x.k}" data-act="gopen" data-k="${x.k}" data-id="${esc(x.id)}" style="top:${(x.a - h0 * 60) / 60 * H}px;height:${Math.max(22, (x.b - x.a) / 60 * H - 2)}px;${pos(x)};background:${x.color}"><b>${x.k === 'event' ? ux(x.label) : esc(one && x.k === 'shift' ? x.name || nameOf(x.uid) || x.label : x.label)}</b><span>${esc(x.sub)}${x.cont ? ' ↑' : ''}</span></button>`).join('');
   };
   const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes(), td = today();
-  const title = w === mondayOf(td) ? 'This week' : w === addDays(mondayOf(td), 7) ? 'Next week' : w === addDays(mondayOf(td), -7) ? 'Last week' : MON[parse(w).getMonth()].slice(0, 3) + ' ' + parse(w).getDate() + ' – ' + MON[parse(end).getMonth()].slice(0, 3) + ' ' + parse(end).getDate();
+  const title = one ? (w === td ? 'Today' : w === addDays(td, 1) ? 'Tomorrow' : w === addDays(td, -1) ? 'Yesterday' : dayName(w)) + ' · ' + MON[parse(w).getMonth()].slice(0, 3) + ' ' + parse(w).getDate() : w === mondayOf(td) ? 'This week' : w === addDays(mondayOf(td), 7) ? 'Next week' : w === addDays(mondayOf(td), -7) ? 'Last week' : MON[parse(w).getMonth()].slice(0, 3) + ' ' + parse(w).getDate() + ' – ' + MON[parse(end).getMonth()].slice(0, 3) + ' ' + parse(end).getDate();
   const ids = [...new Set(sh.shifts.map((x) => x.user_id))], people = (S.people || []).filter((u) => ids.includes(u.id));
-  return visitBtns() + `<div class="mnav"><button class="btn gray" data-act="ggo" data-n="-7" aria-label="Previous week">‹</button><b>${esc(title)}</b><button class="btn gray" data-act="ggo" data-n="7" aria-label="Next week">›</button></div>
-    <div class="grid7"><div class="ghead"><span></span>${days.map((d) => `<span class="${d === td ? 'now' : ''}">${esc(dayName(d).slice(0, 3))}<i>${parse(d).getDate()}</i></span>`).join('')}</div>
+  const step = one ? 1 : 7;
+  return visitBtns() + `<div class="mnav"><button class="btn gray" data-act="ggo" data-n="-${step}" aria-label="Back">‹</button><b>${esc(title)}</b><button class="btn gray" data-act="ggo" data-n="${step}" aria-label="Forward">›</button></div>
+    <div class="grid7${one ? ' one' : ''}"><div class="ghead"><span></span>${days.map((d) => `<span class="${d === td ? 'now' : ''}">${esc(dayName(d).slice(0, 3))}<i>${parse(d).getDate()}</i></span>`).join('')}</div>
     ${allDay.length ? `<div class="gall"><span></span>${days.map((d) => `<span>${allDay.filter((x) => x.date === d).map((x) => `<button type="button" class="gpill" data-act="gopen" data-k="${x.k}" data-id="${esc(x.id)}">${x.k === 'event' ? ux(x.label) : esc(x.label)}</button>`).join('')}</span>`).join('')}</div>` : ''}
     <div class="gbody" style="height:${(h1 - h0) * H}px"><div class="gtimes">${[...Array(h1 - h0)].map((_, i) => `<span style="top:${i * H}px">${i ? shortT(pad(h0 + i) + ':00') + ((h0 + i) < 12 ? 'a' : 'p') : ''}</span>`).join('')}</div>
     ${days.map((d) => `<div class="gcol${d === td ? ' today' : ''}">${d === td && nowMin >= h0 * 60 && nowMin <= h1 * 60 ? `<div class="gnow" style="top:${(nowMin - h0 * 60) / 60 * H}px"></div>` : ''}${col(d)}</div>`).join('')}</div></div>
@@ -960,7 +1058,7 @@ async function vWeek() {
     <div class="card list">${rows}</div>`;
 }
 
-const visitBtns = () => (S.me.role === 'aide' ? '' : `<div class="row-btns gbtns"><button class="btn" data-act="addvisit" data-name="Ken">Ken’s coming</button><button class="btn" data-act="addvisit" data-name="Eva">Eva’s coming</button><button class="btn gray" data-act="addevent">Add appointment</button></div>`);
+const visitBtns = () => (viewOnly() ? '' : `<div class="row-btns gbtns"><button class="btn" data-act="addvisit" data-name="Ken">Ken’s coming</button><button class="btn" data-act="addvisit" data-name="Eva">Eva’s coming</button><button class="btn gray" data-act="addevent">Add appointment</button></div>`);
 async function vSchedule() {
   const t = today();
   const [sh, vs, evs] = await Promise.all([api('shifts?from=' + t + '&to=' + addDays(t, 30)), api('visits?from=' + t), api('events?from=' + t + '&to=' + addDays(t, 90))]);
@@ -999,12 +1097,12 @@ async function pickContact() {
 }
 function inviteForm() {
   sheet(`<h3>Invite someone</h3><p class="lede">They get a text with a link. Their name is filled in for them, so they just pick a password.</p><form data-form="invite">
-  <div class="pills" role="radiogroup" aria-label="Role"><label><input type="radio" name="role" value="aide" checked><span>Aide</span></label><label><input type="radio" name="role" value="admin"><span>Makes the schedule (like Keighly)</span></label></div>
+  <div class="pills" role="radiogroup" aria-label="Role"><label><input type="radio" name="role" value="aide" checked><span>Aide</span></label><label><input type="radio" name="role" value="admin"><span>Makes the schedule (like Keighly)</span></label><label><input type="radio" name="role" value="helper"><span>Family helper (like Eva): sees the schedule, sends receipts, chats</span></label></div>
   ${canPickContact() ? '<button type="button" class="btn gray wide pickc" data-act="pickcontact">Choose from my contacts</button>' : isIOS() ? '<p class="hint ctip">Tip: tap Name, then <b>AutoFill Contact</b> above the keyboard to pick someone from your contacts.</p>' : ''}
   <label class="field"><span>Name</span><input name="name" maxlength="60" required autocomplete="name"></label>
   <div class="two"><label class="field"><span>Mobile number</span><input name="phone" type="tel" maxlength="30" placeholder="(845) 555-0142" required autocomplete="tel"></label><label class="field"><span>Email (optional)</span><input name="email" type="email" inputmode="email" maxlength="200" autocomplete="off"></label></div>
-  <div class="two"><label class="field"><span>Hourly rate</span><input name="rate" type="number" min="0" step="0.25" inputmode="decimal" placeholder="$0.00"></label><label class="field"><span>Zelle phone or email</span><input name="zelle" maxlength="100" placeholder="Same as mobile?"></label></div>
-  <label class="field"><span>Language</span><select name="lang"><option value="en">English</option><option value="ka">Georgian (ქართული)</option></select></label>
+  <div class="two"><label class="field ratefield"><span>Hourly rate</span><input name="rate" type="number" min="0" step="0.25" inputmode="decimal" placeholder="$0.00"></label><label class="field"><span>Zelle phone or email</span><input name="zelle" maxlength="100" placeholder="Same as mobile?"></label></div>
+  <label class="field"><span>Language</span><select name="lang"><option value="en">English</option><option value="ka">Georgian (ქართული)</option><option value="he">Hebrew (עברית)</option></select></label>
   <p class="err" id="err"></p><div class="actions"><button class="btn big wide">Send invite</button></div></form>`);
 }
 function inviteSent(v, r) {
@@ -1023,12 +1121,19 @@ let chatLast = '';
 S.chatTo = []; S.chatPhoto = ''; S.chatMsgs = {}; let chatEd = '';
 const chatImg = (id) => (window.__chatImg ? window.__chatImg(id) : '/api/chatphoto/' + encodeURIComponent(id));
 const bubble = (m) => {
-  const mine = m.user_id === S.me.id, to = m.to && m.to.length ? `<span class="to">to ${esc(m.to.map((x) => x.split(' ')[0]).join(', '))}</span>` : '';
+  const hs = m.helpers && S.me.role !== 'helper' && !(m.to && m.to.length) ? helpers().filter((u) => u.id !== m.user_id).map((u) => u.name.split(' ')[0]) : [];
+  const mine = m.user_id === S.me.id, to = m.to && m.to.length ? `<span class="to">to ${esc(m.to.map((x) => x.split(' ')[0]).join(', '))}</span>` : hs.length ? `<span class="to">with ${esc(hs.join(' & '))}</span>` : '';
   S.chatMsgs[m.id] = m;
   return `<div class="msg${mine ? ' mine' : ''}${to ? ' direct' : ''}" data-mid="${esc(m.id)}"><div class="who">${mine ? (to ? 'You ' + to : '') : esc(m.name) + (to ? ' ' + to : '')}</div>${m.photo ? `<a class="pic" href="${esc(chatImg(m.id))}" target="_blank" rel="noopener"><img src="${esc(chatImg(m.id))}" alt="Photo from ${esc(m.name)}" loading="lazy"></a>` : ''}${m.body ? `<div class="b">${ux(m.body)}</div>` : ''}<div class="at">${esc(when(m.at))}${m.edited ? ' · <span>Edited</span>' : ''}${mine && !S.viewAs ? ` · <button type="button" class="link medit" data-act="chatedit" data-id="${esc(m.id)}">Edit</button>` : ''}</div></div>`;
 };
+const helpers = () => (S.people || []).filter((u) => u.role === 'helper');
 function toChips() {
-  const people = (S.data.chatPeople || []).filter((u) => u.id !== S.me.id);
+  const hs = S.me.role === 'helper' ? [] : helpers();
+  const inc = hs.length && !S.chatTo.length ? `<button type="button" class="tc inc${S.chatHelpers ? ' on' : ''}" data-act="chathelpers" aria-pressed="${!!S.chatHelpers}">${S.chatHelpers ? '✓ ' : '+ '}Also ${esc(hs.map((u) => u.name.split(' ')[0]).join(' & '))}</button>` : '';
+  return toChips0() + inc;
+}
+function toChips0() {
+  const people = (S.data.chatPeople || []).filter((u) => u.id !== S.me.id && u.role !== 'owner'); // Casey oversees; nobody writes to him directly
   return `<div class="tochips" role="group" aria-label="Send to"><span class="tl">To</span><button type="button" class="tc${S.chatTo.length ? '' : ' on'}" data-act="chatto" data-id="">Everyone</button>${people.map((u) => `<button type="button" class="tc${S.chatTo.includes(u.id) ? ' on' : ''}" data-act="chatto" data-id="${esc(u.id)}">${esc(u.name.split(' ')[0])}</button>`).join('')}</div>`;
 }
 async function vChat() {
@@ -1081,7 +1186,7 @@ async function chatBanner() {
   return uRow(`${u.count > 1 ? u.count + ' new messages' : 'New message'} from ${esc(l.name.split(' ')[0])}${l.direct ? ' to you' : ''}`, ux(prev), 'Open', ' data-go="chat"');
 }
 setInterval(pollChat, 8000);
-const VIEWS = { chat: vChat, todos: vTodos, shifts: vShifts, hours: vPay, week: vWeek, schedule: async () => { const m = schedModeNow(); return schedTog() + (m === 'month' ? await vMonth() : m === 'grid' ? await vGrid() : S.me.canSchedule ? await vPlan() : await vSchedule()); }, team: vTeam };
+const VIEWS = { chat: vChat, todos: vTodos, shifts: vShifts, hours: vPay, week: vWeek, schedule: schedView, team: vTeam };
 
 /* ---------- sheets ---------- */
 /* receipt photos: pick or take, shrink on the phone, then upload */
@@ -1131,7 +1236,7 @@ async function scanReceipt(dataUrl) {
 }
 const photoButtons = (extra = '') => `<button type="button" class="btn big wide" data-act="${extra ? 'addphoto' : 'pickphoto'}" data-capture="1"${extra}>${I.camera}Take photo</button><button type="button" class="link" data-act="${extra ? 'addphoto' : 'pickphoto'}"${extra}>Choose from photos</button>`;
 function expForm(prefill = '', manual = false) {
-  const t = today(), sd = schedDates(S.data.wk), def = sd.includes(t) ? t : (sd.filter((x) => x <= t).pop() || sd[0]);
+  const t = today(), sd = S.me.role === 'helper' ? [...Array(7)].map((_, i) => addDays(S.week, i)).filter((x) => x <= t || x === S.week) : schedDates(S.data.wk), def = sd.includes(t) ? t : (sd.filter((x) => x <= t).pop() || sd[0]);
   sheet(`<h3>${manual ? 'Log an expense' : 'Add a receipt'}</h3><p class="lede">${manual ? 'No receipt? Type in what you paid and what it was for.' : 'Week of ' + weekLabel(S.week)}</p>
   <form data-form="exp"${manual ? ' data-nophoto="1"' : ''}>
     <div class="photo"${manual ? ' hidden' : ''}><div id="photoEmpty" class="photo-empty">${photoButtons()}</div>
@@ -1213,7 +1318,7 @@ function userForm(u) {
   <div class="two"><label class="field"><span>Phone</span><input name="phone" type="tel" maxlength="30" value="${esc(u.phone)}"></label>${isWorker(u) ? `<label class="field"><span>Hourly rate</span><input name="rate" type="number" min="0" step="0.25" inputmode="decimal" value="${u.rate || ''}" placeholder="$0.00"></label>` : ''}</div>
   ${isWorker(u) ? `<label class="field"><span>Zelle phone or email</span><input name="zelle" maxlength="100" value="${esc(u.zelle)}" placeholder="(845) 555-0142"></label>` : ''}
   ${S.me.isOwner && u.role !== 'aide' ? `<label class="check"><input type="checkbox" name="works" value="1"${u.works ? ' checked' : ''}><span>Also works shifts (logs hours and gets paid)</span></label>` : ''}
-  ${S.me.isOwner && u.role !== 'owner' && u.role !== 'aide' ? `<label class="field"><span>Role</span><select name="role">${['admin', 'payer'].map((r) => `<option value="${r}"${u.role === r ? ' selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}</select></label>` : ''}
+  ${S.me.isOwner && u.role !== 'owner' && u.role !== 'aide' ? `<label class="field"><span>Role</span><select name="role">${['admin', 'payer', 'helper'].map((r) => `<option value="${r}"${u.role === r ? ' selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}</select></label>` : ''}
   ${self ? '' : `<label class="field"><span>New password (leave blank to keep theirs)</span><input name="password" minlength="8" autocomplete="off" placeholder="Reset password"></label>`}
   <p class="err" id="err"></p><div class="actions"><button class="btn">Save</button>${self ? '' : u.active ? `<button type="button" class="btn danger" data-act="deactivate" data-id="${esc(u.id)}">Remove access</button>` : `<button type="button" class="btn gray" data-act="reactivate" data-id="${esc(u.id)}">Restore access</button>`}</div></form>`);
 }
@@ -1258,7 +1363,7 @@ const A = {
   review: (b) => reviewSheet(b.dataset.id).catch((e) => toast(e.message)),
   rev: async (b) => { await api('review', 'POST', { user_id: b.dataset.u, week: S.week, kind: b.dataset.k, action: b.dataset.a }); await reviewSheet(b.dataset.u); toast(b.dataset.a === 'approve' ? 'Done' : b.dataset.a === 'return' ? 'Sent back so they can make changes' : 'Undone'); },
   addtodo: async () => { if (!S.data.users) S.data.users = (await api('users')).users; todoForm(); },
-  setlang: async (b) => { const l = b.dataset.v === 'ka' ? 'ka' : 'en'; lsSet('cl_lang', l); if (!S.me) { location.reload(); return; } await api('lang', 'POST', { lang: l }); S.me.lang = l; closeSheet(); if (S.gate) { renderGate(); return; } shell(); await go(S.tab); if (S.tourI != null) showGuide(S.tourI); },
+  setlang: async (b) => { const l = ['ka', 'he'].includes(b.dataset.v) ? b.dataset.v : 'en'; lsSet('cl_lang', l); if (!S.me) { location.reload(); return; } await api('lang', 'POST', { lang: l }); S.me.lang = l; setDir(); closeSheet(); if (S.gate) { renderGate(); return; } shell(); await go(S.tab); if (S.tourI != null) showGuide(S.tourI); },
   planw: (b) => { S.planW = addDays(S.planW || mondayOf(today()), Number(b.dataset.n)); S.planExtra = {}; go('schedule'); },
   schedsubmit: async () => { const r = await api('schedstatus', 'POST', { week: S.planW, submitted: true }); textSheet({ ...r, message: '' }); refresh(); },
   schedreopen: async () => { await api('schedstatus', 'POST', { week: S.planW, submitted: false }); toast('You can change the schedule now'); refresh(); },
@@ -1268,6 +1373,7 @@ const A = {
   editevent: (b) => { const e = findIn(S.data.events, b.dataset.id) || findIn(S.data.month?.events || [], b.dataset.id); if (!e) return; eventForm(e); },
   delevent: async (b) => { await api('events/' + encodeURIComponent(b.dataset.id), 'DELETE'); closeSheet(); toast('Removed from her schedule'); refresh(); },
   yearly: () => { const y = new Date().getFullYear(); sheet(`<h3>Year-end summary</h3><p class="lede">Each worker’s hours and wages for the year, with expense reimbursements kept separate because they aren’t wages. Ready to send to the accountant.</p><form data-form="yearly"><label class="field"><span>Year</span><select name="year">${[y, y - 1].map((x) => `<option>${x}</option>`).join('')}</select></label><p class="err" id="err"></p><div class="actions"><button class="btn">Email it to ${esc(S.settings.summaryEmail || 'simonsays@nyc.rr.com')}</button><a class="btn gray" id="ycsv" href="/api/yearlycsv?year=${y}" download>Download spreadsheet</a></div></form><p class="hint">It’s also emailed automatically every January for the year before.</p>`); $('select[name=year]').addEventListener('change', (e) => { $('#ycsv').href = '/api/yearlycsv?year=' + e.target.value; }); },
+  chathelpers: () => { S.chatHelpers = !S.chatHelpers; $('#tochips').innerHTML = toChips(); },
   chatto: (b) => { const id = b.dataset.id; if (!id) S.chatTo = []; else S.chatTo = S.chatTo.includes(id) ? S.chatTo.filter((x) => x !== id) : [...S.chatTo, id]; $('#tochips').innerHTML = toChips(); },
   chatpic: () => pickPhoto(false, (d) => { S.chatPhoto = d; $('#chatprev').innerHTML = `<div class="cprev"><img src="${d}" alt="Photo to send"><button type="button" class="link" data-act="chatunpic">Remove</button></div>`; }),
   chatunpic: () => { S.chatPhoto = ''; $('#chatprev').innerHTML = ''; },
@@ -1283,10 +1389,11 @@ const A = {
   pushon: () => pushOn(),
   pushlater: () => { lsSet('cl_nopush', Date.now()); refresh(); },
   schedmode: (b) => { S.schedMode = b.dataset.v; refresh(); },
-  ggo: (b) => { S.gridW = addDays(S.gridW || mondayOf(today()), +b.dataset.n); refresh(); },
+  ggo: (b) => { if (schedModeNow() === 'day') S.gridD = addDays(S.gridD || today(), +b.dataset.n); else S.gridW = addDays(S.gridW || mondayOf(today()), +b.dataset.n); refresh(); },
+  hoursmode: (b) => { S.hoursMode = b.dataset.v; refresh(); },
   gopen: (b) => {
     const k = b.dataset.k, id = b.dataset.id;
-    if (k === 'event') { const e = findIn(S.data.events, id); if (!e) return; return S.me.role === 'aide' ? sheet(`<h3>${ux(e.title)}</h3><p class="lede">${esc(evWhen(e))}${e.place ? '<br>' + ux(e.place) : ''}${e.note ? '<br>' + ux(e.note) : ''}</p>`) : eventForm(e); }
+    if (k === 'event') { const e = findIn(S.data.events, id); if (!e) return; return viewOnly() ? sheet(`<h3>${ux(e.title)}</h3><p class="lede">${esc(evWhen(e))}${e.place ? '<br>' + ux(e.place) : ''}${e.note ? '<br>' + ux(e.note) : ''}</p>`) : eventForm(e); }
     if (k === 'visit') return A.editvisit(b);
     const x = findIn(S.data.gridShifts || [], id); if (!x) return;
     sheet(`<h3><span class="dot" style="background:${colorOf(x.user_id)};display:inline-block;margin-right:8px"></span>${esc(x.name || nameOf(x.user_id))}</h3><p class="lede">${esc(dayName(x.date))}, ${esc(MON[parse(x.date).getMonth()])} ${parse(x.date).getDate()} · ${esc(t12(x.t_in))}–${esc(t12(x.t_out))}${x.note ? '<br>' + ux(x.note) : ''}</p>${S.me.canSchedule ? `<div class="actions"><button class="btn big wide" data-act="mweek" data-date="${x.date}">Edit this week</button></div>` : ''}`);
@@ -1377,7 +1484,7 @@ const F = {
       return;
     }
     closeSheet(); toast(r.texted ? 'Sent and texted to ' + r.to.split(' ')[0] : r.to ? 'Sent. ' + r.to.split(' ')[0] + ' will see it when they open the app.' : 'Note saved'); refresh(); },
-  chat: async (v, f) => { if (!v.body.trim() && !S.chatPhoto) return; await api('chat', 'POST', { body: v.body, to: S.chatTo, photo: S.chatPhoto || undefined }); f.reset(); S.chatPhoto = ''; $('#chatprev').innerHTML = ''; await pollChat(); scrollTo(0, document.body.scrollHeight); },
+  chat: async (v, f) => { if (!v.body.trim() && !S.chatPhoto) return; await api('chat', 'POST', { body: v.body, to: S.chatTo, helpers: !!S.chatHelpers, photo: S.chatPhoto || undefined }); f.reset(); S.chatPhoto = ''; $('#chatprev').innerHTML = ''; await pollChat(); scrollTo(0, document.body.scrollHeight); },
   event: async (v, f) => { const id = f.dataset.id; await api('events' + (id ? '/' + encodeURIComponent(id) : ''), id ? 'PATCH' : 'POST', v); closeSheet(); toast((id ? 'Saved for ' : 'Added for ') + dayLabel(v.date)); refresh(); },
   yearly: async (v) => { await api('yearly', 'POST', v); closeSheet(); toast(v.year + ' summary sent to ' + (S.settings.summaryEmail || 'simonsays@nyc.rr.com')); },
   todo: async (v) => { await api('todos', 'POST', v); closeSheet(); toast('To-do added'); refresh(); },
@@ -1410,7 +1517,7 @@ document.addEventListener('submit', async (e) => {
 /* ---------- boot ---------- */
 function setSettings(m) { S.settings = { summaryEmail: m.summaryEmail || '', alertEmail: m.alertEmail || '', emailCc: m.emailCc || '', emailReady: !!m.emailReady }; }
 async function loadColors() { try { S.people = (await api('people')).people; S.colors = Object.fromEntries(S.people.map((u) => [u.id, u.color])); } catch (e) { /* hashed colors still work */ } }
-async function start() { lsSet('cl_lang', curLang()); if (mustInstall()) return showGate(); await loadColors(); pushSync(); if (S.me.role === 'owner') { S.owner = true; S.viewAs = ''; try { S.pv = (await api('users')).users.filter((u) => u.active && u.role !== 'owner'); } catch (e) { S.pv = []; } } shell(); await go(location.hash.slice(1)); if (!S.me.guided && S.me.role !== 'owner') showGuide(0); }
+async function start() { lsSet('cl_lang', curLang()); setDir(); if (mustInstall()) return showGate(); await loadColors(); pushSync(); if (S.me.role === 'owner') { S.owner = true; S.viewAs = ''; try { S.pv = (await api('users')).users.filter((u) => u.active && u.role !== 'owner'); } catch (e) { S.pv = []; } } shell(); await go(location.hash.slice(1)); if (!S.me.guided && S.me.role !== 'owner') showGuide(0); }
 function showJoin(tok, inv) {
   document.title = 'Join · Care Log';
   authShell(`<h1>Welcome, ${esc(inv.name.split(' ')[0])}.</h1><p class="lede">Your username is your name. Just choose a password.</p>
@@ -1429,7 +1536,7 @@ ${langPills(curLang(), 'setlang')}`);
     }
     const jm = location.pathname.match(/^\/join\/([a-f0-9]{48})$/);
     if (jm) {
-      try { const inv = await api('invite/' + jm[1]); S.title = inv.title; if (!lsGet('cl_lang')) lsSet('cl_lang', inv.lang || 'en'); return showJoin(jm[1], inv); }
+      try { const inv = await api('invite/' + jm[1]); S.title = inv.title; if (!lsGet('cl_lang')) { lsSet('cl_lang', inv.lang || 'en'); setDir(); }; return showJoin(jm[1], inv); }
       catch (e) { history.replaceState(null, '', '/'); S.title = ''; return showLogin(e.message); }
     }
     const st = await api('status');

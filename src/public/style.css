@@ -555,3 +555,22 @@ html.lbopen { overflow: hidden; }
 .gnow::before { content: ''; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 4px; background: #ff3b30; }
 @media (min-width: 700px) { .gblk b { font-size: 13px; } .gblk span { font-size: 12px; } .ghead span { font-size: 12px; } }
 .gblk.event, .gblk.visit { box-shadow: 0 0 0 1.5px var(--card), 0 2px 6px rgba(0,0,0,.25); }
+/* Edit · Day · Week · Month, and the aides' Hours / Schedule switch */
+.seg2.four button { flex: 1; padding-left: 4px; padding-right: 4px; }
+.hourstog { margin: 4px 0 14px; }
+.hourstog button { flex: 1; }
+/* Day view: one wide column with full names */
+.grid7.one .ghead, .grid7.one .gall, .grid7.one .gbody { grid-template-columns: 44px 1fr; }
+.grid7.one .gblk b { font-size: 15px; }
+.grid7.one .gblk span { font-size: 13px; }
+.grid7.one .gblk { padding: 6px 8px; }
+/* inviting a family helper: no hourly rate */
+form[data-form=invite]:has(input[name=role][value=helper]:checked) .ratefield { display: none; }
+.tc.inc { border-style: dashed; }
+.tc.inc.on { border-style: solid; }
+/* Hebrew reads right to left */
+html[dir=rtl] .gtimes span { right: auto; left: 4px; }
+html[dir=rtl] .gnow::before { left: auto; right: -4px; }
+html[dir=rtl] .gcol { border-left: 0; border-right: 1px solid var(--sep); }
+html[dir=rtl] .item .amt, html[dir=rtl] .mnav .btn { direction: ltr; }
+html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direction: ltr; }

@@ -49,7 +49,7 @@ const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY
   "UPDATE users SET role = 'payer' WHERE can_pay = 1 AND role = 'admin'", "ALTER TABLE chat ADD COLUMN to_ids TEXT DEFAULT ''", 'ALTER TABLE chat ADD COLUMN photo INTEGER DEFAULT 0', 'ALTER TABLE notes ADD COLUMN photo INTEGER DEFAULT 0', 'CREATE TABLE IF NOT EXISTS note_photos (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL)',
   "CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT DEFAULT 'Appointment', date TEXT NOT NULL, time TEXT DEFAULT '', place TEXT DEFAULT '', note TEXT DEFAULT '', created TEXT, created_by TEXT)", 'ALTER TABLE users ADD COLUMN guided INTEGER DEFAULT 0',
   "ALTER TABLE users ADD COLUMN lang TEXT DEFAULT 'en'", "ALTER TABLE invites ADD COLUMN lang TEXT DEFAULT 'en'",
-  'CREATE TABLE IF NOT EXISTS tr_cache (k TEXT PRIMARY KEY, out TEXT NOT NULL, at TEXT)', "ALTER TABLE invites ADD COLUMN role TEXT DEFAULT 'aide'", "ALTER TABLE chat ADD COLUMN edited TEXT DEFAULT ''"
+  'CREATE TABLE IF NOT EXISTS tr_cache (k TEXT PRIMARY KEY, out TEXT NOT NULL, at TEXT)', "ALTER TABLE invites ADD COLUMN role TEXT DEFAULT 'aide'", "ALTER TABLE chat ADD COLUMN edited TEXT DEFAULT ''", 'ALTER TABLE chat ADD COLUMN inc_helpers INTEGER DEFAULT 0'
 ];
 async function ensureSchema(db) {
   if (schemaReady) return;
@@ -135,8 +135,9 @@ async function pushTo(db, origin, items) {
     })));
   } catch (e) { /* a notification failing must never break the action that caused it */ }
 }
-const pub = (u) => ({ id: u.id, username: u.username, name: u.name, phone: u.phone || '', email: u.email || '', role: u.role, rate: (u.rate_cents || 0) / 100, active: !!u.active, zelle: u.zelle || '', works: u.role === 'aide' || !!u.works, lang: u.lang === 'ka' ? 'ka' : 'en', color: u.color || '' });
-const ROLES = ['owner', 'admin', 'payer', 'aide'];
+const pub = (u) => ({ id: u.id, username: u.username, name: u.name, phone: u.phone || '', email: u.email || '', role: u.role, rate: (u.rate_cents || 0) / 100, active: !!u.active, zelle: u.zelle || '', works: u.role === 'aide' || !!u.works, lang: ['ka', 'he'].includes(u.lang) ? u.lang : 'en', color: u.color || '' });
+// helper: a family friend like Eva. Sees the schedule, sends receipts, chats. No hours, no family powers.
+const ROLES = ['owner', 'admin', 'payer', 'aide', 'helper'];
 const payStatus = (s) => ({ paid_at: s.paid_at || null, paid_amount: s.paid_cents != null ? s.paid_cents / 100 : null, paid_by: s.paid_by || null });
 
 // Usernames are people's first and last names; spaces and capitals don't matter.
@@ -303,7 +304,7 @@ function decodePhoto(dataUrl) {
 async function weeklySummary(env, db, w, origin) {
   const end = addDays(w, 6);
   await ensureColors(db);
-  const workers = await all(db.prepare("SELECT * FROM users u WHERE (u.role = 'aide' OR u.works = 1) AND u.active = 1 ORDER BY u.name"));
+  const workers = await all(db.prepare("SELECT * FROM users u WHERE (u.role IN ('aide', 'helper') OR u.works = 1) AND u.active = 1 ORDER BY u.name"));
   const hours = await all(db.prepare('SELECT * FROM hours WHERE date >= ? AND date <= ? ORDER BY date').bind(w, end));
   const exps = await all(db.prepare('SELECT * FROM expenses WHERE week = ? ORDER BY date').bind(w));
   const weeks = await all(db.prepare('SELECT * FROM weeks WHERE week = ?').bind(w));
@@ -331,8 +332,7 @@ async function weeklySummary(env, db, w, origin) {
       <td style="vertical-align:middle;font-size:18px;font-weight:600">${htmlEsc(r.name)}</td>
       <td style="vertical-align:middle;text-align:right;white-space:nowrap"><div style="font-size:18px;font-weight:700">${usd(r.wage + r.e)}</div><div style="font-size:12px;${grey}">owed</div></td></tr></table>
     <table style="border-collapse:collapse;width:100%">
-    ${rowsH(r.dayList.map(([d, h]) => [d, hrsTxt(h)]))}
-    <tr><td style="${td};${line};font-weight:600">Hours</td><td style="${tdR};${line};font-weight:600">${hrsTxt(r.h)}${r.rate ? ` × ${usd(r.rate)} = ${usd(r.wage)}` : ''}</td></tr>
+    ${r.h ? rowsH(r.dayList.map(([d, h]) => [d, hrsTxt(h)])) + `<tr><td style="${td};${line};font-weight:600">Hours</td><td style="${tdR};${line};font-weight:600">${hrsTxt(r.h)}${r.rate ? ` × ${usd(r.rate)} = ${usd(r.wage)}` : ''}</td></tr>` : ''}
     ${r.exList.length ? `<tr><td colspan="2" style="${td};padding-top:14px;font-size:13px;font-weight:600;letter-spacing:.03em;${grey}">EXPENSES</td></tr>${rowsH(r.exList.map(([d, c]) => [d, usd(c)]))}<tr><td style="${td};${line};font-weight:600">Expenses</td><td style="${tdR};${line};font-weight:600">${usd(r.e)}</td></tr>` : ''}
     </table>`, r.color);
   const totals = card(`<div style="font-size:18px;font-weight:600;margin:0 0 8px">Everyone</div>
@@ -348,7 +348,7 @@ async function weeklySummary(env, db, w, origin) {
   // plain-text copy in the same order
   const textLines = [intro, ''];
   for (const r of rows) {
-    textLines.push(r.name.toUpperCase(), ...r.dayList.map(([d, h]) => `  ${d}: ${hrsTxt(h)}`), `  Hours total: ${hrsTxt(r.h)}${r.rate ? ` × ${usd(r.rate)} = ${usd(r.wage)}` : ''}`);
+    textLines.push(r.name.toUpperCase(), ...(r.h ? [...r.dayList.map(([d, h]) => `  ${d}: ${hrsTxt(h)}`), `  Hours total: ${hrsTxt(r.h)}${r.rate ? ` × ${usd(r.rate)} = ${usd(r.wage)}` : ''}`] : []));
     if (r.exList.length) textLines.push('  Expenses:', ...r.exList.map(([d, c]) => `    ${d}: ${usd(c)}`), `  Expenses total: ${usd(r.e)}`);
     textLines.push(`  Owed to ${r.name.split(' ')[0]}: ${usd(r.wage + r.e)}`, '');
   }
@@ -401,10 +401,11 @@ export async function runWeekly(env) {
 
 // ---- read a receipt photo (Cloudflare Workers AI, optional) ----
 /* ---- translation between English and Georgian (Workers AI), cached in D1 ---- */
-const KA = new RegExp('[\\u10A0-\\u10FF]');
-const okTr = (out, to) => !!out && (to === 'ka' ? KA.test(out) : /[A-Za-z]/.test(out) && !KA.test(out));
+const KA = new RegExp('[\\u10A0-\\u10FF]'), HE = new RegExp('[\\u0590-\\u05FF]');
+const langOf = (t) => (KA.test(t) ? 'ka' : HE.test(t) ? 'he' : 'en');
+const okTr = (out, to) => !!out && (to === 'ka' ? KA.test(out) : to === 'he' ? HE.test(out) : /[A-Za-z]/.test(out) && !KA.test(out) && !HE.test(out));
 async function aiTranslate(env, t, to) {
-  const from = to === 'en' ? 'ka' : 'en', L = { en: 'English', ka: 'Georgian' };
+  const from = langOf(t) === to ? 'en' : langOf(t), L = { en: 'English', ka: 'Georgian', he: 'Hebrew' };
   try {
     const r = await env.AI.run('@cf/meta/llama-4-scout-17b-16e-instruct', { messages: [
       { role: 'system', content: `You translate short messages written by a home care team looking after an elderly woman. Translate the user's text from ${L[from]} to ${L[to]}. Keep people's names, numbers, times and money amounts exactly as they are. Keep the tone plain and friendly. Reply with only the translation.` },
@@ -423,7 +424,7 @@ async function translate(env, db, texts, to) {
   const out = [];
   for (const t of texts) {
     const src = String(t || '').slice(0, 2000);
-    const needs = to === 'en' ? KA.test(src) : /[A-Za-z]{2}/.test(src) && !KA.test(src);
+    const needs = to === 'en' ? KA.test(src) || HE.test(src) : (/[A-Za-z]{2}/.test(src) || KA.test(src) || HE.test(src)) && langOf(src) !== to;
     if (!src.trim() || !needs || !env.AI) { out.push(src); continue; }
     const k = await sha(to + '|' + src);
     const hit = await db.prepare('SELECT out FROM tr_cache WHERE k = ?').bind(k).first();
@@ -512,12 +513,13 @@ async function route(req, db, p, url, env, ctx) {
     const inv = await db.prepare('SELECT * FROM invites WHERE id = ?').bind(await sha(tok)).first();
     if (!inv || inv.used_at) fail(410, 'This invite has already been used. Sign in instead, or ask Josh for a new link.');
     if (inv.expires < Date.now()) fail(410, 'This invite has expired. Ask Josh to send a new one.');
-    if (key === 'GET invite') return json({ name: inv.name, title: await title(), lang: inv.lang === 'ka' ? 'ka' : 'en' });
-    const role = inv.role === 'admin' ? 'admin' : 'aide';
+    const ilang = ['ka', 'he'].includes(b.lang || inv.lang) ? (b.lang || inv.lang) : 'en';
+    if (key === 'GET invite') return json({ name: inv.name, title: await title(), lang: ['ka', 'he'].includes(inv.lang) ? inv.lang : 'en', role: inv.role || 'aide' });
+    const role = ['admin', 'helper'].includes(inv.role) ? inv.role : 'aide';
     const u = await createUser(db, { name: inv.name, username: b.username, password: b.password, phone: inv.phone, rate: inv.rate_cents / 100, zelle: inv.zelle }, role);
     if (role === 'admin') await db.prepare('UPDATE users SET works = 1 WHERE id = ?').bind(u.id).run();
-    await db.batch([db.prepare('UPDATE users SET email = ?, lang = ? WHERE id = ?').bind(inv.email || '', (b.lang || inv.lang) === 'ka' ? 'ka' : 'en', u.id), db.prepare('UPDATE invites SET used_at = ? WHERE id = ?').bind(new Date().toISOString(), inv.id)]);
-    return json({ user: pub({ ...u, works: role === 'admin' ? 1 : u.works, lang: (b.lang || inv.lang) === 'ka' ? 'ka' : 'en' }) }, 200, { 'set-cookie': await startSession(db, u.id) });
+    await db.batch([db.prepare('UPDATE users SET email = ?, lang = ? WHERE id = ?').bind(inv.email || '', ilang, u.id), db.prepare('UPDATE invites SET used_at = ? WHERE id = ?').bind(new Date().toISOString(), inv.id)]);
+    return json({ user: pub({ ...u, works: role === 'admin' ? 1 : u.works, lang: ilang }) }, 200, { 'set-cookie': await startSession(db, u.id) });
   }
   if (key === 'POST logout') {
     const t = cookieToken(req);
@@ -549,7 +551,7 @@ async function route(req, db, p, url, env, ctx) {
   }
 
   const R = me.role, isOwner = R === 'owner', canSchedule = isOwner || R === 'admin', canApprove = isOwner || R === 'payer', canPay = R === 'payer', canTeam = isOwner || R === 'payer';
-  const admin = R !== 'aide';
+  const isHelper = R === 'helper', admin = R !== 'aide' && !isHelper;
   // pay rates and Zelle details: only Josh, Casey and the worker themself see them
   const see = (u) => (canTeam || u.id === me.id ? pub(u) : { ...pub(u), rate: 0, zelle: '' });
   const need = (ok, msg) => { if (!ok) fail(403, msg || 'Your account can’t do that.'); };
@@ -670,7 +672,7 @@ async function route(req, db, p, url, env, ctx) {
       if (!isDate(b.date)) bad('Pick a date.');
       const w = monday(b.date);
       if ((await weekStatus(db, uid, w)).exp_sub && uid === me.id) fail(409, 'This week’s expenses are already submitted. Tap “Make changes” first.');
-      if (uid === me.id && !(await db.prepare('SELECT 1 FROM shifts WHERE user_id = ? AND date = ?').bind(uid, b.date).first())) fail(409, 'You can only add expenses on days you’re scheduled.');
+      if (uid === me.id && !isHelper && !(await db.prepare('SELECT 1 FROM shifts WHERE user_id = ? AND date = ?').bind(uid, b.date).first())) fail(409, 'You can only add expenses on days you’re scheduled.');
       const cents = Math.round(Number(b.amount) * 100);
       if (!(cents > 0 && cents <= 10000000)) bad('Enter the amount.');
       const desc = text(b.description, 200) || text(b.category, 40) || 'Expense';
@@ -723,7 +725,7 @@ async function route(req, db, p, url, env, ctx) {
     case 'GET overview': {
       need(canApprove, 'Only Josh or Casey can see wages.');
       const w = monday(isDate(q.get('week')) ? q.get('week') : new Date().toISOString().slice(0, 10));
-      const aides = await all(db.prepare("SELECT * FROM users u WHERE (u.role = 'aide' OR u.works = 1) AND u.active = 1 ORDER BY u.name"));
+      const aides = await all(db.prepare("SELECT * FROM users u WHERE (u.role IN ('aide', 'helper') OR u.works = 1) AND u.active = 1 ORDER BY u.name"));
       const days = await all(db.prepare('SELECT * FROM hours WHERE date >= ? AND date <= ?').bind(w, addDays(w, 6)));
       const ex = await all(db.prepare('SELECT user_id, SUM(cents) AS c, COUNT(*) AS n FROM expenses WHERE week = ? GROUP BY user_id').bind(w));
       const st = await all(db.prepare('SELECT * FROM weeks WHERE week = ?').bind(w));
@@ -779,12 +781,13 @@ async function route(req, db, p, url, env, ctx) {
     case 'GET chat': {
       // edited messages only go to apps that know how to swap them in place (they send ed=); older apps would show them twice
       const after = String(q.get('after') || ''), ed = q.has('ed') ? String(q.get('ed') || after) : '~';
-      const vis = "(c.to_ids = '' OR c.to_ids IS NULL OR c.user_id = ? OR instr(',' || c.to_ids || ',', ',' || ? || ',') > 0)";
+      const vis = isHelper ? "(c.inc_helpers = 1 OR c.user_id = ? OR instr(',' || c.to_ids || ',', ',' || ? || ',') > 0)"
+        : "(c.to_ids = '' OR c.to_ids IS NULL OR c.user_id = ? OR instr(',' || c.to_ids || ',', ',' || ? || ',') > 0)";
       const rows = after
         ? await all(db.prepare(`SELECT c.*, u.name FROM chat c JOIN users u ON u.id = c.user_id WHERE (c.at > ? OR c.edited > ?) AND ${vis} ORDER BY c.at LIMIT 200`).bind(after, ed, me.id, me.id))
         : (await all(db.prepare(`SELECT c.*, u.name FROM chat c JOIN users u ON u.id = c.user_id WHERE ${vis} ORDER BY c.at DESC LIMIT 150`).bind(me.id, me.id))).reverse();
       const names = Object.fromEntries((await all(db.prepare('SELECT id, name FROM users'))).map((u) => [u.id, u.name]));
-      return json({ messages: rows.map((m) => ({ id: m.id, user_id: m.user_id, name: m.name, at: m.at, body: m.body, edited: m.edited || '', photo: !!m.photo, to: (m.to_ids || '').split(',').filter(Boolean).map((x) => names[x]).filter(Boolean) })) });
+      return json({ messages: rows.map((m) => ({ id: m.id, user_id: m.user_id, name: m.name, at: m.at, body: m.body, edited: m.edited || '', helpers: !!m.inc_helpers, photo: !!m.photo, to: (m.to_ids || '').split(',').filter(Boolean).map((x) => names[x]).filter(Boolean) })) });
     }
     case 'POST chat': {
       if (p[1] === 'read') { const at = String(b.at || new Date().toISOString()).slice(0, 40); await db.prepare('INSERT INTO chat_reads (user_id, last_at) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET last_at = MAX(last_at, excluded.last_at)').bind(me.id, at).run(); return json({ ok: true }); }
@@ -793,11 +796,12 @@ async function route(req, db, p, url, env, ctx) {
       let to = Array.isArray(b.to) ? [...new Set(b.to.map(String))].slice(0, 20) : [];
       if (to.length) { const ok = new Set((await all(db.prepare('SELECT id FROM users WHERE active = 1'))).map((u) => u.id)); to = to.filter((x) => ok.has(x) && x !== me.id); }
       const id = rand(8), now = new Date().toISOString();
-      const st = [db.prepare('INSERT INTO chat (id, user_id, at, body, to_ids, photo) VALUES (?, ?, ?, ?, ?, ?)').bind(id, me.id, now, body, to.join(','), ph ? 1 : 0),
+      const inc = isHelper || (!to.length && b.helpers) ? 1 : 0; // group message that Eva also sees
+      const st = [db.prepare('INSERT INTO chat (id, user_id, at, body, to_ids, photo, inc_helpers) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, me.id, now, body, to.join(','), ph ? 1 : 0, inc),
         db.prepare('INSERT INTO chat_reads (user_id, last_at) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET last_at = excluded.last_at').bind(me.id, now)];
       if (ph) st.push(db.prepare('INSERT INTO chat_photos (id, mime, data) VALUES (?, ?, ?)').bind(id, ph.mime, ph.bytes));
       await db.batch(st);
-      const rcpt = await all(db.prepare('SELECT id, lang FROM users WHERE active = 1 AND id != ?').bind(me.id));
+      const rcpt = (await all(db.prepare('SELECT id, lang, role FROM users WHERE active = 1 AND id != ?').bind(me.id))).filter((u) => u.role !== 'helper' || inc || to.includes(u.id));
       const first = me.name.split(' ')[0];
       ctx.waitUntil(pushTo(db, url.origin, rcpt.filter((u) => !to.length || to.includes(u.id)).map((u) => ({ user: u.id, title: u.lang === 'ka' ? `${first} (ჩატი)` : `${first} in Chat`, body: body || (u.lang === 'ka' ? '📷 ფოტო' : '📷 Photo'), url: '/#chat', tag: 'chat' }))));
       return json({ ok: true });
@@ -862,11 +866,11 @@ async function route(req, db, p, url, env, ctx) {
       return json({ ok: !!r, ...(r || {}), available: !!env.AI });
     }
     case 'POST lang': {
-      const l = b.lang === 'ka' ? 'ka' : 'en';
+      const l = ['ka', 'he'].includes(b.lang) ? b.lang : 'en';
       await db.prepare('UPDATE users SET lang = ? WHERE id = ?').bind(l, me.id).run(); return json({ ok: true, lang: l });
     }
     case 'POST translate': {
-      const to = b.to === 'ka' ? 'ka' : 'en';
+      const to = ['ka', 'he'].includes(b.to) ? b.to : 'en';
       const texts = (Array.isArray(b.texts) ? b.texts : []).slice(0, 40).map((x) => String(x || '').slice(0, 2000));
       if (!env.AI) return json({ available: false, texts });
       return json({ available: true, texts: await translate(env, db, texts, to) });
@@ -891,7 +895,7 @@ async function route(req, db, p, url, env, ctx) {
       if (!email && !phone) bad('Add their email or mobile number.');
       const tok = rand(24), rate = Math.round(Math.max(0, Math.min(1000, Number(b.rate) || 0)) * 100);
       await db.prepare('INSERT INTO invites (id, name, email, phone, rate_cents, zelle, created, created_by, expires, lang, role) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .bind(await sha(tok), name, email, phone, rate, text(b.zelle, 100), new Date().toISOString(), me.id, Date.now() + 14 * 864e5, b.lang === 'ka' ? 'ka' : 'en', b.role === 'admin' ? 'admin' : 'aide').run();
+        .bind(await sha(tok), name, email, phone, rate, text(b.zelle, 100), new Date().toISOString(), me.id, Date.now() + 14 * 864e5, ['ka', 'he'].includes(b.lang) ? b.lang : 'en', ['admin', 'helper'].includes(b.role) ? b.role : 'aide').run();
       const link = url.origin + '/join/' + tok, who = await title();
       let emailed = false, emailError = '';
       if (email) {
