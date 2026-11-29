@@ -50,7 +50,7 @@ const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY
   "CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT DEFAULT 'Appointment', date TEXT NOT NULL, time TEXT DEFAULT '', place TEXT DEFAULT '', note TEXT DEFAULT '', created TEXT, created_by TEXT)", 'ALTER TABLE users ADD COLUMN guided INTEGER DEFAULT 0',
   "ALTER TABLE users ADD COLUMN lang TEXT DEFAULT 'en'", "ALTER TABLE invites ADD COLUMN lang TEXT DEFAULT 'en'",
   'CREATE TABLE IF NOT EXISTS tr_cache (k TEXT PRIMARY KEY, out TEXT NOT NULL, at TEXT)', "ALTER TABLE invites ADD COLUMN role TEXT DEFAULT 'aide'", "ALTER TABLE chat ADD COLUMN edited TEXT DEFAULT ''", 'ALTER TABLE chat ADD COLUMN inc_helpers INTEGER DEFAULT 0'
-, 'ALTER TABLE shifts ADD COLUMN next_day INTEGER DEFAULT 0'];
+, 'ALTER TABLE shifts ADD COLUMN next_day INTEGER DEFAULT 0', "ALTER TABLE shifts ADD COLUMN series TEXT DEFAULT ''"];
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
@@ -625,17 +625,24 @@ async function route(req, db, p, url, env, ctx) {
       if (!u) bad('Pick who the shift is for.');
       if (!isDate(b.date)) bad('Pick a date.');
       if (!isTime(b.t_in) || !isTime(b.t_out)) bad('Enter a start and end time.');
-      const reps = Math.max(1, Math.min(12, parseInt(b.repeat) || 1));
+      const reps = Math.max(1, Math.min(53, parseInt(b.repeat) || 1)), step = +b.every === 14 ? 14 : 7;
+      const series = reps > 1 ? (b.from_id ? ((await db.prepare('SELECT series FROM shifts WHERE id = ?').bind(String(b.from_id)).first())?.series || rand(8)) : rand(8)) : text(b.series, 20);
+      if (reps > 1 && b.from_id) await db.prepare('UPDATE shifts SET series = ? WHERE id = ?').bind(series, String(b.from_id)).run();
       const nd = b.next_day || b.t_out <= b.t_in ? 1 : 0; // ends the next morning (or later, like a 10am-11am double)
       // repeating weekly: skip any week where this person already has the same start time that day
-      const dates = Array.from({ length: reps }, (_, i) => addDays(b.date, 7 * i));
+      const dates = Array.from({ length: reps }, (_, i) => addDays(b.date, step * i));
       const have = reps > 1 ? new Set((await all(db.prepare('SELECT date FROM shifts WHERE user_id = ? AND t_in = ? AND date >= ? AND date <= ?').bind(u.id, b.t_in, dates[0], dates[dates.length - 1]))).map((r) => r.date)) : new Set();
       const todo = dates.filter((d) => !have.has(d)), ids = todo.map(() => rand(8));
-      if (todo.length) await db.batch(todo.map((d, i) => db.prepare('INSERT INTO shifts (id, user_id, date, t_in, t_out, note, next_day) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .bind(ids[i], u.id, d, b.t_in, b.t_out, text(b.note, 200), nd)));
+      if (todo.length) await db.batch(todo.map((d, i) => db.prepare('INSERT INTO shifts (id, user_id, date, t_in, t_out, note, next_day, series) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(ids[i], u.id, d, b.t_in, b.t_out, text(b.note, 200), nd, series || '')));
       return json({ ok: true, added: todo.length, id: ids[0] });
     }
     case 'DELETE shifts': need(canSchedule, 'Only Keighly or Casey can change the schedule.');
+      if (q.get('future')) { // stop repeating: remove the later copies, keep this one
+        const s0 = await db.prepare('SELECT series, date FROM shifts WHERE id = ?').bind(p[1] || '').first();
+        if (s0 && s0.series) { const r = await db.prepare('DELETE FROM shifts WHERE series = ? AND date > ?').bind(s0.series, s0.date).run(); await db.prepare("UPDATE shifts SET series = '' WHERE id = ?").bind(p[1]).run(); return json({ ok: true, removed: r.meta?.changes || 0 }); }
+        return json({ ok: true, removed: 0 });
+      }
       await db.prepare('DELETE FROM shifts WHERE id = ?').bind(p[1] || '').run(); return json({ ok: true });
 
     case 'GET week': {

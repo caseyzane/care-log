@@ -963,10 +963,10 @@ async function vPlan() {
   let def = { a: '09:00', b: '17:00' };
   // a new row picks up where the day's last shift ends, and covers the rest of the 24 hours
   const defFor = (list) => { const l = list[list.length - 1]; if (!l || over(l)) return { a: '09:00', b: '17:00' }; return { a: l.t_out, b: l.t_in + '+' }; };
-  const row = (d, s) => `<div class="prow${s ? ' has' : ''}" style="--pc:${s ? colorOf(s.user_id) : 'transparent'}" data-date="${d}" data-sid="${s ? esc(s.id) : ''}" data-note="${s ? esc(s.note || '') : ''}">
+  const row = (d, s) => `<div class="prow${s ? ' has' : ''}" style="--pc:${s ? colorOf(s.user_id) : 'transparent'}" data-date="${d}" data-sid="${s ? esc(s.id) : ''}" data-note="${s ? esc(s.note || '') : ''}" data-series="${s ? esc(s.series || '') : ''}">
     <select data-pl aria-label="Who"${dis}>${pOpts(s ? s.user_id : '')}</select>
     <select data-pl aria-label="From"${s && !lock ? '' : ' disabled'}>${tOpts(s ? s.t_in : def.a)}</select>
-    <select data-pl aria-label="To"${s && !lock ? '' : ' disabled'}>${toOpts(s ? s.t_in : def.a, s ? s.t_out + (over(s) ? '+' : '') : def.b)}</select>${s && !lock ? `<button type="button" class="prep" data-act="planrepeat" data-id="${esc(s.id)}">↻ Repeat weekly</button>` : ''}</div>`;
+    <select data-pl aria-label="To"${s && !lock ? '' : ' disabled'}>${toOpts(s ? s.t_in : def.a, s ? s.t_out + (over(s) ? '+' : '') : def.b)}</select>${s && !lock ? `<button type="button" class="prep" data-act="planrepeat" data-id="${esc(s.id)}">${s.series ? '↻ Repeating' : '↻ Repeat'}</button>` : ''}</div>`;
   S.planExtra = S.planExtra || {};
   const days = Array.from({ length: 7 }, (_, i) => addDays(w, i)).map((d) => {
     // rows stay where they were added while Keighly edits (no jumping around after each save)
@@ -1075,7 +1075,7 @@ document.addEventListener('change', (e) => {
     try {
       if (sid) await api('shifts/' + encodeURIComponent(sid), 'DELETE');
       const ord = S.planOrder || (S.planOrder = []), at = sid ? ord.indexOf(sid) : -1;
-      if (who.value) { const res = await api('shifts', 'POST', { user_id: who.value, date, t_in: from.value, t_out: tout, next_day: nd || tout <= from.value ? 1 : 0, note: r.dataset.note || '' }); if (res.id) { if (at >= 0) ord[at] = res.id; else ord.push(res.id); } }
+      if (who.value) { const res = await api('shifts', 'POST', { user_id: who.value, date, t_in: from.value, t_out: tout, next_day: nd || tout <= from.value ? 1 : 0, note: r.dataset.note || '', series: r.dataset.series || '' }); if (res.id) { if (at >= 0) ord[at] = res.id; else ord.push(res.id); } }
       delete S.planExtra[date]; toast(who.value ? 'Saved' : 'Removed'); refresh();
     } catch (err) { toast(err.message); refresh(); }
   });
@@ -1437,16 +1437,12 @@ const A = {
   planrepeat: (b) => {
     const x = findIn(S.data.shifts, b.dataset.id); if (!x) return;
     const nm = (x.name || nameOf(x.user_id)).split(' ')[0], day = dayName(x.date);
-    sheet(`<h3>Repeat ${esc(nm)}’s shift</h3><p class="lede">${esc(day)}, ${esc(ts(x.t_in))}–${esc(ts(x.t_out) + nextTag(x))}${over(x) && !nextTag(x) ? ' (overnight)' : ''}. Copy it to the same ${esc(day)} in the weeks after this one:</p>
-      <div class="repchips">${[1, 2, 4, 8, 12].map((n) => `<button type="button" class="btn gray" data-act="planrepeatgo" data-id="${esc(x.id)}" data-n="${n}">${n === 1 ? 'Next week' : n + ' weeks'}</button>`).join('')}</div>
-      <p class="hint">Weeks that already have this shift are skipped. You can still change or remove any week afterward.</p>`);
+    sheet(`<h3>Repeat ${esc(nm)}’s shift</h3><p class="lede">${esc(day)}, ${esc(ts(x.t_in))}–${esc(ts(x.t_out) + nextTag(x))}${over(x) && !nextTag(x) ? ' (overnight)' : ''}</p>
+      <form data-form="repeat" data-id="${esc(x.id)}"><label class="field"><span>Repeat</span><select name="every">${x.series ? '<option value="">Repeating now</option>' : ''}<option value="7">Every week</option><option value="14">Every other week</option></select></label>
+      <p class="hint">It repeats on ${esc(day)}s for the next 6 months. Weeks that already have it are skipped, and you can still change or remove any one day.</p>
+      <div class="actions"><button class="btn big wide">Repeat</button>${x.series ? `<button type="button" class="btn gray" data-act="planstop" data-id="${esc(x.id)}">Stop repeating</button>` : ''}</div></form>`);
   },
-  planrepeatgo: async (b) => {
-    const x = findIn(S.data.shifts, b.dataset.id); if (!x) return;
-    const r = await api('shifts', 'POST', { user_id: x.user_id, date: addDays(x.date, 7), t_in: x.t_in, t_out: x.t_out, next_day: over(x) ? 1 : 0, note: x.note || '', repeat: +b.dataset.n });
-    closeSheet(); toast(r.added ? `Added to ${r.added} more week${r.added > 1 ? 's' : ''}` : 'Those weeks already have it'); refresh();
-  },
-  assched: (b) => { const i = document.querySelector(`[data-hrs="${b.dataset.day}"]`); if (!i) return; i.value = b.dataset.h; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); b.remove(); },
+  planstop: async (b) => { const r = await api('shifts/' + encodeURIComponent(b.dataset.id) + '?future=1', 'DELETE'); closeSheet(); toast(r.removed ? `Removed ${r.removed} later shift${r.removed > 1 ? 's' : ''}` : 'Stopped'); refresh(); },
   planadd: (b) => { S.planExtra[b.dataset.date] = true; refresh(); },
   addvisit: (b) => visitForm(b.dataset.name || 'Ken'),
   addevent: () => eventForm(),
@@ -1565,6 +1561,12 @@ const F = {
     }
     closeSheet(); toast(r.texted ? 'Sent and texted to ' + r.to.split(' ')[0] : r.to ? 'Sent. ' + r.to.split(' ')[0] + ' will see it when they open the app.' : 'Note saved'); refresh(); },
   chat: async (v, f) => { if (!v.body.trim() && !S.chatPhoto) return; await api('chat', 'POST', { body: v.body, to: S.chatTo, helpers: !!S.chatHelpers, photo: S.chatPhoto || undefined }); f.reset(); S.chatPhoto = ''; $('#chatprev').innerHTML = ''; await pollChat(); scrollTo(0, document.body.scrollHeight); },
+  repeat: async (v, f) => {
+    const x = findIn(S.data.shifts, f.dataset.id); if (!x || !v.every) { closeSheet(); return; }
+    const step = +v.every, reps = step === 14 ? 13 : 26;
+    const r = await api('shifts', 'POST', { user_id: x.user_id, date: addDays(x.date, step), t_in: x.t_in, t_out: x.t_out, next_day: over(x) ? 1 : 0, note: x.note || '', repeat: reps, every: step, from_id: x.id });
+    closeSheet(); toast(step === 14 ? 'Repeats every other week' : 'Repeats every week'); refresh();
+  },
   event: async (v, f) => { const id = f.dataset.id; await api('events' + (id ? '/' + encodeURIComponent(id) : ''), id ? 'PATCH' : 'POST', v); closeSheet(); toast((id ? 'Saved for ' : 'Added for ') + dayLabel(v.date)); refresh(); },
   yearly: async (v) => { await api('yearly', 'POST', v); closeSheet(); toast(v.year + ' summary sent to ' + (S.settings.summaryEmail || 'simonsays@nyc.rr.com')); },
   todo: async (v) => { await api('todos', 'POST', v); closeSheet(); toast('To-do added'); refresh(); },
