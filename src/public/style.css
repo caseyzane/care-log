@@ -581,3 +581,4 @@ html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direc
 
 /* Make schedule: every day reads normally; today's date is circled */
 .pcirc { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 4px; border-radius: 14px; background: var(--blue); color: #fff; font-style: normal; font-weight: 700; margin-left: 2px; }
+.pday.now { box-shadow: 0 0 0 2.5px var(--blue); }
