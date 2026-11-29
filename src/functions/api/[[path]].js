@@ -838,19 +838,19 @@ async function route(req, db, p, url, env, ctx) {
       return json({ events: await all(db.prepare("SELECT e.*, u.name AS by_name FROM events e LEFT JOIN users u ON u.id = e.created_by WHERE e.date >= ? AND e.date <= ? ORDER BY e.date, CASE WHEN e.time = '' THEN '99' ELSE e.time END").bind(from, to)) });
     }
     case 'POST events': {
-      adminOnly();
+      need(!isHelper, 'Only the care team can add appointments.'); // aides can add appointments too
       const t = text(b.title, 120); if (!t) bad('Say what it is, like “Dr. Patel”.'); if (!isDate(b.date)) bad('Pick a day.'); if (b.time && !isTime(b.time)) bad('Enter a valid time.');
       await db.prepare('INSERT INTO events (id, title, kind, date, time, place, note, created, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(rand(8), t, text(b.kind, 30) || 'Appointment', b.date, b.time || '', text(b.place, 200), text(b.note, 500), new Date().toISOString(), me.id).run();
       return json({ ok: true });
     }
     case 'PATCH events': {
-      adminOnly();
-      const ev = await db.prepare('SELECT id FROM events WHERE id = ?').bind(p[1] || '').first(); if (!ev) fail(404, 'That appointment is gone.');
+      const ev = await db.prepare('SELECT id, created_by FROM events WHERE id = ?').bind(p[1] || '').first(); if (!ev) fail(404, 'That appointment is gone.');
+      need(admin || ev.created_by === me.id, 'Only Keighly or the family can change that one.');
       const t = text(b.title, 120); if (!t) bad('Say what it is, like “Dr. Patel”.'); if (!isDate(b.date)) bad('Pick a day.'); if (b.time && !isTime(b.time)) bad('Enter a valid time.');
       await db.prepare('UPDATE events SET title = ?, date = ?, time = ?, place = ?, note = ? WHERE id = ?').bind(t, b.date, b.time || '', text(b.place, 200), text(b.note, 500), ev.id).run();
       return json({ ok: true });
     }
-    case 'DELETE events': adminOnly();
+    case 'DELETE events': { const ev = await db.prepare('SELECT created_by FROM events WHERE id = ?').bind(p[1] || '').first(); need(admin || (ev && ev.created_by === me.id), 'Only Keighly or the family can delete that one.'); }
       await db.prepare('DELETE FROM events WHERE id = ?').bind(p[1] || '').run(); return json({ ok: true });
     case 'POST yearly': {
       need(canApprove, 'Only Josh or Casey can send the year-end summary.');

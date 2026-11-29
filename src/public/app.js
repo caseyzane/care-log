@@ -64,6 +64,7 @@ const KDS = { Sun: 'კვ', Mon: 'ორშ', Tue: 'სამ', Wed: 'ოთხ
 const KM = { January: 'იანვარი', February: 'თებერვალი', March: 'მარტი', April: 'აპრილი', May: 'მაისი', June: 'ივნისი', July: 'ივლისი', August: 'აგვისტო', September: 'სექტემბერი', October: 'ოქტომბერი', November: 'ნოემბერი', December: 'დეკემბერი' };
 const KMS = { Jan: 'იან', Feb: 'თებ', Mar: 'მარ', Apr: 'აპრ', May: 'მაი', Jun: 'ივნ', Jul: 'ივლ', Aug: 'აგვ', Sep: 'სექ', Oct: 'ოქტ', Nov: 'ნოე', Dec: 'დეკ' };
 const KA = {
+  'Add appointment': 'ვიზიტის დამატება', 'Only Keighly or the family can change that one.': 'ამის შეცვლა მხოლოდ ქეილის ან ოჯახს შეუძლია.',
   'Your Home page shows who works after you. Before you leave, write them a note here.': 'მთავარ გვერდზე ჩანს, ვინ მუშაობს შენ შემდეგ. წასვლამდე დაუტოვე შენიშვნა აქ.',
   'All your shifts, by day, week or month. Overnight shifts carry on into the next morning.': 'ყველა შენი ცვლა დღის, კვირის ან თვის მიხედვით. ღამის ცვლა გრძელდება მეორე დილამდე.',
   'Who’s next': 'ვინ არის შემდეგი',
@@ -831,12 +832,14 @@ async function vShifts() {
   const ad = S.me.canSchedule;
   const todos = ad ? `<h2 class="sec">To-do</h2><button class="btn gray addtd" data-act="addtodo">Add to-do</button>` + (td.todos.length ? `<div class="card list">${open.map((x) => todoRow(x, true)).join('')}${done.map((x) => todoRow(x, true)).join('')}</div>` : '')
     : td.todos.length ? `<h2 class="sec">To-do</h2><div class="card list">${open.map((x) => todoRow(x, false)).join('')}${done.map((x) => todoRow(x, false)).join('')}</div>` : '';
-  const evs = aide ? ev.events.filter((e) => duringMine(sh.shifts, e.date, e.time)) : ev.events, vis = vi.visits.filter((v) => v.date <= addDays(t, 14) && (!aide || duringMine(sh.shifts, v.date, v.time)));
+  S.data.events = ev.events;
+  const evs = aide ? ev.events.filter((e) => e.created_by === S.me.id || duringMine(sh.shifts, e.date, e.time)) : ev.events, vis = vi.visits.filter((v) => v.date <= addDays(t, 14) && (!aide || duringMine(sh.shifts, v.date, v.time)));
   const coming = comingUp(evs, vis);
+  const addAppt = isWorker(S.me) ? `<button class="btn gray addtd" data-act="addevent">Add appointment</button>` : '';
   const list = sh.shifts.filter((s) => s.date > t), days = [...new Set(list.map((s) => s.date))];
   const shifts = list.length ? `<div class="card list">${days.map((d, i) => list.filter((s) => s.date === d).map((s) => `<div class="item${i === 0 ? ' first' : ''}">${datebox(d)}<div class="main"><div class="t">${esc(relDay(d) === 'Tomorrow' ? 'Tomorrow' : dayName(d))}, ${ts(s.t_in)}–${ts(s.t_out)}</div>${s.note ? `<div class="s">${ux(s.note)}</div>` : ''}</div></div>`).join('')).join('')}</div>`
     : emptyCard('No more shifts scheduled.', S.me.canSchedule ? 'Add yourself on Make schedule and your shifts show up here.' : 'When Keighly adds your shifts, they’ll show up here.');
-  return hero(`${greet}, ${esc(S.me.name.split(' ')[0])}.`, '', '', esc(longDate(t))) + todayHtml + todos + coming +
+  return hero(`${greet}, ${esc(S.me.name.split(' ')[0])}.`, '', '', esc(longDate(t))) + todayHtml + todos + (coming || (addAppt ? '<h2 class="sec">Coming up</h2>' : '')) + addAppt +
     (wk1 ? `<h2 class="sec">Your upcoming shifts</h2>${shifts}` : '');
 }
 
@@ -1420,7 +1423,7 @@ const A = {
   hoursmode: (b) => { S.hoursMode = b.dataset.v; refresh(); },
   gopen: (b) => {
     const k = b.dataset.k, id = b.dataset.id;
-    if (k === 'event') { const e = findIn(S.data.events, id); if (!e) return; return viewOnly() ? sheet(`<h3>${ux(e.title)}</h3><p class="lede">${esc(evWhen(e))}${e.place ? '<br>' + ux(e.place) : ''}${e.note ? '<br>' + ux(e.note) : ''}</p>`) : eventForm(e); }
+    if (k === 'event') { const e = findIn(S.data.events, id); if (!e) return; return viewOnly() && e.created_by !== S.me.id ? sheet(`<h3>${ux(e.title)}</h3><p class="lede">${esc(evWhen(e))}${e.place ? '<br>' + ux(e.place) : ''}${e.note ? '<br>' + ux(e.note) : ''}</p>`) : eventForm(e); }
     if (k === 'visit') return A.editvisit(b);
     const x = findIn(S.data.gridShifts || [], id); if (!x) return;
     sheet(`<h3><span class="dot" style="background:${colorOf(x.user_id)};display:inline-block;margin-right:8px"></span>${esc(x.name || nameOf(x.user_id))}</h3><p class="lede">${esc(dayName(x.date))}, ${esc(MON[parse(x.date).getMonth()])} ${parse(x.date).getDate()} · ${esc(t12(x.t_in))}–${esc(t12(x.t_out))}${x.note ? '<br>' + ux(x.note) : ''}</p>${S.me.canSchedule ? `<div class="actions"><button class="btn big wide" data-act="mweek" data-date="${x.date}">Edit this week</button></div>` : ''}`);
