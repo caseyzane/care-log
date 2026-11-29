@@ -616,3 +616,10 @@ html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direc
 .pvbar .hasapp::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 4px; background: #34c759; margin-right: 5px; vertical-align: 1px; }
 .item .s.live { color: var(--ink2); }
 .item .s.live.on { color: #248a3d; font-weight: 600; }
+
+/* bouncing arrow pointing at Safari's ☰ button (left end of the address bar at the bottom) */
+.garrow { position: fixed; left: 28%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 4px); z-index: 50; display: flex; flex-direction: column; align-items: center; pointer-events: none; animation: gbounce 1s ease-in-out infinite; }
+.garrow span { background: #ff3b30; color: #fff; font-weight: 700; font-size: 17px; padding: 6px 12px; border-radius: 12px; margin-bottom: 4px; white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+.garrow svg { filter: drop-shadow(0 2px 4px rgba(0,0,0,.3)); }
+@keyframes gbounce { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, 12px); } }
+.gate { padding-bottom: 120px; }
