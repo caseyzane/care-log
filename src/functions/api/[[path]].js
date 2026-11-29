@@ -841,6 +841,12 @@ async function route(req, db, p, url, env, ctx) {
       need(!isHelper, 'Only the care team can add appointments.'); // aides can add appointments too
       const t = text(b.title, 120); if (!t) bad('Say what it is, like “Dr. Patel”.'); if (!isDate(b.date)) bad('Pick a day.'); if (b.time && !isTime(b.time)) bad('Enter a valid time.');
       await db.prepare('INSERT INTO events (id, title, kind, date, time, place, note, created, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(rand(8), t, text(b.kind, 30) || 'Appointment', b.date, b.time || '', text(b.place, 200), text(b.note, 500), new Date().toISOString(), me.id).run();
+      if (R === 'aide') { // an aide added it: let Keighly and the family know
+        const fam = await all(db.prepare("SELECT id, role FROM users WHERE active = 1 AND role IN ('admin', 'payer', 'owner') AND id != ?").bind(me.id));
+        const [hh, mm] = (b.time || '').split(':').map(Number), at = b.time ? ` at ${hh % 12 || 12}${mm ? ':' + String(mm).padStart(2, '0') : ''} ${hh < 12 ? 'AM' : 'PM'}` : '';
+        const day = new Date(b.date + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+        ctx.waitUntil(pushTo(db, url.origin, fam.map((u) => ({ user: u.id, title: `${me.name.split(' ')[0]} added an appointment`, body: `${t} · ${day}${at}`, url: u.role === 'admin' ? '/#calendar' : '/#schedule', tag: 'event' }))));
+      }
       return json({ ok: true });
     }
     case 'PATCH events': {
