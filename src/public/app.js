@@ -401,7 +401,7 @@ let navTok = 0;
 async function go(tab, keepScroll) {
   const tabs = tabsFor();
   if (!tabs.some((t) => t[0] === tab)) tab = tabs[0][0];
-  if (S.tab !== tab) keepScroll = false;
+  if (S.tab !== tab) { keepScroll = false; if (tab === 'schedule') { S.schedMode = ''; S.gridD = today(); } } // the schedule always opens on today, Day view
   S.tab = tab;
   if (location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab);
   document.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
@@ -704,7 +704,7 @@ async function showGuide(i = 0) {
   closeSheet(); cleanTour(); S.tourI = i;
   const k = steps[i], [tab, sel, typed, tap, demoSel] = TOUR_H[k] || TOUR[k] || [], last = i === steps.length - 1;
   if (tab === 'hours') S.hoursMode = 'hours';
-  if (tab === 'schedule' && S.me.role === 'helper') S.schedMode = 'grid';
+  if (tab === 'schedule' && S.me.role === 'helper') S.schedMode = 'day';
   const [, title, body] = k === 'intro' ? [0, `Hi ${S.me.name.split(' ')[0]}, welcome to ${S.title || 'Lisina'}’s care app.`, 'Here’s a quick walkthrough.'] : G[k];
   const live = () => S.tourI === i;
   document.documentElement.classList.add('touring');
@@ -950,7 +950,7 @@ async function vPlan() {
   return legend(people) + `<div class="plan"><div class="pmore ptop"><button class="btn" data-act="addvisit" data-name="Ken">Ken’s coming</button><button class="btn" data-act="addvisit" data-name="Eva">Eva’s coming</button><button class="btn gray pwide" data-act="addevent">Add appointment</button></div><div class="pnav"><button class="pbtn" data-act="planw" data-n="-7" aria-label="Previous week">‹</button><h1>${esc(label)}</h1><button class="pbtn" data-act="planw" data-n="7" aria-label="Next week">›</button></div>
     ${days}${sub}</div>`;
 }
-const schedModeNow = () => { const m = S.schedMode || (S.me.canSchedule ? 'week' : 'grid'); return m === 'week' && !S.me.canSchedule ? 'grid' : m; };
+const schedModeNow = () => { const m = S.schedMode || (S.me.role === 'admin' ? 'week' : 'day'); return m === 'week' && !S.me.canSchedule ? 'grid' : m; };
 const schedTog = () => { const m = schedModeNow(), b = (v, l) => `<button type="button" role="tab" data-act="schedmode" data-v="${v}" aria-selected="${m === v}">${l}</button>`;
   return `<div class="seg2 schedtog${S.me.canSchedule ? ' four' : ' three'}" role="tablist" aria-label="Calendar view">${S.me.canSchedule ? b('week', 'Edit') : ''}${b('day', 'Day')}${b('grid', 'Week')}${b('month', 'Month')}</div>`; };
 async function schedView() { const m = schedModeNow(); return schedTog() + (m === 'month' ? await vMonth() : m === 'grid' || m === 'day' ? await vGrid(m === 'day') : await vPlan()); }
