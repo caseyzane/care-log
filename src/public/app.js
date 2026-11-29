@@ -222,7 +222,7 @@ const HE = {
   'Make changes': 'עריכה', 'Josh paid you back for this week.': 'ג׳וש החזיר לך את הכסף על השבוע הזה.', 'Send once you’ve added everything for the week.': 'שלחי אחרי שהוספת את כל הקבלות של השבוע.',
   'Log an expense': 'רישום הוצאה', 'No receipt? Type in what you paid and what it was for.': 'אין קבלה? הקלידי כמה שילמת ועל מה.', Amount: 'סכום',
   Save: 'שמירה', Cancel: 'ביטול', Close: 'סגירה', Delete: 'מחיקה', Done: 'סיום', Edit: 'עריכה', Edited: 'נערך', 'Edit message': 'עריכת הודעה', 'Message updated': 'ההודעה עודכנה',
-  Everyone: 'כולם', Open: 'פתיחה', 'Chat.': 'צ׳אט.', 'My schedule': 'הלוח שלי', To: 'אל', Send: 'שליחה', 'Sign out': 'יציאה', 'Pinch or double-tap to zoom': 'צביטה או הקשה כפולה להגדלה', 'Care Log was updated.': 'האפליקציה עודכנה.',
+  Everyone: 'כולם', Home: 'בית', Open: 'פתיחה', 'Chat.': 'צ׳אט.', 'My schedule': 'הלוח שלי', To: 'אל', Send: 'שליחה', 'Sign out': 'יציאה', 'Pinch or double-tap to zoom': 'צביטה או הקשה כפולה להגדלה', 'Care Log was updated.': 'האפליקציה עודכנה.',
   'Turn on notifications': 'הפעלת התראות', 'So your phone buzzes for new messages and schedule changes.': 'כדי שהטלפון יודיע לך על הודעות חדשות ועל שינויים בלוח הזמנים.',
   'Turn on': 'הפעלה', 'Not now': 'לא עכשיו', 'Notifications are on.': 'ההתראות פועלות.',
   'First, put Care Log on your phone.': 'קודם כול, הוסיפי את Care Log לטלפון.', 'It takes a moment. After that it opens like any other app.': 'זה לוקח רגע. אחר כך היא נפתחת כמו כל אפליקציה.',
@@ -241,7 +241,7 @@ const HE = {
 };
 const HE_P = [
   [/^Care for (.+)$/, 'הטיפול ב$1'], [/^Step (\d+) of (\d+)$/, 'שלב $1 מתוך $2'], [/^Hi (.+), welcome to (.+)’s care app\.$/, 'היי $1, ברוכה הבאה לאפליקציית הטיפול של $2.'],
-  [/^Week of (.+)$/, 'שבוע $1'], [/^New message from (.+)$/, 'הודעה חדשה מ$1'], [/^(\d+) new messages from (.+)$/, '$1 הודעות חדשות מ$2'], [/^Welcome, (.+)\.$/, 'ברוכה הבאה, $1.'], [/^to (.+)$/, 'אל $1'],
+  [/^Week of (.+)$/, 'שבוע $1'], [/^Hi (.+)\.$/, 'היי $1.'], [/^New message from (.+)$/, 'הודעה חדשה מ$1'], [/^(\d+) new messages from (.+)$/, '$1 הודעות חדשות מ$2'], [/^Welcome, (.+)\.$/, 'ברוכה הבאה, $1.'], [/^to (.+)$/, 'אל $1'],
 ];
 const HE_D = { Sunday: 'ראשון', Monday: 'שני', Tuesday: 'שלישי', Wednesday: 'רביעי', Thursday: 'חמישי', Friday: 'שישי', Saturday: 'שבת', Sun: 'א׳', Mon: 'ב׳', Tue: 'ג׳', Wed: 'ד׳', Thu: 'ה׳', Fri: 'ו׳', Sat: 'ש׳' };
 const HE_M = { January: 'ינואר', February: 'פברואר', March: 'מרץ', April: 'אפריל', May: 'מאי', June: 'יוני', July: 'יולי', August: 'אוגוסט', September: 'ספטמבר', October: 'אוקטובר', November: 'נובמבר', December: 'דצמבר',
@@ -265,9 +265,10 @@ async function heFetch() { // anything without a hand-written Hebrew version: tr
   if (!todo.length || !S.me) return;
   try { const r = await api('translate', 'POST', { to: 'he', texts: todo }); todo.forEach((x, i) => { if (r.texts[i] && r.texts[i] !== x) HE_AI[x] = r.texts[i]; }); lsSet('cl_heui', JSON.stringify(HE_AI)); }
   catch (e) { return; }
+  if (curLang() !== 'he') return;
   document.querySelectorAll('*').forEach((el) => { for (const n of el.childNodes) if (n.nodeType === 3) n.__k = null; }); trTree(document.body);
 }
-const uiTr = (str) => (curLang() === 'he' ? heTr(str) : kaTr(str));
+const uiTr = (str) => { const l = curLang(); return l === 'he' ? heTr(str) : l === 'ka' ? kaTr(str) : str; };
 function kaTr(str) {
   const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(str), core = m[2];
   if (!/[A-Za-z]/.test(core)) return str;
@@ -375,14 +376,14 @@ function showSetup() {
 /* ---------- app shell ---------- */
 const TABS = {
   aide: [['shifts', 'Home', I.today], ['hours', 'Hours & Expenses', I.clock], ['schedule', 'My schedule', I.week], ['chat', 'Chat', I.chat]],
-  helper: [['schedule', 'Schedule', I.week], ['hours', 'Receipts', I.receipt], ['chat', 'Chat', I.chat]],
+  helper: [['home', 'Home', I.today], ['chat', 'Chat', I.chat]],
   owner: [['week', 'This Week', I.week], ['schedule', 'Schedule', I.today], ['todos', 'To-dos', I.check], ['chat', 'Chat', I.chat], ['team', 'Team', I.team]],
-  admin: [['shifts', 'Home', I.today], ['schedule', 'Make schedule', I.week], ['chat', 'Chat', I.chat]],
+  admin: [['shifts', 'Home', I.today], ['schedule', 'Make schedule', I.notes], ['calendar', 'View schedule', I.week], ['chat', 'Chat', I.chat]],
   payer: [['week', 'Overview', I.week], ['schedule', 'Schedule', I.today], ['chat', 'Chat', I.chat], ['team', 'Team', I.team]],
 };
 function tabsFor() {
   let t = (TABS[S.me.role] || TABS.aide).slice();
-  if (S.me.role === 'admin' && !S.me.works) t = t.filter((x) => x[0] !== 'shifts');
+  if (S.me.role === 'admin' && !S.me.works) { t = t.filter((x) => x[0] !== 'shifts'); t.splice(t.length - 1, 0, ['todos', 'To-dos', I.check]); }
   if (S.me.role !== 'aide' && S.me.works) { const at = t.findIndex((x) => x[0] === 'chat'); t.splice(at, 0, ['hours', 'My Hours & Expenses', I.clock]); }
   return t;
 }
@@ -401,7 +402,7 @@ let navTok = 0;
 async function go(tab, keepScroll) {
   const tabs = tabsFor();
   if (!tabs.some((t) => t[0] === tab)) tab = tabs[0][0];
-  if (S.tab !== tab) { keepScroll = false; if (tab === 'schedule') { S.schedMode = ''; S.gridD = today(); } } // the schedule always opens on today, Day view
+  if (S.tab !== tab) { keepScroll = false; if (['schedule', 'calendar', 'home'].includes(tab)) { S.schedMode = ''; S.gridD = today(); } } // the schedule always opens on today, Day view
   S.tab = tab;
   if (location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab);
   document.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
@@ -631,6 +632,7 @@ const G = {
   home: [I.heart, 'Keep it on your home screen', 'On iPhone, tap the Share button, then Add to Home Screen. On Android, tap the ⋮ menu, then Add to Home screen. It will open like an app.'],
   schedule: [I.today, 'The schedule', 'The whole week is here. Pick who’s working each day and their hours.'],
   mine: [I.today, 'Home', 'Your own day is here: your shift, notes, appointments, visits and to-dos.'],
+  viewsched: [I.week, 'View schedule', 'See who’s working and Lisina’s appointments by day, week or month. Make schedule is where you change it.'],
   makesched: [I.week, 'Pick who’s working', 'For each day, pick the person and their hours. It saves by itself.'],
   todosA: [I.check, 'Add to-dos', 'Tap Add to-do for a task or something to buy. It shows up on the aides’ Home to tick off.'],
   ken: [I.notes, 'When Ken or Eva is coming', 'Tap here and enter about when they’ll arrive. Whoever is working gets a heads-up.'],
@@ -653,12 +655,13 @@ const DEMO = {
 };
 const DEMO_H = { hsend: () => '<button type="button" class="btn big wide" tabindex="-1">Send to Josh</button>' };
 const DEMO_AT = { hsend: ['#view', 'beforeend'], hours: ['#view .card.list', 'beforebegin'], receipts: ['#view .plede', 'afterend', 0, 1], friday: ['#view', 'beforeend'], handoff: ['#view .nextnote', 'afterend', 1] };
-const TOUR_H = { hsched: ['schedule', '.grid7'], hrec: ['hours', '[data-act=addexp]', '', 1], hsend: ['hours', '[data-act=submit][data-k=exp]', '', 1, '.btn'], hchat: ['chat', 'form[data-form=chat] textarea', 'Thank you! I picked up her medicine.', 1, 'textarea'] };
+const TOUR_H = { hsched: ['home', '.schedtog'], hrec: ['home', '[data-act=addexp]', '', 1], hsend: ['home', '[data-act=submit][data-k=exp]', '', 1, '.btn'], hchat: ['chat', 'form[data-form=chat] textarea', 'Thank you! I picked up her medicine.', 1, 'textarea'] };
 const TOUR = {
   shifts: ['shifts', '#view .card.today,#view .card:not(.pushbar)'], mine: ['shifts', '#view .card.today,#view .card:not(.pushbar)'],
   hours: ['hours', 'input[data-hrs]:not([disabled])', '8', 1, 'input'], receipts: ['hours', '[data-act=addexp]', '', 1, '.addbig'], friday: ['hours', '[data-act=submitweek],[data-act=submit]', '', 1, '.btn'],
   mysched: ['schedule', '.grid7'],
   handoff: ['shifts', '.nextnote textarea', 'She ate lunch at 1. Walk at 3.', 1, 'textarea'], chat: ['chat', 'form[data-form=chat] textarea', 'Hi everyone! She’s napping now.', 1, 'textarea'],
+  viewsched: ['calendar', '.schedtog'],
   makesched: ['schedule', '.plan select[data-pl]:not([disabled])', '', 1], schedsub: ['schedule', '[data-act=schedsubmit],[data-act=schedreopen]', '', 1], ken: ['schedule', '[data-act=addvisit]', '', 1],
   todosA: ['shifts', '[data-act=addtodo]', '', 1], invite: ['team', '[data-act=invite]', '', 1], review: ['week', '[data-act=review]', '', 1], pay: ['week', '[data-act=review]', '', 1],
   schedule: ['schedule', '.plan select[data-pl]:not([disabled]),#view .card', '', 1], summary: ['week', ''],
@@ -670,7 +673,7 @@ function guideSteps() {
 function guideSteps0(r, w) {
   if (r === 'aide') return ['shifts', ...w, 'mysched', 'chat'];
   if (r === 'helper') return ['hsched', 'hrec', 'hsend', 'hchat'];
-  if (r === 'admin') return [...(S.me.works ? ['mine'] : []), 'makesched', 'schedsub', 'ken', 'todosA', ...(S.me.works ? w : []), 'chat'];
+  if (r === 'admin') return [...(S.me.works ? ['mine'] : []), 'makesched', 'schedsub', 'ken', 'viewsched', 'todosA', ...(S.me.works ? w : []), 'chat'];
   if (r === 'payer') return ['invite', 'review', 'pay', 'summary', 'ken', 'chat'];
   return ['invite', 'schedule', 'review', 'pay', 'summary'];
 }
@@ -702,9 +705,10 @@ async function showGuide(i = 0) {
   if (!S.me.guided) { S.me.guided = true; api('guided', 'POST').catch(() => {}); }
   if (i >= steps.length) { endTour(); go(tabsFor()[0][0]); scrollTo(0, 0); return; }
   closeSheet(); cleanTour(); S.tourI = i;
-  const k = steps[i], [tab, sel, typed, tap, demoSel] = TOUR_H[k] || TOUR[k] || [], last = i === steps.length - 1;
+  const k = steps[i], [tab0, sel, typed, tap, demoSel] = TOUR_H[k] || TOUR[k] || [], last = i === steps.length - 1;
+  const tab = tab0 === 'shifts' && !tabsFor().some((x) => x[0] === 'shifts') ? 'todos' : tab0;
   if (tab === 'hours') S.hoursMode = 'hours';
-  if (tab === 'schedule' && S.me.role === 'helper') S.schedMode = 'day';
+  if (tab === 'home') S.schedMode = 'day';
   const [, title, body] = k === 'intro' ? [0, `Hi ${S.me.name.split(' ')[0]}, welcome to ${S.title || 'Lisina'}’s care app.`, 'Here’s a quick walkthrough.'] : G[k];
   const live = () => S.tourI === i;
   document.documentElement.classList.add('touring');
@@ -720,7 +724,7 @@ async function showGuide(i = 0) {
   const place = (atTop) => { tc.classList.toggle('top', atTop); tc.style.top = atTop ? hdr + 10 + 'px' : ''; tc.style.bottom = atTop ? '' : innerHeight - tbTop + 10 + 'px'; };
   place(false);
   const pointAt = (x, y, onNext) => { fing.hidden = false; fing.classList.toggle('onnext', !!onNext); fing.style.left = x + 'px'; fing.style.top = y + 'px'; fing.style.animation = 'none'; void fing.offsetWidth; fing.style.animation = ''; };
-  if (tab === 'schedule' && schedModeNow() !== 'week' && S.me.canSchedule) { S.schedMode = 'week'; if (S.tab === 'schedule') await go('schedule'); }
+  if (tab === 'schedule' && schedModeNow() !== 'week' && editTab()) { S.schedMode = 'week'; if (S.tab === 'schedule') await go('schedule'); }
   const tabEl = tab && tabsFor().some((t) => t[0] === tab) ? tabBtn(tab) : null;
   tabEl?.classList.add('ttabhi');
   // 1. a different tab: tap it in the tab bar first, so they learn where it is
@@ -874,7 +878,11 @@ async function vPay0() {
   return hero(S.me.role !== 'aide' ? 'My Hours & Expenses.' : 'Hours & Expenses.', '') + weekNav() + h + e + sub;
 }
 // Eva: receipts for things she bought for Lisina; Josh pays her back
-async function vReceipts() {
+async function vHelperHome() { // Eva: receipts up top (short), then the schedule
+  const r = await vReceipts(true), sc = await schedView();
+  return r + `<h2 class="sec">Schedule</h2>` + sc;
+}
+async function vReceipts(part) {
   const d = await api('week?week=' + S.week); S.data.wk = d;
   const st = d.status, locked = !!st.exp_sub, total = d.expenses.reduce((a, e) => a + e.amount, 0);
   const rows = d.expenses.map((e) => `<button class="item" data-act="viewexp" data-id="${esc(e.id)}">${e.receipt ? `<img class="thumb" src="/api/receipt/${encodeURIComponent(e.id)}" alt="" loading="lazy">` : `<span class="thumb none">${I.receipt}</span>`}<div class="main"><div class="t">${ux(e.description || e.category || 'Receipt')}</div><div class="s">${esc(relDay(e.date))}</div></div><div class="amt">${money(e.amount)}</div></button>`).join('');
@@ -882,9 +890,9 @@ async function vReceipts() {
     : locked ? `<span class="chip wait">Sent to Josh</span><button class="link" data-act="unsubmit" data-k="exp">Make changes</button>`
     : d.expenses.length ? `<button class="btn big wide" data-act="submit" data-k="exp">Send to Josh</button><span class="hint">Send once you’ve added everything for the week.</span>` : '';
   const add = locked ? '' : `<button class="addbig" data-act="addexp">${I.camera}<span><b>Add a receipt</b><small>Snap a photo and the amount fills in</small></span></button><button class="addbig manual" data-act="addexpmanual">${I.receipt}<span><b>No receipt?</b><small>Type in what you paid</small></span></button>`;
-  return hero('Receipts.', 'Bought something for Lisina? Add the receipt here and Josh pays you back.') + weekNav() + add +
-    `<div class="stats"><div class="card stat"><div class="l">To be paid back</div><div class="n">${money(total)}</div></div></div>` +
-    (rows ? `<div class="card list">${rows}</div>` : emptyCard('Nothing added this week.', '')) + `<div class="actions">${action}</div>`;
+  return (part ? hero(`Hi ${esc(S.me.name.split(' ')[0])}.`, '') + `<h2 class="sec first">Receipts</h2><p class="hint plede">Bought something for Lisina? Add the receipt here and Josh pays you back.</p>` : hero('Receipts.', 'Bought something for Lisina? Add the receipt here and Josh pays you back.') + weekNav()) + add +
+    (part && !rows ? '' : `<div class="stats"><div class="card stat"><div class="l">To be paid back</div><div class="n">${money(total)}</div></div></div>` +
+    (rows ? `<div class="card list">${rows}</div>` : emptyCard('Nothing added this week.', ''))) + (action ? `<div class="actions">${action}</div>` : '');
 }
 async function vExpenses(part) {
   const d = await api('week?week=' + S.week);
@@ -950,10 +958,13 @@ async function vPlan() {
   return legend(people) + `<div class="plan"><div class="pmore ptop"><button class="btn" data-act="addvisit" data-name="Ken">Ken’s coming</button><button class="btn" data-act="addvisit" data-name="Eva">Eva’s coming</button><button class="btn gray pwide" data-act="addevent">Add appointment</button></div><div class="pnav"><button class="pbtn" data-act="planw" data-n="-7" aria-label="Previous week">‹</button><h1>${esc(label)}</h1><button class="pbtn" data-act="planw" data-n="7" aria-label="Next week">›</button></div>
     ${days}${sub}</div>`;
 }
-const schedModeNow = () => { const m = S.schedMode || (S.me.role === 'admin' ? 'week' : 'day'); return m === 'week' && !S.me.canSchedule ? 'grid' : m; };
+const schedModeNow = () => { const m = S.schedMode || 'day'; return m === 'week' && !editTab() ? 'day' : m; };
+const editTab = () => S.me.canSchedule && S.me.role !== 'admin';
 const schedTog = () => { const m = schedModeNow(), b = (v, l) => `<button type="button" role="tab" data-act="schedmode" data-v="${v}" aria-selected="${m === v}">${l}</button>`;
-  return `<div class="seg2 schedtog${S.me.canSchedule ? ' four' : ' three'}" role="tablist" aria-label="Calendar view">${S.me.canSchedule ? b('week', 'Edit') : ''}${b('day', 'Day')}${b('grid', 'Week')}${b('month', 'Month')}</div>`; };
-async function schedView() { const m = schedModeNow(); return schedTog() + (m === 'month' ? await vMonth() : m === 'grid' || m === 'day' ? await vGrid(m === 'day') : await vPlan()); }
+  return `<div class="seg2 schedtog${editTab() ? ' four' : ' three'}" role="tablist" aria-label="Calendar view">${editTab() ? b('week', 'Edit') : ''}${b('day', 'Day')}${b('grid', 'Week')}${b('month', 'Month')}</div>`; };
+async function vCalendar() { return schedView(); }
+async function schedView() {
+  if (S.me.role === 'admin' && S.tab === 'schedule') return vPlan(); const m = schedModeNow(); return schedTog() + (m === 'month' ? await vMonth() : m === 'grid' || m === 'day' ? await vGrid(m === 'day') : await vPlan()); }
 /* Week as a calendar grid, like Google Calendar: days across, hours down, a block per shift in that person's color */
 async function vGrid(one) {
   const w = one ? (S.gridD || (S.gridD = today())) : S.gridW || (S.gridW = mondayOf(today())), end = one ? w : addDays(w, 6);
@@ -1202,7 +1213,7 @@ async function chatBanner() {
   return uRow(`${u.count > 1 ? u.count + ' new messages' : 'New message'} from ${esc(l.name.split(' ')[0])}${l.direct ? ' to you' : ''}`, ux(prev), 'Open', ' data-go="chat"');
 }
 setInterval(pollChat, 8000);
-const VIEWS = { chat: vChat, todos: vTodos, shifts: vShifts, hours: vPay, week: vWeek, schedule: schedView, team: vTeam };
+const VIEWS = { home: vHelperHome, calendar: vCalendar, chat: vChat, todos: vTodos, shifts: vShifts, hours: vPay, week: vWeek, schedule: schedView, team: vTeam };
 
 /* ---------- sheets ---------- */
 /* receipt photos: pick or take, shrink on the phone, then upload */
