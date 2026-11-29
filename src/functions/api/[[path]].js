@@ -50,7 +50,7 @@ const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY
   "CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT DEFAULT 'Appointment', date TEXT NOT NULL, time TEXT DEFAULT '', place TEXT DEFAULT '', note TEXT DEFAULT '', created TEXT, created_by TEXT)", 'ALTER TABLE users ADD COLUMN guided INTEGER DEFAULT 0',
   "ALTER TABLE users ADD COLUMN lang TEXT DEFAULT 'en'", "ALTER TABLE invites ADD COLUMN lang TEXT DEFAULT 'en'",
   'CREATE TABLE IF NOT EXISTS tr_cache (k TEXT PRIMARY KEY, out TEXT NOT NULL, at TEXT)', "ALTER TABLE invites ADD COLUMN role TEXT DEFAULT 'aide'", "ALTER TABLE chat ADD COLUMN edited TEXT DEFAULT ''", 'ALTER TABLE chat ADD COLUMN inc_helpers INTEGER DEFAULT 0'
-];
+, 'ALTER TABLE shifts ADD COLUMN next_day INTEGER DEFAULT 0'];
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
@@ -621,9 +621,11 @@ async function route(req, db, p, url, env, ctx) {
       if (!isDate(b.date)) bad('Pick a date.');
       if (!isTime(b.t_in) || !isTime(b.t_out)) bad('Enter a start and end time.');
       const reps = Math.max(1, Math.min(12, parseInt(b.repeat) || 1));
-      await db.batch(Array.from({ length: reps }, (_, i) => db.prepare('INSERT INTO shifts (id, user_id, date, t_in, t_out, note) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind(rand(8), u.id, addDays(b.date, 7 * i), b.t_in, b.t_out, text(b.note, 200))));
-      return json({ ok: true, added: reps });
+      const nd = b.next_day || b.t_out <= b.t_in ? 1 : 0; // ends the next morning (or later, like a 10am-11am double)
+      const ids = Array.from({ length: reps }, () => rand(8));
+      await db.batch(ids.map((id, i) => db.prepare('INSERT INTO shifts (id, user_id, date, t_in, t_out, note, next_day) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .bind(id, u.id, addDays(b.date, 7 * i), b.t_in, b.t_out, text(b.note, 200), nd)));
+      return json({ ok: true, added: reps, id: ids[0] });
     }
     case 'DELETE shifts': need(canSchedule, 'Only Keighly or Casey can change the schedule.');
       await db.prepare('DELETE FROM shifts WHERE id = ?').bind(p[1] || '').run(); return json({ ok: true });
@@ -1003,8 +1005,8 @@ async function route(req, db, p, url, env, ctx) {
       for (const u of people) {
         const mine = rows.filter((r) => r.user_id === u.user_id);
         const body = u.lang === 'ka'
-          ? `შენი განრიგი (${md(w)}–${md(addDays(w, 6))}): ` + mine.map((r) => `${KD[dd(r.date)]} ${md(r.date)}, ${t24(r.t_in)}–${t24(r.t_out)}`).join('; ')
-          : `Your schedule for the week of ${wk}: ` + mine.map((r) => `${EN[dd(r.date)]} ${+r.date.slice(5, 7)}/${+r.date.slice(8)}, ${t12(r.t_in)}–${t12(r.t_out)}`).join('; ');
+          ? `შენი განრიგი (${md(w)}–${md(addDays(w, 6))}): ` + mine.map((r) => `${KD[dd(r.date)]} ${md(r.date)}, ${t24(r.t_in)}–${t24(r.t_out)}${r.next_day ? ' (მეორე დღეს)' : ''}`).join('; ')
+          : `Your schedule for the week of ${wk}: ` + mine.map((r) => `${EN[dd(r.date)]} ${+r.date.slice(5, 7)}/${+r.date.slice(8)}, ${t12(r.t_in)}–${t12(r.t_out)}${r.next_day ? ' next day' : ''}`).join('; ');
         st.push(db.prepare('INSERT INTO notes (id, user_id, at, tag, body, to_user, photo) VALUES (?, ?, ?, ?, ?, ?, 0)').bind(rand(8), me.id, now, 'Schedule', body, u.user_id));
         const message = body + (u.lang === 'ka' ? ` (${from})` : ` (from ${from})`);
         const texted = !!(env.TWILIO_SID && u.phone && (await sendText(env, u.phone, message)).ok);

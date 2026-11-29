@@ -601,6 +601,9 @@ const todoRow = (t, admin) => {
 };
 const visitWhen = (v) => `${v.date === today() ? 'today' : v.date === addDays(today(), 1) ? 'tomorrow' : longDate(v.date)}${v.time ? ' at ' + t12(v.time) : ''}`;
 const ts = (t) => t12(t).replace(':00', '');
+// a shift that ends the next day: either the end is earlier than the start (8pm–8am) or it was marked (10am–11am next day)
+const over = (s) => !!s.next_day || s.t_out <= s.t_in;
+const nextTag = (s) => (over(s) && s.t_out >= s.t_in ? ' next day' : '');
 /* one look for every update: a sentence, a short line under it, and one thing to tap */
 const uRow = (title, sub, act, attrs, extra = '') => `<${attrs ? 'button' : 'div'} class="item urow"${attrs || ''}><div class="main"><div class="t">${title}</div>${sub ? `<div class="s">${sub}</div>` : ''}${extra}</div>${act ? `<span class="link more">${act}</span>` : ''}</${attrs ? 'button' : 'div'}>`;
 async function visitBanner(todayOnly = false) {
@@ -826,7 +829,7 @@ async function vShifts() {
   const mine = sh.shifts.filter((s) => s.date === t);
   sh.shifts.sort((a, b) => (a.date + a.t_in).localeCompare(b.date + b.t_in));
   const shiftToday = mine.length
-    ? uRow(`You’re working ${mine.map((s) => ts(s.t_in) + '–' + ts(s.t_out)).join(', ')}`, (wk.status.hours_sub ? 'Hours submitted for this week' : todays ? 'Logged ' + fmtH(todays) + ' today' : 'Log today’s hours when you’re done') + (mine.find((s) => s.note) ? ' · ' + ux(mine.find((s) => s.note).note) : ''), 'Hours', ' data-go="hours"')
+    ? uRow(`You’re working ${mine.map((s) => ts(s.t_in) + '–' + ts(s.t_out) + nextTag(s)).join(', ')}`, (wk.status.hours_sub ? 'Hours submitted for this week' : todays ? 'Logged ' + fmtH(todays) + ' today' : 'Log today’s hours when you’re done') + (mine.find((s) => s.note) ? ' · ' + ux(mine.find((s) => s.note).note) : ''), 'Hours', ' data-go="hours"')
     : uRow('You’re not working today', fmtH(logged) + ' logged so far this week', 'Hours', ' data-go="hours"');
   const wk1 = isWorker(S.me), todayIn = (wk1 ? shiftToday : '') + alerts + chatA; // Keighly on a day she isn't working: no shift line, just what's new
   const todayHtml = (todayIn ? `<h2 class="sec first">Today</h2><div class="card list today">${todayIn}</div>` : '') + `${isWorker(S.me) ? `<h2 class="sec">Who’s next</h2>${nextNoteBox(nx.next)}` : ''}`;
@@ -839,7 +842,7 @@ async function vShifts() {
   const coming = comingUp(evs, vis);
   const addAppt = isWorker(S.me) ? `<button class="btn gray addtd" data-act="addevent">Add appointment</button>` : '';
   const list = sh.shifts.filter((s) => s.date > t), days = [...new Set(list.map((s) => s.date))];
-  const shifts = list.length ? `<div class="card list">${days.map((d, i) => list.filter((s) => s.date === d).map((s) => `<div class="item${i === 0 ? ' first' : ''}">${datebox(d)}<div class="main"><div class="t">${esc(relDay(d) === 'Tomorrow' ? 'Tomorrow' : dayName(d))}, ${ts(s.t_in)}–${ts(s.t_out)}</div>${s.note ? `<div class="s">${ux(s.note)}</div>` : ''}</div></div>`).join('')).join('')}</div>`
+  const shifts = list.length ? `<div class="card list">${days.map((d, i) => list.filter((s) => s.date === d).map((s) => `<div class="item${i === 0 ? ' first' : ''}">${datebox(d)}<div class="main"><div class="t">${esc(relDay(d) === 'Tomorrow' ? 'Tomorrow' : dayName(d))}, ${ts(s.t_in)}–${ts(s.t_out) + nextTag(s)}</div>${s.note ? `<div class="s">${ux(s.note)}</div>` : ''}</div></div>`).join('')).join('')}</div>`
     : emptyCard('No more shifts scheduled.', S.me.canSchedule ? 'Add yourself on Make schedule and your shifts show up here.' : 'When Keighly adds your shifts, they’ll show up here.');
   return hero(`${greet}, ${esc(S.me.name.split(' ')[0])}.`, '', '', esc(longDate(t))) + todayHtml + todos + (coming || (addAppt ? '<h2 class="sec">Coming up</h2>' : '')) + addAppt +
     (wk1 ? `<h2 class="sec">Your upcoming shifts</h2>${shifts}` : '');
@@ -852,7 +855,7 @@ async function vHours(part) {
   const sched = {}; d.shifts.forEach((s) => (sched[s.date] = sched[s.date] || []).push(s));
   const rows = Array.from({ length: 7 }, (_, i) => addDays(S.week, i)).map((day) => {
     const v = d.days[day] || '', on = !!sched[day];
-    const sc = on ? 'Scheduled ' + sched[day].map((s) => t12(s.t_in) + '–' + t12(s.t_out)).join(', ') : 'Not scheduled';
+    const sc = on ? 'Scheduled ' + sched[day].map((s) => t12(s.t_in) + '–' + t12(s.t_out) + nextTag(s)).join(', ') : 'Not scheduled';
     let field;
     if (locked || (!on && !v)) field = `<div class="r${v ? '' : ' s'}">${v ? fmtH(v) : '—'}</div>`;
     else field = `<label class="hrs"><input type="number" inputmode="decimal" min="0" max="24" step="0.25" data-hrs="${day}" value="${esc(v)}" placeholder="0" aria-label="Hours worked ${esc(longDate(day))}"><span>hrs</span></label>`;
@@ -937,6 +940,9 @@ function todoForm() {
 
 /* ---------- make schedule: one simple week ---------- */
 const TIMES = (() => { const a = []; for (let m = 0; m < 24 * 60; m += 30) a.push(pad(Math.floor(m / 60)) + ':' + pad(m % 60)); return a; })(); // all 24 hours; an end before the start means overnight
+const tLabel = (t) => (t === '00:00' ? 'Midnight' : t === '12:00' ? 'Noon' : t12(t).replace(':00', ''));
+const toOpts = (from, v) => TIMES.filter((t) => t > from).map((t) => `<option value="${t}"${t === v ? ' selected' : ''}>${tLabel(t)}</option>`).join('') +
+  `<optgroup label="Next day">` + TIMES.map((t) => `<option value="${t}+"${t + '+' === v ? ' selected' : ''}>${tLabel(t)} next day</option>`).join('') + '</optgroup>';
 const tOpts = (v) => TIMES.map((t) => `<option value="${t}"${t === v ? ' selected' : ''}>${t === '00:00' ? 'Midnight' : t === '12:00' ? 'Noon' : t12(t).replace(':00', '')}</option>`).join('');
 async function vPlan() {
   const w = S.planW || (S.planW = mondayOf(today())), end = addDays(w, 6);
@@ -945,17 +951,22 @@ async function vPlan() {
   const lock = !!ss.submitted, dis = lock ? ' disabled' : '';
   const people = us.users.filter((u) => u.active && isWorker(u));
   const pOpts = (id) => `<option value="">Nobody</option>` + people.map((u) => `<option value="${esc(u.id)}"${u.id === id ? ' selected' : ''}>${esc(u.id === S.me.id ? 'Me' : u.name.split(' ')[0])}</option>`).join('');
+  let def = { a: '09:00', b: '17:00' };
+  // a new row picks up where the day's last shift ends, and covers the rest of the 24 hours
+  const defFor = (list) => { const l = list[list.length - 1]; if (!l || over(l)) return { a: '09:00', b: '17:00' }; return { a: l.t_out, b: l.t_in + '+' }; };
   const row = (d, s) => `<div class="prow${s ? ' has' : ''}" style="--pc:${s ? colorOf(s.user_id) : 'transparent'}" data-date="${d}" data-sid="${s ? esc(s.id) : ''}" data-note="${s ? esc(s.note || '') : ''}">
     <select data-pl aria-label="Who"${dis}>${pOpts(s ? s.user_id : '')}</select>
-    <select data-pl aria-label="From"${s && !lock ? '' : ' disabled'}>${tOpts(s ? s.t_in : '09:00')}</select>
-    <select data-pl aria-label="To"${s && !lock ? '' : ' disabled'}>${tOpts(s ? s.t_out : '17:00')}</select></div>`;
+    <select data-pl aria-label="From"${s && !lock ? '' : ' disabled'}>${tOpts(s ? s.t_in : def.a)}</select>
+    <select data-pl aria-label="To"${s && !lock ? '' : ' disabled'}>${toOpts(s ? s.t_in : def.a, s ? s.t_out + (over(s) ? '+' : '') : def.b)}</select></div>`;
   S.planExtra = S.planExtra || {};
   const days = Array.from({ length: 7 }, (_, i) => addDays(w, i)).map((d) => {
-    const list = sh.shifts.filter((s) => s.date === d);
+    // rows stay where they were added while Keighly edits (no jumping around after each save)
+    const ord = S.planOrder || (S.planOrder = []), list = sh.shifts.filter((s) => s.date === d);
+    list.forEach((s) => { if (!ord.includes(s.id)) ord.push(s.id); }); list.sort((x, y) => ord.indexOf(x.id) - ord.indexOf(y.id));
     const extras = [...evs.events.filter((e) => e.date === d).map((e) => `<button type="button" class="evlink" data-act="editevent" data-id="${esc(e.id)}">${ux(e.title)}${e.time ? ', ' + t12(e.time) : ''} ›</button>`), ...vs.visits.filter((v) => v.date === d).map((v) => esc(v.name) + ' visiting' + (v.time ? ', ' + t12(v.time) : ''))];
     return `<div class="pday${d === today() ? ' now' : ''}${d < today() ? ' past' : ''}"><div class="phead"><b>${esc(dayName(d))}</b> <span>${esc(MON[parse(d).getMonth()].slice(0, 3))} ${d === today() ? `<i class="pcirc" aria-label="Today">${parse(d).getDate()}</i>` : parse(d).getDate()}</span></div>
       ${extras.length ? `<div class="pextra">${extras.join(' · ')}</div>` : ''}
-      ${list.map((s) => row(d, s)).join('')}${lock ? (list.length ? '' : '<div class="pnone">Nobody</div>') : !list.length || S.planExtra[d] ? row(d, null) : `<button class="padd" data-act="planadd" data-date="${d}">+ Add someone</button>`}</div>`;
+      ${list.map((s) => row(d, s)).join('')}${(def = defFor(list), '')}${lock ? (list.length ? '' : '<div class="pnone">Nobody</div>') : !list.length || S.planExtra[d] ? row(d, null) : `<button class="padd" data-act="planadd" data-date="${d}">+ Add someone</button>`}</div>`;
   }).join('');
   const thisW = mondayOf(today()), label = w === thisW ? 'This week' : w === addDays(thisW, 7) ? 'Next week' : MON[parse(w).getMonth()].slice(0, 3) + ' ' + parse(w).getDate() + ' – ' + MON[parse(end).getMonth()].slice(0, 3) + ' ' + parse(end).getDate();
   const sub = lock ? `<div class="psub2"><p class="hint">Submitted ${esc(when(ss.submitted))}. Everyone on it got their shifts.</p><button class="btn gray big wide" data-act="schedreopen">Change schedule</button></div>`
@@ -979,8 +990,8 @@ async function vGrid(one) {
   const mins = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0); };
   const items = [];
   for (const x of sh.shifts) {
-    const a = mins(x.t_in), b = mins(x.t_out), base = { k: 'shift', id: x.id, uid: x.user_id, color: colorOf(x.user_id), name: x.name || nameOf(x.user_id), label: (x.name || nameOf(x.user_id)).split(' ')[0], sub: shortT(x.t_in) + '–' + shortT(x.t_out) };
-    if (b > a) items.push({ ...base, date: x.date, a, b });
+    const a = mins(x.t_in), b = mins(x.t_out), base = { k: 'shift', id: x.id, uid: x.user_id, color: colorOf(x.user_id), name: x.name || nameOf(x.user_id), label: (x.name || nameOf(x.user_id)).split(' ')[0], sub: shortT(x.t_in) + '–' + shortT(x.t_out) + (nextTag(x) ? ' +1' : '') };
+    if (!over(x)) items.push({ ...base, date: x.date, a, b });
     else { items.push({ ...base, date: x.date, a, b: 24 * 60 }); if (b > 0) items.push({ ...base, date: addDays(x.date, 1), a: 0, b, cont: 1 }); } // overnight
   }
   const ap = (t) => shortT(t) + (mins(t) < 720 ? 'a' : 'p');
@@ -1035,7 +1046,7 @@ async function vMonth() {
 const nameOf = (id) => (S.people || []).find((u) => u.id === id)?.name || '';
 function monthDay(d) {
   const M = S.data.month, list = M.shifts.filter((s) => s.date === d), evs = M.events.filter((e) => e.date === d), vis = M.visits.filter((v) => v.date === d);
-  const rows = [...list.map((s) => `<div class="item"><span class="dot" style="background:${colorOf(s.user_id)}"></span><div class="main"><div class="t">${esc(s.name || nameOf(s.user_id))}</div><div class="s">${esc(t12(s.t_in))}–${esc(t12(s.t_out))}</div></div></div>`),
+  const rows = [...list.map((s) => `<div class="item"><span class="dot" style="background:${colorOf(s.user_id)}"></span><div class="main"><div class="t">${esc(s.name || nameOf(s.user_id))}</div><div class="s">${esc(t12(s.t_in))}–${esc(t12(s.t_out) + nextTag(s))}</div></div></div>`),
     ...evs.map((e) => `<${S.me.canSchedule || S.me.isOwner || S.me.role === 'payer' ? `button type="button" data-act="editevent" data-id="${esc(e.id)}"` : 'div'} class="item"><span class="dot" style="background:var(--ink3)"></span><div class="main"><div class="t">${ux(e.title)}</div><div class="s">${e.time ? esc(t12(e.time)) : 'Any time'}${e.place ? ' · ' + ux(e.place) : ''}</div></div></${S.me.canSchedule || S.me.isOwner || S.me.role === 'payer' ? 'button' : 'div'}>`),
     ...vis.map((v) => `<div class="item"><span class="dot" style="background:var(--orange)"></span><div class="main"><div class="t">${esc(v.name)} visiting</div><div class="s">${v.time ? esc(t12(v.time)) : 'Time not set'}</div></div></div>`)];
   sheet(`<h3>${esc(dayName(d))}, ${esc(MON[parse(d).getMonth()])} ${parse(d).getDate()}</h3>${rows.length ? `<div class="card list">${rows.join('')}</div>` : '<p class="lede">Nobody scheduled and nothing on the calendar.</p>'}
@@ -1050,11 +1061,12 @@ document.addEventListener('change', (e) => {
   if (e.target.dataset?.pl === undefined) return;
   const r = e.target.closest('.prow'), [who, from, to] = r.querySelectorAll('select'), sid = r.dataset.sid, date = r.dataset.date;
   if (who.value) { from.disabled = to.disabled = false; }
-  if (who.value && to.value <= from.value) { toast('The end time has to be after the start time.'); return; }
+  const nd = to.value.endsWith('+'), tout = to.value.replace('+', '');
   planSaving = planSaving.then(async () => {
     try {
       if (sid) await api('shifts/' + encodeURIComponent(sid), 'DELETE');
-      if (who.value) await api('shifts', 'POST', { user_id: who.value, date, t_in: from.value, t_out: to.value, note: r.dataset.note || '' });
+      const ord = S.planOrder || (S.planOrder = []), at = sid ? ord.indexOf(sid) : -1;
+      if (who.value) { const res = await api('shifts', 'POST', { user_id: who.value, date, t_in: from.value, t_out: tout, next_day: nd || tout <= from.value ? 1 : 0, note: r.dataset.note || '' }); if (res.id) { if (at >= 0) ord[at] = res.id; else ord.push(res.id); } }
       delete S.planExtra[date]; toast(who.value ? 'Saved' : 'Removed'); refresh();
     } catch (err) { toast(err.message); refresh(); }
   });
@@ -1088,7 +1100,7 @@ async function vSchedule() {
   S.data.events = evs.events; S.data.visits = vs.visits;
   const list = sh.shifts, days = [...new Set(list.map((s) => s.date))];
   return hero('Schedule.', '', `<div class="row-btns"><button class="btn" data-act="addvisit" data-name="Ken">Ken’s coming</button><button class="btn" data-act="addvisit" data-name="Eva">Eva’s coming</button><button class="btn gray" data-act="addevent">Add appointment</button></div>`) +
-    `<h2 class="sec">Shifts</h2>` + (days.length ? `<div class="card list">${days.map((d) => `<div class="daygroup">${esc(relDay(d))}</div>` + list.filter((s) => s.date === d).map((s) => `<div class="item"><span class="dot" style="background:${colorOf(s.user_id)}"></span><div class="main"><div class="t">${esc(s.name)}</div>${s.note ? `<div class="s">${ux(s.note)}</div>` : ''}</div><div class="r">${ts(s.t_in)}–${ts(s.t_out)}</div></div>`).join('')).join('')}</div>` : emptyCard('Nothing scheduled yet.', 'Keighly makes the schedule.')) +
+    `<h2 class="sec">Shifts</h2>` + (days.length ? `<div class="card list">${days.map((d) => `<div class="daygroup">${esc(relDay(d))}</div>` + list.filter((s) => s.date === d).map((s) => `<div class="item"><span class="dot" style="background:${colorOf(s.user_id)}"></span><div class="main"><div class="t">${esc(s.name)}</div>${s.note ? `<div class="s">${ux(s.note)}</div>` : ''}</div><div class="r">${ts(s.t_in)}–${ts(s.t_out) + nextTag(s)}</div></div>`).join('')).join('')}</div>` : emptyCard('Nothing scheduled yet.', 'Keighly makes the schedule.')) +
     `<h2 class="sec">${esc(S.title || 'Her')}’s appointments</h2>` + (evs.events.length ? `<div class="card list">${evs.events.map((e) => evRow(e, true)).join('')}</div>` : emptyCard('Nothing on her calendar.', '')) +
     (vs.visits.length ? `<h2 class="sec">Visitors</h2><div class="card list">${vs.visits.map((v) => `<button class="item" data-act="editvisit" data-id="${esc(v.id)}"><span class="dot" style="background:var(--orange)"></span><div class="main"><div class="t">${esc(v.name)}, ${esc(visitWhen(v))}</div><div class="s">${v.seenBy && v.seenBy.length ? 'Seen by ' + esc(v.seenBy.join(', ')) : 'Not seen yet'}${v.note ? ' · ' + ux(v.note) : ''}</div></div>${I.chev}</button>`).join('')}</div>` : '');
 }
@@ -1179,9 +1191,9 @@ function nextNoteBox(next) {
 }
 // does this appointment or visit happen while this aide is working? (overnight shifts count into the next morning)
 const duringMine = (shifts, date, time) => shifts.some((s) => {
-  const over = s.t_out <= s.t_in;
-  if (s.date === date) return !time || (time >= s.t_in && (over || time < s.t_out));
-  return over && addDays(s.date, 1) === date && (!time || time < s.t_out);
+  const ov = over(s);
+  if (s.date === date) return !time || (time >= s.t_in && (ov || time < s.t_out));
+  return ov && addDays(s.date, 1) === date && (!time || time < s.t_out);
 });
 async function vChat() {
   const n = new Date(), worker = isWorker(S.me);
@@ -1442,7 +1454,7 @@ const A = {
     if (k === 'event') { const e = findIn(S.data.events, id); if (!e) return; return viewOnly() && e.created_by !== S.me.id ? sheet(`<h3>${ux(e.title)}</h3><p class="lede">${esc(evWhen(e))}${e.place ? '<br>' + ux(e.place) : ''}${e.note ? '<br>' + ux(e.note) : ''}</p>`) : eventForm(e); }
     if (k === 'visit') return A.editvisit(b);
     const x = findIn(S.data.gridShifts || [], id); if (!x) return;
-    sheet(`<h3><span class="dot" style="background:${colorOf(x.user_id)};display:inline-block;margin-right:8px"></span>${esc(x.name || nameOf(x.user_id))}</h3><p class="lede">${esc(dayName(x.date))}, ${esc(MON[parse(x.date).getMonth()])} ${parse(x.date).getDate()} · ${esc(t12(x.t_in))}–${esc(t12(x.t_out))}${x.note ? '<br>' + ux(x.note) : ''}</p>${S.me.canSchedule ? `<div class="actions"><button class="btn big wide" data-act="mweek" data-date="${x.date}">Edit this week</button></div>` : ''}`);
+    sheet(`<h3><span class="dot" style="background:${colorOf(x.user_id)};display:inline-block;margin-right:8px"></span>${esc(x.name || nameOf(x.user_id))}</h3><p class="lede">${esc(dayName(x.date))}, ${esc(MON[parse(x.date).getMonth()])} ${parse(x.date).getDate()} · ${esc(t12(x.t_in))}–${esc(t12(x.t_out) + nextTag(x))}${x.note ? '<br>' + ux(x.note) : ''}</p>${S.me.canSchedule ? `<div class="actions"><button class="btn big wide" data-act="mweek" data-date="${x.date}">Edit this week</button></div>` : ''}`);
   },
   mgo: (b) => { S.monthOf = b.dataset.m; refresh(); },
   mday: (b) => monthDay(b.dataset.date),
