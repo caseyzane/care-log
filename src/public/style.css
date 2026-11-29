@@ -594,3 +594,7 @@ html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direc
 /* repeat a shift weekly */
 .prep { grid-column: 1 / -1; justify-self: end; background: none; border: 0; color: var(--blue); font-size: 14px; font-weight: 600; padding: 2px 4px 6px; }
 .repchips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+
+/* hours: one-tap scheduled hours, overnight tip */
+.asched { display: inline-block; margin-top: 4px; font-size: 14px; font-weight: 600; }
+.ntip { color: var(--blue) !important; }

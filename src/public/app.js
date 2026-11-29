@@ -64,6 +64,8 @@ const KDS = { Sun: 'კვ', Mon: 'ორშ', Tue: 'სამ', Wed: 'ოთხ
 const KM = { January: 'იანვარი', February: 'თებერვალი', March: 'მარტი', April: 'აპრილი', May: 'მაისი', June: 'ივნისი', July: 'ივლისი', August: 'აგვისტო', September: 'სექტემბერი', October: 'ოქტომბერი', November: 'ნოემბერი', December: 'დეკემბერი' };
 const KMS = { Jan: 'იან', Feb: 'თებ', Mar: 'მარ', Apr: 'აპრ', May: 'მაი', Jun: 'ივნ', Jul: 'ივლ', Aug: 'აგვ', Sep: 'სექ', Oct: 'ოქტ', Nov: 'ნოე', Dec: 'დეკ' };
 const KA = {
+  'Type the hours you actually worked. More or less than scheduled is fine.': 'ჩაწერე, რამდენი საათი რეალურად იმუშავე. დაგეგმილზე მეტი ან ნაკლები არაა პრობლემა.',
+  'Overnight: put all the hours here, on the day it started.': 'ღამის ცვლა: ყველა საათი ჩაწერე აქ, იმ დღეს, როცა დაიწყო.',
   'To everyone': 'ყველას', 'Read by everyone': 'ყველამ წაიკითხა', 'Not read yet': 'ჯერ არ წაუკითხავთ', Read: 'წაკითხულია',
   'Add appointment': 'ვიზიტის დამატება', 'Only Keighly or the family can change that one.': 'ამის შეცვლა მხოლოდ ქეილის ან ოჯახს შეუძლია.',
   'Your Home page shows who works after you. Before you leave, write them a note here.': 'მთავარ გვერდზე ჩანს, ვინ მუშაობს შენ შემდეგ. წასვლამდე დაუტოვე შენიშვნა აქ.',
@@ -168,6 +170,7 @@ const KA = {
   'Hours for a day must be between 0 and 24.': 'დღის საათები უნდა იყოს 0-დან 24-მდე.',
 };
 const KA_P = [
+  [/^Use (.+) hrs$/, 'ჩაწერე $1 სთ'],
   [/^Read by (.+)$/, 'წაიკითხა: $1'], [/^To (.+)$/, 'ვის: $1'],
   [/^(Good morning|Good afternoon|Good evening), (.+)\.$/, (m, g, n) => KA[g] + ', ' + n + '.'],
   [/^You’re working (.+)$/, 'დღეს მუშაობ $1'],
@@ -203,7 +206,7 @@ const KA_P = [
   [/^Choose a username and password for the care log( for (.+))?\.$/, 'აირჩიე მომხმარებლის სახელი და პაროლი მოვლის ჟურნალისთვის.'],
   [/^Hours worked (.+)$/, 'ნამუშევარი საათები: $1'],
 ];
-const KA_W = Object.entries({ ...KD, Today: 'დღეს', Tomorrow: 'ხვალ', Yesterday: 'გუშინ', today: 'დღეს', tomorrow: 'ხვალ', 'Not scheduled': 'არ არის დაგეგმილი', Scheduled: 'განრიგში:', hrs: 'სთ', 'No receipt': 'ქვითრის გარეშე', 'To buy': 'საყიდელი', 'Groceries': 'საკვები', 'Pharmacy': 'აფთიაქი', 'Transport': 'ტრანსპორტი', 'Household': 'საოჯახო ნივთები', 'Meals': 'კვება', 'Activities': 'აქტივობები', 'Other': 'სხვა', Doctor: 'ექიმი', Therapy: 'თერაპია', Outing: 'გასეირნება', Family: 'ოჯახი', Appointment: 'ვიზიტი' })
+const KA_W = Object.entries({ ...KD, Today: 'დღეს', Tomorrow: 'ხვალ', Yesterday: 'გუშინ', today: 'დღეს', tomorrow: 'ხვალ', 'Not scheduled': 'არ არის დაგეგმილი', Scheduled: 'განრიგში:', 'next day': 'მეორე დღეს', hrs: 'სთ', 'No receipt': 'ქვითრის გარეშე', 'To buy': 'საყიდელი', 'Groceries': 'საკვები', 'Pharmacy': 'აფთიაქი', 'Transport': 'ტრანსპორტი', 'Household': 'საოჯახო ნივთები', 'Meals': 'კვება', 'Activities': 'აქტივობები', 'Other': 'სხვა', Doctor: 'ექიმი', Therapy: 'თერაპია', Outing: 'გასეირნება', Family: 'ოჯახი', Appointment: 'ვიზიტი' })
   .sort((a, b) => b[0].length - a[0].length).map(([k, v]) => [new RegExp('(^|[^A-Za-z])' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z])', 'g'), v]);
 function kaTok(t) {
   t = t.replace(/\b(\d{1,2})(?::(\d{2}))?\s?(AM|PM)\b/g, (m, h, mm, ap) => ((+h % 12) + (ap === 'PM' ? 12 : 0)) + ':' + (mm || '00'));
@@ -603,6 +606,8 @@ const visitWhen = (v) => `${v.date === today() ? 'today' : v.date === addDays(to
 const ts = (t) => t12(t).replace(':00', '');
 // a shift that ends the next day: either the end is earlier than the start (8pm–8am) or it was marked (10am–11am next day)
 const over = (s) => !!s.next_day || s.t_out <= s.t_in;
+const hm = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0); };
+const shiftHrs = (s) => (hm(s.t_out) - hm(s.t_in) + (over(s) ? 1440 : 0)) / 60;
 const nextTag = (s) => (over(s) && s.t_out >= s.t_in ? ' next day' : '');
 /* one look for every update: a sentence, a short line under it, and one thing to tap */
 const uRow = (title, sub, act, attrs, extra = '') => `<${attrs ? 'button' : 'div'} class="item urow"${attrs || ''}><div class="main"><div class="t">${title}</div>${sub ? `<div class="s">${sub}</div>` : ''}${extra}</div>${act ? `<span class="link more">${act}</span>` : ''}</${attrs ? 'button' : 'div'}>`;
@@ -855,11 +860,15 @@ async function vHours(part) {
   const sched = {}; d.shifts.forEach((s) => (sched[s.date] = sched[s.date] || []).push(s));
   const rows = Array.from({ length: 7 }, (_, i) => addDays(S.week, i)).map((day) => {
     const v = d.days[day] || '', on = !!sched[day];
-    const sc = on ? 'Scheduled ' + sched[day].map((s) => t12(s.t_in) + '–' + t12(s.t_out) + nextTag(s)).join(', ') : 'Not scheduled';
+    const sh0 = sched[day] || [], planned = round2(sh0.reduce((a, s) => a + shiftHrs(s), 0)), night = sh0.some(over);
+    const sc = on ? 'Scheduled ' + sh0.map((s) => ts(s.t_in) + '–' + ts(s.t_out) + (over(s) ? ' next day' : '')).join(', ') + ' · ' + planned + ' hrs' : 'Not scheduled';
+    // one tap fills in the scheduled hours; they can still type more or less if they stayed longer or left early
+    const asSched = on && !locked && Number(v) !== planned ? `<button type="button" class="link asched" data-act="assched" data-day="${day}" data-h="${planned}">Use ${planned} hrs</button>` : '';
+    const nightTip = on && night && !locked ? `<div class="s ntip">Overnight: put all the hours here, on the day it started.</div>` : '';
     let field;
     if (locked || (!on && !v)) field = `<div class="r${v ? '' : ' s'}">${v ? fmtH(v) : '—'}</div>`;
-    else field = `<label class="hrs"><input type="number" inputmode="decimal" min="0" max="24" step="0.25" data-hrs="${day}" value="${esc(v)}" placeholder="0" aria-label="Hours worked ${esc(longDate(day))}"><span>hrs</span></label>`;
-    return `<div class="item${day === today() ? ' is-today' : ''}${on ? '' : ' off'}"><div class="main"><div class="t">${dayName(day)}${day === today() ? ' <span class="chip">Today</span>' : ''}</div><div class="s">${short(day)} · ${sc}</div></div>${field}</div>`;
+    else field = `<label class="hrs"><input type="number" inputmode="decimal" min="0" max="48" step="0.25" data-hrs="${day}" value="${esc(v)}" placeholder="${on ? planned : 0}" aria-label="Hours worked ${esc(longDate(day))}"><span>hrs</span></label>`;
+    return `<div class="item${day === today() ? ' is-today' : ''}${on ? '' : ' off'}"><div class="main"><div class="t">${dayName(day)}${day === today() ? ' <span class="chip">Today</span>' : ''}</div><div class="s">${short(day)} · ${sc}</div>${nightTip}${asSched}</div>${field}</div>`;
   }).join('');
   const rate = d.user.rate;
   let action;
@@ -868,7 +877,7 @@ async function vHours(part) {
   else if (locked) action = `<span class="chip wait">Submitted</span><span class="hint">Sent ${esc(when(st.hours_sub))}.</span><button class="link" data-act="unsubmit" data-k="hours">Make changes</button>`;
   else if (sd.length) action = part ? '' : `<button class="btn big" data-act="submit" data-k="hours" id="subhrs" ${total ? '' : 'disabled'}>Submit hours</button><span class="hint">Your hours save as you type. Submit once at the end of the week.</span>`;
   else action = '';
-  const lede = locked ? 'Your hours for the week.' : sd.length ? 'Type how many hours you worked on each scheduled day, like 8 or 7.5.' : 'You’re not on the schedule this week, so there’s nothing to log.';
+  const lede = locked ? 'Your hours for the week.' : sd.length ? 'Type the hours you actually worked. More or less than scheduled is fine.' : 'You’re not on the schedule this week, so there’s nothing to log.';
   return (part ? `<h2 class="sec">Hours</h2><p class="hint plede">${lede}</p>` : hero((S.me.role !== 'aide' ? 'My hours.' : 'Hours.'), lede) + weekNav()) +
     `<div class="stats"><div class="card stat"><div class="l">Total this week</div><div class="n"><span id="htot">${round2(total)}</span> <small>hrs</small></div>${rate ? `<div class="hint" id="hpay" data-rate="${rate}">About ${money(total * rate)} at ${money(rate)}/hr</div>` : ''}</div></div>
     <div class="card list">${rows}</div><div class="actions">${action}</div>`;
@@ -1437,6 +1446,7 @@ const A = {
     const r = await api('shifts', 'POST', { user_id: x.user_id, date: addDays(x.date, 7), t_in: x.t_in, t_out: x.t_out, next_day: over(x) ? 1 : 0, note: x.note || '', repeat: +b.dataset.n });
     closeSheet(); toast(r.added ? `Added to ${r.added} more week${r.added > 1 ? 's' : ''}` : 'Those weeks already have it'); refresh();
   },
+  assched: (b) => { const i = document.querySelector(`[data-hrs="${b.dataset.day}"]`); if (!i) return; i.value = b.dataset.h; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); b.remove(); },
   planadd: (b) => { S.planExtra[b.dataset.date] = true; refresh(); },
   addvisit: (b) => visitForm(b.dataset.name || 'Ken'),
   addevent: () => eventForm(),

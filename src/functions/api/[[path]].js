@@ -652,7 +652,7 @@ async function route(req, db, p, url, env, ctx) {
       const scheduled = await db.prepare('SELECT 1 FROM shifts WHERE user_id = ? AND date = ?').bind(uid, b.date).first();
       const raw = String(b.hrs ?? '').trim();
       const hrs = raw === '' ? 0 : Math.round(Number(raw) * 100) / 100;
-      if (!(hrs >= 0 && hrs <= 24)) bad('Hours for a day must be between 0 and 24.');
+      if (!(hrs >= 0 && hrs <= 48)) bad('Hours for one shift must be between 0 and 48.'); // overnight and double shifts are logged on the day they start
       if (hrs && !scheduled && uid === me.id) fail(409, 'You can only log hours on days you’re scheduled. Ask Keighly to add the shift.');
       if (!hrs) await db.prepare('DELETE FROM hours WHERE user_id = ? AND date = ?').bind(uid, b.date).run();
       else await db.prepare('INSERT INTO hours (user_id, date, hrs) VALUES (?, ?, ?) ON CONFLICT (user_id, date) DO UPDATE SET hrs = excluded.hrs').bind(uid, b.date, hrs).run();
