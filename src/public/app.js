@@ -383,7 +383,6 @@ const TABS = {
 };
 function tabsFor() {
   let t = (TABS[S.me.role] || TABS.aide).slice();
-  if (S.me.role === 'admin' && !S.me.works) { t = t.filter((x) => x[0] !== 'shifts'); t.splice(t.length - 1, 0, ['todos', 'To-dos', I.check]); }
   if (S.me.role !== 'aide' && S.me.works) { const at = t.findIndex((x) => x[0] === 'chat'); t.splice(at, 0, ['hours', 'My Hours & Expenses', I.clock]); }
   return t;
 }
@@ -706,7 +705,7 @@ async function showGuide(i = 0) {
   if (i >= steps.length) { endTour(); go(tabsFor()[0][0]); scrollTo(0, 0); return; }
   closeSheet(); cleanTour(); S.tourI = i;
   const k = steps[i], [tab0, sel, typed, tap, demoSel] = TOUR_H[k] || TOUR[k] || [], last = i === steps.length - 1;
-  const tab = tab0 === 'shifts' && !tabsFor().some((x) => x[0] === 'shifts') ? 'todos' : tab0;
+  const tab = tab0;
   if (tab === 'hours') S.hoursMode = 'hours';
   if (tab === 'home') S.schedMode = 'day';
   const [, title, body] = k === 'intro' ? [0, `Hi ${S.me.name.split(' ')[0]}, welcome to ${S.title || 'Lisina'}’s care app.`, 'Here’s a quick walkthrough.'] : G[k];
@@ -826,7 +825,8 @@ async function vShifts() {
   const shiftToday = mine.length
     ? uRow(`You’re working ${mine.map((s) => ts(s.t_in) + '–' + ts(s.t_out)).join(', ')}`, (wk.status.hours_sub ? 'Hours submitted for this week' : todays ? 'Logged ' + fmtH(todays) + ' today' : 'Log today’s hours when you’re done') + (mine.find((s) => s.note) ? ' · ' + ux(mine.find((s) => s.note).note) : ''), 'Hours', ' data-go="hours"')
     : uRow('You’re not working today', fmtH(logged) + ' logged so far this week', 'Hours', ' data-go="hours"');
-  const todayHtml = `<h2 class="sec first">Today</h2><div class="card list today">${shiftToday}${alerts}${chatA}</div>${isWorker(S.me) ? `<h2 class="sec">Who’s next</h2>${nextNoteBox(nx.next)}` : ''}`;
+  const wk1 = isWorker(S.me), todayIn = (wk1 ? shiftToday : '') + alerts + chatA; // Keighly on a day she isn't working: no shift line, just what's new
+  const todayHtml = (todayIn ? `<h2 class="sec first">Today</h2><div class="card list today">${todayIn}</div>` : '') + `${isWorker(S.me) ? `<h2 class="sec">Who’s next</h2>${nextNoteBox(nx.next)}` : ''}`;
   const open = td.todos.filter((x) => !x.done_at), done = td.todos.filter((x) => x.done_at);
   const ad = S.me.canSchedule;
   const todos = ad ? `<h2 class="sec">To-do</h2><button class="btn gray addtd" data-act="addtodo">Add to-do</button>` + (td.todos.length ? `<div class="card list">${open.map((x) => todoRow(x, true)).join('')}${done.map((x) => todoRow(x, true)).join('')}</div>` : '')
@@ -837,7 +837,7 @@ async function vShifts() {
   const shifts = list.length ? `<div class="card list">${days.map((d, i) => list.filter((s) => s.date === d).map((s) => `<div class="item${i === 0 ? ' first' : ''}">${datebox(d)}<div class="main"><div class="t">${esc(relDay(d) === 'Tomorrow' ? 'Tomorrow' : dayName(d))}, ${ts(s.t_in)}–${ts(s.t_out)}</div>${s.note ? `<div class="s">${ux(s.note)}</div>` : ''}</div></div>`).join('')).join('')}</div>`
     : emptyCard('No more shifts scheduled.', S.me.canSchedule ? 'Add yourself on Make schedule and your shifts show up here.' : 'When Keighly adds your shifts, they’ll show up here.');
   return hero(`${greet}, ${esc(S.me.name.split(' ')[0])}.`, '', '', esc(longDate(t))) + todayHtml + todos + coming +
-    `<h2 class="sec">Your upcoming shifts</h2>${shifts}`;
+    (wk1 ? `<h2 class="sec">Your upcoming shifts</h2>${shifts}` : '');
 }
 
 async function vHours(part) {
