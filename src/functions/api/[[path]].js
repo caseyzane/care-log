@@ -535,7 +535,12 @@ async function route(req, db, p, url, env, ctx) {
   if (viewAs && me.role === 'owner' && viewAs !== me.id) {
     const t = viewAs === 'preview-helper' ? { id: 'preview-helper', name: 'Eva (preview)', role: 'helper', lang: 'he', active: 1, guided: 1, rate: 0, zelle: '', works: 0 }
       : await db.prepare('SELECT * FROM users WHERE id = ?').bind(viewAs).first();
-    if (t) { if (req.method !== 'GET' && key !== 'POST translate') fail(403, 'This is a preview. Switch back to Me to make changes.'); me = t; }
+    if (t) {
+      // Casey can work in anyone's version (schedule, hours, receipts, approvals), but never speaks or signs in as them
+      const personal = ['POST chat', 'PATCH chat', 'POST notes', 'POST pushsub', 'POST pushtest', 'POST lang', 'POST guided', 'POST password', 'POST logout', 'POST carry', 'POST carryin'];
+      if (req.method !== 'GET' && (t.id === 'preview-helper' || personal.includes(key))) fail(403, key.includes('chat') || key === 'POST notes' ? 'Messages can’t be sent as someone else. Switch back to Me to write.' : 'Switch back to Me for that.');
+      me = t;
+    }
   }
   if (key === 'GET pushkey') return json({ key: (await vapidKeys(db)).pub });
   if (key === 'POST pushsub') {

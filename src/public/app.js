@@ -1214,10 +1214,10 @@ async function vChat() {
   markRead();
   return noteBox + (noteBox ? '<h2 class="sec">Team chat</h2>' : hero('Chat.', '')) +
     `<div class="chat card" id="chatlog">${d.messages.length ? d.messages.map(bubble).join('') : '<p class="empty" id="chatempty">No messages yet. Say hello to the team.</p>'}</div>
-    <form class="composer" data-form="chat"><div id="tochips">${toChips()}</div><div id="chatprev"></div>
+    ${S.viewAs ? '<p class="hint">You’re seeing their chat. Switch back to Me to write.</p>' : ''}<form class="composer" data-form="chat"${S.viewAs ? ' hidden' : ''}><div id="tochips">${toChips()}</div><div id="chatprev"></div>
     <div class="crow"><button type="button" class="camb" data-act="chatpic" aria-label="Add a photo">${I.camera}</button><textarea name="body" rows="1" maxlength="2000" placeholder="Message" aria-label="Message"></textarea><button class="btn" aria-label="Send">Send</button></div></form>`;
 }
-function markRead() { if (chatLast) api('chat/read', 'POST', { at: chatLast }).then(updateBadge).catch(() => {}); }
+function markRead() { if (chatLast && !S.viewAs) api('chat/read', 'POST', { at: chatLast }).then(updateBadge).catch(() => {}); }
 async function pollChat() {
   if (document.hidden) return;
   if (S.tab !== 'chat') return updateBadge();
