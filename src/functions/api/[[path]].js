@@ -604,10 +604,12 @@ async function route(req, db, p, url, env, ctx) {
     case 'GET shifts': {
       const from = isDate(q.get('from')) ? q.get('from') : '0000-01-01';
       const to = isDate(q.get('to')) ? q.get('to') : '9999-12-31';
-      const rows = admin && !q.get('user')
+      // aides can see the team calendar (who works when) but not other people's shift notes
+      const team = (admin || q.get('team')) && !q.get('user');
+      const rows = team
         ? await all(db.prepare('SELECT s.*, u.name FROM shifts s JOIN users u ON u.id = s.user_id WHERE s.date >= ? AND s.date <= ? AND u.active = 1 ORDER BY s.date, s.t_in LIMIT 500').bind(from, to))
         : await all(db.prepare('SELECT * FROM shifts WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date, t_in LIMIT 200').bind(who(q.get('user')), from, to));
-      return json({ shifts: rows });
+      return json({ shifts: admin ? rows : rows.map((x) => (x.user_id === me.id ? x : { ...x, note: '' })) });
     }
     case 'POST shifts': {
       need(canSchedule, 'Only Keighly or Casey can change the schedule.');

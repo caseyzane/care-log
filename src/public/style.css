@@ -531,3 +531,27 @@ html.lbopen { overflow: hidden; }
 #lightbox img { transform-origin: center center; will-change: transform; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #lightbox.zoomed .lbh { opacity: 0; }
 #lightbox .lbh { transition: opacity .2s; pointer-events: none; }
+/* week calendar grid */
+.seg2.three button { flex: 1; }
+.gbtns { margin: 0 0 12px; }
+.grid7 { background: var(--card); border-radius: 16px; padding: 6px 4px 8px 0; overflow: hidden; }
+.ghead, .gall { display: grid; grid-template-columns: 34px repeat(7, 1fr); }
+.ghead span { text-align: center; font-size: 11px; font-weight: 600; color: var(--ink3); text-transform: uppercase; padding: 2px 0 6px; }
+.ghead span i { display: block; font-style: normal; font-size: 17px; font-weight: 600; color: var(--ink); text-transform: none; width: 30px; height: 30px; line-height: 30px; margin: 2px auto 0; border-radius: 15px; }
+.ghead span.now { color: var(--blue); }
+.ghead span.now i { background: var(--blue); color: #fff; }
+.gall { border-bottom: 1px solid var(--sep); padding-bottom: 4px; }
+.gall > span { display: flex; flex-direction: column; gap: 2px; padding: 0 1px; min-width: 0; }
+.gpill { border: 0; border-radius: 4px; background: #3a3a3c; color: #fff; font: inherit; font-size: 10px; font-weight: 600; padding: 2px 3px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.gbody { position: relative; display: grid; grid-template-columns: 34px repeat(7, 1fr); }
+.gtimes { position: relative; }
+.gtimes span { position: absolute; right: 4px; transform: translateY(-50%); font-size: 10px; color: var(--ink3); white-space: nowrap; }
+.gcol { position: relative; border-left: 1px solid var(--sep); background-image: linear-gradient(var(--sep) 1px, transparent 1px); background-size: 100% 46px; }
+.gcol.today { background-color: color-mix(in srgb, var(--blue) 6%, transparent); }
+.gblk { position: absolute; border: 0; border-radius: 6px; color: #fff; font: inherit; padding: 3px 3px; text-align: left; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; box-shadow: 0 0 0 1px var(--card); }
+.gblk b { font-size: 11px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gblk span { font-size: 10px; line-height: 1.2; opacity: .9; white-space: nowrap; overflow: hidden; }
+.gnow { position: absolute; left: -1px; right: 0; height: 2px; background: #ff3b30; z-index: 2; }
+.gnow::before { content: ''; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 4px; background: #ff3b30; }
+@media (min-width: 700px) { .gblk b { font-size: 13px; } .gblk span { font-size: 12px; } .ghead span { font-size: 12px; } }
+.gblk.event, .gblk.visit { box-shadow: 0 0 0 1.5px var(--card), 0 2px 6px rgba(0,0,0,.25); }

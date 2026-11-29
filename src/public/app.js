@@ -116,6 +116,7 @@ const KA = {
   'Edit': 'რედაქტირება', 'Edited': 'შესწორებულია', 'Edit message': 'შეტყობინების შესწორება', 'Save': 'შენახვა', 'Message updated': 'შეტყობინება განახლდა', 'You can only edit your own messages.': 'მხოლოდ შენი შეტყობინებების შესწორება შეგიძლია.',
   'Care Log was updated.': 'Care Log განახლდა.',
   'Pinch or double-tap to zoom': 'გასადიდებლად გაწიე თითებით ან ორჯერ შეეხე',
+  'Schedule': 'განრიგი', 'This week': 'ეს კვირა', 'Next week': 'შემდეგი კვირა', 'Last week': 'წინა კვირა', 'Tap a block to see it.': 'დააჭირე ბლოკს დეტალების სანახავად.', '● appointment or visitor. Tap a day to see it.': '● ვიზიტი ან სტუმარი. დააჭირე დღეს სანახავად.', 'Nobody scheduled and nothing on the calendar.': 'ამ დღეს არავინ მუშაობს და კალენდარი ცარიელია.',
   'Now open Care Log from your home screen.': 'ახლა გახსენი Care Log მთავარი ეკრანიდან.', 'At the bottom of the screen. If you don’t see it, tap ••• first.': 'ეკრანის ქვედა ნაწილში. თუ ვერ ხედავ, ჯერ დააჭირე •••-ს.',
   'Tap “Add to Home screen” or “Install app”': 'დააჭირე „Add to Home screen“-ს ან „Install app“-ს', 'Then tap Add or Install.': 'შემდეგ დააჭირე Add-ს ან Install-ს.', 'Not now': 'ახლა არა',
   'Your schedule is ready': 'შენი განრიგი მზადაა', 'Note for the next person': 'შენიშვნა შემდეგი ადამიანისთვის', 'Nobody else is on the schedule yet.': 'განრიგში სხვა ჯერ არავინაა.',
@@ -309,7 +310,7 @@ function showSetup() {
 
 /* ---------- app shell ---------- */
 const TABS = {
-  aide: [['shifts', 'Home', I.today], ['hours', 'Hours & Expenses', I.clock], ['chat', 'Chat', I.chat]],
+  aide: [['shifts', 'Home', I.today], ['schedule', 'Schedule', I.week], ['hours', 'Hours & Expenses', I.clock], ['chat', 'Chat', I.chat]],
   owner: [['week', 'This Week', I.week], ['schedule', 'Schedule', I.today], ['todos', 'To-dos', I.check], ['chat', 'Chat', I.chat], ['team', 'Team', I.team]],
   admin: [['shifts', 'Home', I.today], ['schedule', 'Make schedule', I.week], ['chat', 'Chat', I.chat]],
   payer: [['week', 'Overview', I.week], ['schedule', 'Schedule', I.today], ['chat', 'Chat', I.chat], ['team', 'Team', I.team]],
@@ -643,7 +644,7 @@ async function showGuide(i = 0) {
   const place = (atTop) => { tc.classList.toggle('top', atTop); tc.style.top = atTop ? hdr + 10 + 'px' : ''; tc.style.bottom = atTop ? '' : innerHeight - tbTop + 10 + 'px'; };
   place(false);
   const pointAt = (x, y, onNext) => { fing.hidden = false; fing.classList.toggle('onnext', !!onNext); fing.style.left = x + 'px'; fing.style.top = y + 'px'; fing.style.animation = 'none'; void fing.offsetWidth; fing.style.animation = ''; };
-  if (tab === 'schedule' && S.schedMode === 'month') { S.schedMode = 'week'; if (S.tab === 'schedule') await go('schedule'); }
+  if (tab === 'schedule' && schedModeNow() !== 'week' && S.me.canSchedule) { S.schedMode = 'week'; if (S.tab === 'schedule') await go('schedule'); }
   const tabEl = tab && tabsFor().some((t) => t[0] === tab) ? tabBtn(tab) : null;
   tabEl?.classList.add('ttabhi');
   // 1. a different tab: tap it in the tab bar first, so they learn where it is
@@ -851,13 +852,50 @@ async function vPlan() {
   return legend(people) + `<div class="plan"><div class="pmore ptop"><button class="btn" data-act="addvisit" data-name="Ken">Ken’s coming</button><button class="btn" data-act="addvisit" data-name="Eva">Eva’s coming</button><button class="btn gray pwide" data-act="addevent">Add appointment</button></div><div class="pnav"><button class="pbtn" data-act="planw" data-n="-7" aria-label="Previous week">‹</button><h1>${esc(label)}</h1><button class="pbtn" data-act="planw" data-n="7" aria-label="Next week">›</button></div>
     ${days}${sub}</div>`;
 }
-const schedTog = () => `<div class="seg2 schedtog" role="tablist" aria-label="Calendar view"><button type="button" role="tab" data-act="schedmode" data-v="week" aria-selected="${S.schedMode !== 'month'}">Week</button><button type="button" role="tab" data-act="schedmode" data-v="month" aria-selected="${S.schedMode === 'month'}">Month</button></div>`;
+const schedModeNow = () => { const m = S.schedMode || (S.me.canSchedule ? 'week' : 'grid'); return S.me.role === 'aide' && m === 'week' ? 'grid' : m; };
+const schedTog = () => { const m = schedModeNow(), b = (v, l) => `<button type="button" role="tab" data-act="schedmode" data-v="${v}" aria-selected="${m === v}">${l}</button>`;
+  const aide = S.me.role === 'aide';
+  return `<div class="seg2 schedtog${aide ? '' : ' three'}" role="tablist" aria-label="Calendar view">${aide ? '' : b('week', S.me.canSchedule ? 'Edit' : 'List')}${b('grid', 'Week')}${b('month', 'Month')}</div>`; };
+/* Week as a calendar grid, like Google Calendar: days across, hours down, a block per shift in that person's color */
+async function vGrid() {
+  const w = S.gridW || (S.gridW = mondayOf(today())), end = addDays(w, 6);
+  const [sh, vs, evs] = await Promise.all([api('shifts?team=1&from=' + w + '&to=' + end), api('visits?from=' + w), api('events?from=' + w + '&to=' + end)]);
+  const visits = vs.visits.filter((v) => v.date <= end);
+  S.data.events = evs.events; S.data.visits = visits; S.data.gridShifts = sh.shifts;
+  const mins = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0); };
+  const items = [];
+  for (const x of sh.shifts) { const a = mins(x.t_in); let b = mins(x.t_out); if (b <= a) b = 24 * 60; items.push({ k: 'shift', id: x.id, date: x.date, a, b, color: colorOf(x.user_id), label: (x.name || nameOf(x.user_id)).split(' ')[0], sub: shortT(x.t_in) + '–' + shortT(x.t_out) }); }
+  const ap = (t) => shortT(t) + (mins(t) < 720 ? 'a' : 'p');
+  for (const e of evs.events) if (e.time) { const a = mins(e.time); items.push({ k: 'event', id: e.id, date: e.date, a, b: a + 60, color: '#3a3a3c', label: e.title, sub: ap(e.time) }); }
+  for (const v of visits) if (v.time) { const a = mins(v.time); items.push({ k: 'visit', id: v.id, date: v.date, a, b: a + 60, color: 'var(--orange)', label: v.name, sub: ap(v.time) }); }
+  const allDay = [...evs.events.filter((e) => !e.time).map((e) => ({ k: 'event', id: e.id, date: e.date, label: e.title })), ...visits.filter((v) => !v.time).map((v) => ({ k: 'visit', id: v.id, date: v.date, label: v.name + ' visiting' }))];
+  const h0 = Math.min(7, ...items.map((x) => Math.floor(x.a / 60))), h1 = Math.max(21, ...items.map((x) => Math.ceil(x.b / 60))), H = 46;
+  const days = [...Array(7)].map((_, i) => addDays(w, i));
+  const col = (d) => {
+    // shifts share the column side by side only where they overlap; appointments and visits sit on top, on the right
+    const its = items.filter((x) => x.date === d).sort((p, q) => p.a - q.a || q.b - p.b), shifts = its.filter((x) => x.k === 'shift'), lanes = [];
+    for (const x of shifts) { let l = lanes.findIndex((e) => e <= x.a); if (l < 0) { l = lanes.length; lanes.push(0); } lanes[l] = x.b; x.lane = l; }
+    const n = Math.max(1, lanes.length);
+    const pos = (x) => (x.k === 'shift' ? `left:calc(${x.lane / n * 100}% + 1px);width:calc(${100 / n}% - 2px)` : 'left:30%;width:calc(70% - 1px);z-index:1');
+    return [...shifts, ...its.filter((x) => x.k !== 'shift')].map((x) => `<button type="button" class="gblk ${x.k}" data-act="gopen" data-k="${x.k}" data-id="${esc(x.id)}" style="top:${(x.a - h0 * 60) / 60 * H}px;height:${Math.max(22, (x.b - x.a) / 60 * H - 2)}px;${pos(x)};background:${x.color}"><b>${x.k === 'event' ? ux(x.label) : esc(x.label)}</b><span>${esc(x.sub)}</span></button>`).join('');
+  };
+  const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes(), td = today();
+  const title = w === mondayOf(td) ? 'This week' : w === addDays(mondayOf(td), 7) ? 'Next week' : w === addDays(mondayOf(td), -7) ? 'Last week' : MON[parse(w).getMonth()].slice(0, 3) + ' ' + parse(w).getDate() + ' – ' + MON[parse(end).getMonth()].slice(0, 3) + ' ' + parse(end).getDate();
+  const ids = [...new Set(sh.shifts.map((x) => x.user_id))], people = (S.people || []).filter((u) => ids.includes(u.id));
+  return visitBtns() + `<div class="mnav"><button class="btn gray" data-act="ggo" data-n="-7" aria-label="Previous week">‹</button><b>${esc(title)}</b><button class="btn gray" data-act="ggo" data-n="7" aria-label="Next week">›</button></div>
+    <div class="grid7"><div class="ghead"><span></span>${days.map((d) => `<span class="${d === td ? 'now' : ''}">${esc(dayName(d).slice(0, 3))}<i>${parse(d).getDate()}</i></span>`).join('')}</div>
+    ${allDay.length ? `<div class="gall"><span></span>${days.map((d) => `<span>${allDay.filter((x) => x.date === d).map((x) => `<button type="button" class="gpill" data-act="gopen" data-k="${x.k}" data-id="${esc(x.id)}">${x.k === 'event' ? ux(x.label) : esc(x.label)}</button>`).join('')}</span>`).join('')}</div>` : ''}
+    <div class="gbody" style="height:${(h1 - h0) * H}px"><div class="gtimes">${[...Array(h1 - h0)].map((_, i) => `<span style="top:${i * H}px">${i ? shortT(pad(h0 + i) + ':00') + ((h0 + i) < 12 ? 'a' : 'p') : ''}</span>`).join('')}</div>
+    ${days.map((d) => `<div class="gcol${d === td ? ' today' : ''}">${d === td && nowMin >= h0 * 60 && nowMin <= h1 * 60 ? `<div class="gnow" style="top:${(nowMin - h0 * 60) / 60 * H}px"></div>` : ''}${col(d)}</div>`).join('')}</div></div>
+    ${legend(people)}<p class="hint mhint">Tap a block to see it.</p>`;
+}
+
 const legend = (people) => people.length ? `<div class="legend">${people.map((u) => `<span><i style="background:${colorOf(u.id)}"></i>${esc(u.id === S.me.id ? 'Me' : u.name.split(' ')[0])}</span>`).join('')}</div>` : '';
 const shortT = (t) => { const [h, m] = t.split(':').map(Number); return (h % 12 || 12) + (m ? ':' + pad(m) : ''); };
 async function vMonth() {
   const m0 = S.monthOf || (S.monthOf = today().slice(0, 7) + '-01'), d0 = parse(m0);
   const first = mondayOf(m0), lastDay = new Date(d0.getFullYear(), d0.getMonth() + 1, 0), last = addDays(mondayOf(ymd(lastDay)), 6);
-  const [sh, vs, evs] = await Promise.all([api('shifts?from=' + first + '&to=' + last), api('visits?from=' + first), api('events?from=' + first + '&to=' + last)]);
+  const [sh, vs, evs] = await Promise.all([api('shifts?team=1&from=' + first + '&to=' + last), api('visits?from=' + first), api('events?from=' + first + '&to=' + last)]);
   const visits = vs.visits.filter((v) => v.date <= last);
   S.data.month = { shifts: sh.shifts, visits, events: evs.events };
   const ids = [...new Set(sh.shifts.map((s) => s.user_id))], people = (S.people || []).filter((u) => ids.includes(u.id));
@@ -922,6 +960,7 @@ async function vWeek() {
     <div class="card list">${rows}</div>`;
 }
 
+const visitBtns = () => (S.me.role === 'aide' ? '' : `<div class="row-btns gbtns"><button class="btn" data-act="addvisit" data-name="Ken">Ken’s coming</button><button class="btn" data-act="addvisit" data-name="Eva">Eva’s coming</button><button class="btn gray" data-act="addevent">Add appointment</button></div>`);
 async function vSchedule() {
   const t = today();
   const [sh, vs, evs] = await Promise.all([api('shifts?from=' + t + '&to=' + addDays(t, 30)), api('visits?from=' + t), api('events?from=' + t + '&to=' + addDays(t, 90))]);
@@ -1042,7 +1081,7 @@ async function chatBanner() {
   return uRow(`${u.count > 1 ? u.count + ' new messages' : 'New message'} from ${esc(l.name.split(' ')[0])}${l.direct ? ' to you' : ''}`, ux(prev), 'Open', ' data-go="chat"');
 }
 setInterval(pollChat, 8000);
-const VIEWS = { chat: vChat, todos: vTodos, shifts: vShifts, hours: vPay, week: vWeek, schedule: async () => schedTog() + (S.schedMode === 'month' ? await vMonth() : S.me.canSchedule ? await vPlan() : await vSchedule()), team: vTeam };
+const VIEWS = { chat: vChat, todos: vTodos, shifts: vShifts, hours: vPay, week: vWeek, schedule: async () => { const m = schedModeNow(); return schedTog() + (m === 'month' ? await vMonth() : m === 'grid' ? await vGrid() : S.me.canSchedule ? await vPlan() : await vSchedule()); }, team: vTeam };
 
 /* ---------- sheets ---------- */
 /* receipt photos: pick or take, shrink on the phone, then upload */
@@ -1244,6 +1283,14 @@ const A = {
   pushon: () => pushOn(),
   pushlater: () => { lsSet('cl_nopush', Date.now()); refresh(); },
   schedmode: (b) => { S.schedMode = b.dataset.v; refresh(); },
+  ggo: (b) => { S.gridW = addDays(S.gridW || mondayOf(today()), +b.dataset.n); refresh(); },
+  gopen: (b) => {
+    const k = b.dataset.k, id = b.dataset.id;
+    if (k === 'event') { const e = findIn(S.data.events, id); if (!e) return; return S.me.role === 'aide' ? sheet(`<h3>${ux(e.title)}</h3><p class="lede">${esc(evWhen(e))}${e.place ? '<br>' + ux(e.place) : ''}${e.note ? '<br>' + ux(e.note) : ''}</p>`) : eventForm(e); }
+    if (k === 'visit') return A.editvisit(b);
+    const x = findIn(S.data.gridShifts || [], id); if (!x) return;
+    sheet(`<h3><span class="dot" style="background:${colorOf(x.user_id)};display:inline-block;margin-right:8px"></span>${esc(x.name || nameOf(x.user_id))}</h3><p class="lede">${esc(dayName(x.date))}, ${esc(MON[parse(x.date).getMonth()])} ${parse(x.date).getDate()} · ${esc(t12(x.t_in))}–${esc(t12(x.t_out))}${x.note ? '<br>' + ux(x.note) : ''}</p>${S.me.canSchedule ? `<div class="actions"><button class="btn big wide" data-act="mweek" data-date="${x.date}">Edit this week</button></div>` : ''}`);
+  },
   mgo: (b) => { S.monthOf = b.dataset.m; refresh(); },
   mday: (b) => monthDay(b.dataset.date),
   mweek: (b) => { closeSheet(); S.planW = mondayOf(b.dataset.date); S.schedMode = 'week'; refresh(); },
