@@ -788,7 +788,9 @@ async function route(req, db, p, url, env, ctx) {
         ? await all(db.prepare(`SELECT c.*, u.name FROM chat c JOIN users u ON u.id = c.user_id WHERE (c.at > ? OR c.edited > ?) AND ${vis} ORDER BY c.at LIMIT 200`).bind(after, ed, me.id, me.id))
         : (await all(db.prepare(`SELECT c.*, u.name FROM chat c JOIN users u ON u.id = c.user_id WHERE ${vis} ORDER BY c.at DESC LIMIT 150`).bind(me.id, me.id))).reverse();
       const names = Object.fromEntries((await all(db.prepare('SELECT id, name FROM users'))).map((u) => [u.id, u.name]));
-      return json({ messages: rows.map((m) => ({ id: m.id, user_id: m.user_id, name: m.name, at: m.at, body: m.body, edited: m.edited || '', helpers: !!m.inc_helpers, photo: !!m.photo, to: (m.to_ids || '').split(',').filter(Boolean).map((x) => names[x]).filter(Boolean) })) });
+      // read receipts: how far each person has read (they've seen everything up to last_at)
+      const reads = await all(db.prepare("SELECT u.id, u.name, u.role, COALESCE(r.last_at, '') AS last_at FROM users u LEFT JOIN chat_reads r ON r.user_id = u.id WHERE u.active = 1"));
+      return json({ reads, messages: rows.map((m) => ({ id: m.id, user_id: m.user_id, name: m.name, at: m.at, body: m.body, edited: m.edited || '', helpers: !!m.inc_helpers, photo: !!m.photo, toIds: (m.to_ids || '').split(',').filter(Boolean), to: (m.to_ids || '').split(',').filter(Boolean).map((x) => names[x]).filter(Boolean) })) });
     }
     case 'POST chat': {
       if (p[1] === 'read') { const at = String(b.at || new Date().toISOString()).slice(0, 40); await db.prepare('INSERT INTO chat_reads (user_id, last_at) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET last_at = MAX(last_at, excluded.last_at)').bind(me.id, at).run(); return json({ ok: true }); }

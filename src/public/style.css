@@ -585,3 +585,8 @@ html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direc
 
 /* Eva's Home: the two receipt buttons side by side so the schedule shows on the first screen */
 .hhome .addbig { margin-bottom: 8px; }
+
+/* read receipts under a message */
+.msg .rcpt { font-size: 12px; color: var(--ink2); margin: 3px 12px 0; }
+.msg.mine .rcpt { text-align: right; }
+.msg .rcpt .all { color: var(--blue); font-weight: 600; }

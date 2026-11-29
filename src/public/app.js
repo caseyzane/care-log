@@ -64,6 +64,7 @@ const KDS = { Sun: 'კვ', Mon: 'ორშ', Tue: 'სამ', Wed: 'ოთხ
 const KM = { January: 'იანვარი', February: 'თებერვალი', March: 'მარტი', April: 'აპრილი', May: 'მაისი', June: 'ივნისი', July: 'ივლისი', August: 'აგვისტო', September: 'სექტემბერი', October: 'ოქტომბერი', November: 'ნოემბერი', December: 'დეკემბერი' };
 const KMS = { Jan: 'იან', Feb: 'თებ', Mar: 'მარ', Apr: 'აპრ', May: 'მაი', Jun: 'ივნ', Jul: 'ივლ', Aug: 'აგვ', Sep: 'სექ', Oct: 'ოქტ', Nov: 'ნოე', Dec: 'დეკ' };
 const KA = {
+  'To everyone': 'ყველას', 'Read by everyone': 'ყველამ წაიკითხა', 'Not read yet': 'ჯერ არ წაუკითხავთ', Read: 'წაკითხულია',
   'Add appointment': 'ვიზიტის დამატება', 'Only Keighly or the family can change that one.': 'ამის შეცვლა მხოლოდ ქეილის ან ოჯახს შეუძლია.',
   'Your Home page shows who works after you. Before you leave, write them a note here.': 'მთავარ გვერდზე ჩანს, ვინ მუშაობს შენ შემდეგ. წასვლამდე დაუტოვე შენიშვნა აქ.',
   'All your shifts, by day, week or month. Overnight shifts carry on into the next morning.': 'ყველა შენი ცვლა დღის, კვირის ან თვის მიხედვით. ღამის ცვლა გრძელდება მეორე დილამდე.',
@@ -167,6 +168,7 @@ const KA = {
   'Hours for a day must be between 0 and 24.': 'დღის საათები უნდა იყოს 0-დან 24-მდე.',
 };
 const KA_P = [
+  [/^Read by (.+)$/, 'წაიკითხა: $1'], [/^To (.+)$/, 'ვის: $1'],
   [/^(Good morning|Good afternoon|Good evening), (.+)\.$/, (m, g, n) => KA[g] + ', ' + n + '.'],
   [/^You’re working (.+)$/, 'დღეს მუშაობ $1'],
   [/^Logged (.+) today$/, 'დღეს ჩაწერილია $1'],
@@ -242,7 +244,7 @@ const HE = {
 };
 const HE_P = [
   [/^Care for (.+)$/, 'הטיפול ב$1'], [/^Step (\d+) of (\d+)$/, 'שלב $1 מתוך $2'], [/^Hi (.+), welcome to (.+)’s care app\.$/, 'היי $1, ברוכה הבאה לאפליקציית הטיפול של $2.'],
-  [/^Week of (.+)$/, 'שבוע $1'], [/^Hi (.+)\.$/, 'היי $1.'], [/^New message from (.+)$/, 'הודעה חדשה מ$1'], [/^(\d+) new messages from (.+)$/, '$1 הודעות חדשות מ$2'], [/^Welcome, (.+)\.$/, 'ברוכה הבאה, $1.'], [/^to (.+)$/, 'אל $1'],
+  [/^Week of (.+)$/, 'שבוע $1'], [/^To everyone$/, 'לכולם'], [/^Read by everyone$/, 'כולם קראו'], [/^Not read yet$/, 'עוד לא נקרא'], [/^Read$/, 'נקרא'], [/^Read by (.+)$/, 'נקרא על ידי $1'], [/^To (.+)$/, 'אל $1'], [/^Hi (.+)\.$/, 'היי $1.'], [/^New message from (.+)$/, 'הודעה חדשה מ$1'], [/^(\d+) new messages from (.+)$/, '$1 הודעות חדשות מ$2'], [/^Welcome, (.+)\.$/, 'ברוכה הבאה, $1.'], [/^to (.+)$/, 'אל $1'],
 ];
 const HE_D = { Sunday: 'ראשון', Monday: 'שני', Tuesday: 'שלישי', Wednesday: 'רביעי', Thursday: 'חמישי', Friday: 'שישי', Saturday: 'שבת', Sun: 'א׳', Mon: 'ב׳', Tue: 'ג׳', Wed: 'ד׳', Thu: 'ה׳', Fri: 'ו׳', Sat: 'ש׳' };
 const HE_M = { January: 'ינואר', February: 'פברואר', March: 'מרץ', April: 'אפריל', May: 'מאי', June: 'יוני', July: 'יולי', August: 'אוגוסט', September: 'ספטמבר', October: 'אוקטובר', November: 'נובמבר', December: 'דצמבר',
@@ -1141,11 +1143,23 @@ function inviteSent(v, r) {
 let chatLast = '';
 S.chatTo = []; S.chatPhoto = ''; S.chatMsgs = {}; let chatEd = '';
 const chatImg = (id) => (window.__chatImg ? window.__chatImg(id) : '/api/chatphoto/' + encodeURIComponent(id));
+// who a message went to, and who has read it (Casey oversees, so he's never counted as a recipient)
+function rcptText(m) {
+  const rs = S.chatReads || [], ids = m.toIds || [];
+  const who = ids.length ? rs.filter((u) => ids.includes(u.id)) : rs.filter((u) => u.id !== m.user_id && u.role !== 'owner' && (u.role !== 'helper' || m.helpers));
+  if (!who.length) return '';
+  const first = (u) => u.name.split(' ')[0], read = who.filter((u) => u.last_at && u.last_at >= m.at);
+  const to = ids.length ? 'To ' + who.map(first).join(', ') : 'To everyone';
+  const rd = read.length === who.length ? (who.length > 1 ? 'Read by everyone' : 'Read') : read.length ? 'Read by ' + read.map(first).join(', ') : 'Not read yet';
+  return `${esc(to)} · <span class="${read.length === who.length ? 'all' : ''}">${esc(rd)}</span>`;
+}
+const showRcpt = (m) => m.user_id === S.me.id || S.me.role === 'owner';
+function refreshRcpts() { document.querySelectorAll('.rcpt[data-rid]').forEach((el) => { const m = S.chatMsgs[el.dataset.rid]; if (m) { const h = rcptText(m); if (el.__h !== h) { el.__h = h; el.innerHTML = h; } } }); }
 const bubble = (m) => {
   const hs = m.helpers && S.me.role !== 'helper' && !(m.to && m.to.length) ? helpers().filter((u) => u.id !== m.user_id).map((u) => u.name.split(' ')[0]) : [];
   const mine = m.user_id === S.me.id, to = m.to && m.to.length ? `<span class="to">to ${esc(m.to.map((x) => x.split(' ')[0]).join(', '))}</span>` : hs.length ? `<span class="to">with ${esc(hs.join(' & '))}</span>` : '';
   S.chatMsgs[m.id] = m;
-  return `<div class="msg${mine ? ' mine' : ''}${to ? ' direct' : ''}" data-mid="${esc(m.id)}"><div class="who">${mine ? (to ? 'You ' + to : '') : esc(m.name) + (to ? ' ' + to : '')}</div>${m.photo ? `<a class="pic" href="${esc(chatImg(m.id))}" target="_blank" rel="noopener"><img src="${esc(chatImg(m.id))}" alt="Photo from ${esc(m.name)}" loading="lazy"></a>` : ''}${m.body ? `<div class="b">${ux(m.body)}</div>` : ''}<div class="at">${esc(when(m.at))}${m.edited ? ' · <span>Edited</span>' : ''}${mine && !S.viewAs ? ` · <button type="button" class="link medit" data-act="chatedit" data-id="${esc(m.id)}">Edit</button>` : ''}</div></div>`;
+  return `<div class="msg${mine ? ' mine' : ''}${to ? ' direct' : ''}" data-mid="${esc(m.id)}"><div class="who">${mine ? '' : esc(m.name) + (to ? ' ' + to : '')}</div>${m.photo ? `<a class="pic" href="${esc(chatImg(m.id))}" target="_blank" rel="noopener"><img src="${esc(chatImg(m.id))}" alt="Photo from ${esc(m.name)}" loading="lazy"></a>` : ''}${m.body ? `<div class="b">${ux(m.body)}</div>` : ''}<div class="at">${esc(when(m.at))}${m.edited ? ' · <span>Edited</span>' : ''}${mine && !S.viewAs ? ` · <button type="button" class="link medit" data-act="chatedit" data-id="${esc(m.id)}">Edit</button>` : ''}</div>${showRcpt(m) ? `<div class="rcpt" data-rid="${esc(m.id)}">${rcptText(m)}</div>` : ''}</div>`;
 };
 const helpers = () => (S.people || []).filter((u) => u.role === 'helper');
 function toChips() {
@@ -1173,7 +1187,7 @@ async function vChat() {
   const n = new Date(), worker = isWorker(S.me);
   const [d, pp, nx] = await Promise.all([api('chat'), api('people'), worker ? api('nextshift?date=' + today() + '&time=' + pad(n.getHours()) + ':' + pad(n.getMinutes())).catch(() => ({})) : {}]);
   const noteBox = worker ? nextNoteBox(nx.next) : '';
-  S.data.chatPeople = pp.people;
+  S.data.chatPeople = pp.people; S.chatReads = d.reads || [];
   chatLast = d.messages.length ? d.messages[d.messages.length - 1].at : '';
   chatEd = d.messages.reduce((a, m) => (m.edited > a ? m.edited : a), chatLast);
   markRead();
@@ -1187,7 +1201,9 @@ async function pollChat() {
   if (document.hidden) return;
   if (S.tab !== 'chat') return updateBadge();
   try {
-    const d = await api('chat?after=' + encodeURIComponent(chatLast) + '&ed=' + encodeURIComponent(chatEd)), log = $('#chatlog'); if (!log || !d.messages.length) return;
+    const d = await api('chat?after=' + encodeURIComponent(chatLast) + '&ed=' + encodeURIComponent(chatEd)), log = $('#chatlog'); if (!log) return;
+    if (d.reads) { S.chatReads = d.reads; refreshRcpts(); }
+    if (!d.messages.length) return;
     $('#chatempty')?.remove();
     const near = innerHeight + scrollY > document.body.scrollHeight - 200;
     // edited messages are swapped in place; new ones are added at the bottom
