@@ -64,6 +64,11 @@ const KDS = { Sun: 'კვ', Mon: 'ორშ', Tue: 'სამ', Wed: 'ოთხ
 const KM = { January: 'იანვარი', February: 'თებერვალი', March: 'მარტი', April: 'აპრილი', May: 'მაისი', June: 'ივნისი', July: 'ივლისი', August: 'აგვისტო', September: 'სექტემბერი', October: 'ოქტომბერი', November: 'ნოემბერი', December: 'დეკემბერი' };
 const KMS = { Jan: 'იან', Feb: 'თებ', Mar: 'მარ', Apr: 'აპრ', May: 'მაი', Jun: 'ივნ', Jul: 'ივლ', Aug: 'აგვ', Sep: 'სექ', Oct: 'ოქტ', Nov: 'ნოე', Dec: 'დეკ' };
 const KA = {
+  'Open this page in Safari': 'გახსენი ეს გვერდი Safari-ში', 'Tap “Copy link” below, open the Safari app, paste it into the address bar and go. Then follow the steps there.': 'დააჭირე „ბმულის კოპირებას“ ქვემოთ, გახსენი Safari, ჩასვი მისამართის ველში და გადადი. შემდეგ მიჰყევი იქ მოცემულ ნაბიჯებს.',
+  'Copy link': 'ბმულის კოპირება', 'Copied. Now open Safari and paste it.': 'დაკოპირდა. ახლა გახსენი Safari და ჩასვი.', 'Tap the ••• button': 'დააჭირე ••• ღილაკს', 'At the bottom of the screen, next to the web address.': 'ეკრანის ქვედა ნაწილში, მისამართის გვერდით.',
+  'Tap Share': 'დააჭირე „გაზიარებას“ (Share)', 'It’s at the top of the menu that opens.': 'ის გახსნილი მენიუს ზედა ნაწილშია.', 'Leave “Open as Web App” on, then tap Add': 'დატოვე „Open as Web App“ ჩართული და დააჭირე Add-ს', 'Add is at the top right.': 'Add ზედა მარჯვენა კუთხეშია.',
+  'Scroll down the list. If it isn’t there, tap View More.': 'ჩამოსქროლე სია. თუ იქ არ არის, დააჭირე View More-ს.', 'At the bottom of the screen (the square with the arrow). If you don’t see it, tap ••• first.': 'ეკრანის ქვედა ნაწილში (კვადრატი ისრით). თუ ვერ ხედავ, ჯერ დააჭირე •••-ს.',
+  'Don’t see these buttons? This page may be open inside another app. Open it in Safari instead.': 'ვერ ხედავ ამ ღილაკებს? შესაძლოა გვერდი სხვა აპლიკაციაშია გახსნილი. გახსენი Safari-ში.',
   'Pick your hours': 'აირჩიე საათები', 'For each day you worked, pick the hours from the list. Stayed longer or left early? Pick the real number. It saves by itself.': 'ყოველი სამუშაო დღისთვის აირჩიე საათები სიიდან. დიდხანს დარჩი ან ადრე წახვედი? აირჩიე რეალური რიცხვი. თავისით ინახება.',
   'Pick the hours you actually worked. More or less than scheduled is fine.': 'აირჩიე, რამდენი საათი რეალურად იმუშავე. დაგეგმილზე მეტი ან ნაკლები არაა პრობლემა.', 'Pick hours': 'აირჩიე საათები',
   'Type the hours you actually worked. More or less than scheduled is fine.': 'ჩაწერე, რამდენი საათი რეალურად იმუშავე. დაგეგმილზე მეტი ან ნაკლები არაა პრობლემა.',
@@ -230,7 +235,7 @@ const HE = {
   'Make changes': 'עריכה', 'Josh paid you back for this week.': 'ג׳וש החזיר לך את הכסף על השבוע הזה.', 'Send once you’ve added everything for the week.': 'שלחי אחרי שהוספת את כל הקבלות של השבוע.',
   'Log an expense': 'רישום הוצאה', 'No receipt? Type in what you paid and what it was for.': 'אין קבלה? הקלידי כמה שילמת ועל מה.', Amount: 'סכום',
   Save: 'שמירה', Cancel: 'ביטול', Close: 'סגירה', Delete: 'מחיקה', Done: 'סיום', Edit: 'עריכה', Edited: 'נערך', 'Edit message': 'עריכת הודעה', 'Message updated': 'ההודעה עודכנה',
-  Everyone: 'כולם', Home: 'בית', Open: 'פתיחה', 'Chat.': 'צ׳אט.', 'My schedule': 'הלוח שלי', To: 'אל', Send: 'שליחה', 'Sign out': 'יציאה', 'Pinch or double-tap to zoom': 'צביטה או הקשה כפולה להגדלה', 'Care Log was updated.': 'האפליקציה עודכנה.',
+  Everyone: 'כולם', Home: 'בית', 'Open this page in Safari': 'פתחי את הדף בספארי', 'Copy link': 'העתקת קישור', 'Copied. Now open Safari and paste it.': 'הועתק. עכשיו פתחי את ספארי והדביקי.', 'Tap the ••• button': 'הקישי על כפתור •••', 'At the bottom of the screen, next to the web address.': 'בתחתית המסך, ליד כתובת האתר.', 'Tap Share': 'הקישי על „שיתוף”', 'It’s at the top of the menu that opens.': 'זה בראש התפריט שנפתח.', 'Leave “Open as Web App” on, then tap Add': 'השאירי את „פתיחה כאפליקציית רשת” מופעל והקישי על „הוספה”', 'Add is at the top right.': '„הוספה” נמצא למעלה מימין.', 'Scroll down the list. If it isn’t there, tap View More.': 'גללי למטה ברשימה. אם זה לא שם, הקישי על „עוד”.', 'Don’t see these buttons? This page may be open inside another app. Open it in Safari instead.': 'לא רואה את הכפתורים? ייתכן שהדף פתוח בתוך אפליקציה אחרת. פתחי אותו בספארי.', Open: 'פתיחה', 'Chat.': 'צ׳אט.', 'My schedule': 'הלוח שלי', To: 'אל', Send: 'שליחה', 'Sign out': 'יציאה', 'Pinch or double-tap to zoom': 'צביטה או הקשה כפולה להגדלה', 'Care Log was updated.': 'האפליקציה עודכנה.',
   'Turn on notifications': 'הפעלת התראות', 'So your phone buzzes for new messages and schedule changes.': 'כדי שהטלפון יודיע לך על הודעות חדשות ועל שינויים בלוח הזמנים.',
   'Turn on': 'הפעלה', 'Not now': 'לא עכשיו', 'Notifications are on.': 'ההתראות פועלות.',
   'First, put Care Log on your phone.': 'קודם כול, הוסיפי את Care Log לטלפון.', 'It takes a moment. After that it opens like any other app.': 'זה לוקח רגע. אחר כך היא נפתחת כמו כל אפליקציה.',
@@ -397,7 +402,7 @@ function tabsFor() {
 const isWorker = (u) => u.role === 'aide' || u.works;
 function shell() {
   const tabs = tabsFor();
-  $('#app').innerHTML = (S.owner ? `<div class="pvbar notr"><span>See as</span>${[{ id: '', name: 'Me' }].concat(S.pv || []).map((u) => `<button type="button" data-act="pview" data-id="${esc(u.id)}" aria-pressed="${(S.viewAs || '') === u.id}">${esc(u.name.split(' ')[0])}</button>`).join('')}</div>` : '') + `<header class="bar"><div class="bar-in"><div class="brand">${I.heart}<span id="brand"></span></div>
+  $('#app').innerHTML = (S.owner ? `<div class="pvbar notr"><span>See as</span>${[{ id: '', name: 'Me' }].concat(S.pv || []).map((u) => `<button type="button" data-act="pview" data-id="${esc(u.id)}" aria-pressed="${(S.viewAs || '') === u.id}"${u.app ? ' class="hasapp" title="Has the app"' : ''}>${esc(u.name.split(' ')[0])}</button>`).join('')}</div>` : '') + `<header class="bar"><div class="bar-in"><div class="brand">${I.heart}<span id="brand"></span></div>
     <nav class="tabs" aria-label="Sections">${tabs.map(([k, l]) => `<button data-tab="${k}">${l}</button>`).join('')}</nav>
     ${langTog()}<button class="me" data-act="account" aria-label="Account" style="background:${colorOf(S.me.id)}">${esc(initials(S.me.name))}</button></div></header>
     <main id="view"></main>
@@ -491,12 +496,19 @@ async function showGate() {
 }
 function renderGate(done) {
   const open = [I.heart, 'Open Care Log from your home screen', 'Look for the blue heart. You can close this page.'];
-  const steps = isIOS() ? [[SHARE, 'Tap the Share button', /CriOS|FxiOS|EdgiOS/.test(navigator.userAgent) ? 'At the top right, next to the web address.' : 'At the bottom of the screen. If you don’t see it, tap ••• first.'], [PLUS, 'Tap “Add to Home Screen”', 'Scroll down the list. If it isn’t there, tap View More. Then tap Add.', SHEETPIC], open]
-    : installEvt ? null : [['⋮', 'Tap the menu', 'The three dots at the top right of the screen.'], [PLUS, 'Tap “Add to Home screen” or “Install app”', 'Then tap Add or Install.'], open];
+  const ua = navigator.userAgent, chromeIOS = /CriOS|FxiOS|EdgiOS/.test(ua), sv = +((ua.match(/Version\/(\d+)/) || [])[1] || 0);
+  // opened inside Gmail, WhatsApp, Instagram etc.: there is no Add to Home Screen there, so send them to Safari first
+  const inApp = isIOS() && (!/Safari\//.test(ua) || /FBAN|FBAV|Instagram|GSA\/|Line\//.test(ua));
+  const DOTS = '<span class="idots">•••</span>', TOG = '<span class="itog"><i></i></span>';
+  const steps = !isIOS() ? null : inApp ? [[I.heart, 'Open this page in Safari', 'Tap “Copy link” below, open the Safari app, paste it into the address bar and go. Then follow the steps there.']]
+    : chromeIOS ? [[SHARE, 'Tap the Share button', 'At the top right, next to the web address.'], [PLUS, 'Tap “Add to Home Screen”', 'Scroll down the list. If it isn’t there, tap View More. Then tap Add.', SHEETPIC], open]
+    : sv >= 26 ? [[DOTS, 'Tap the ••• button', 'At the bottom of the screen, next to the web address.'], [SHARE, 'Tap Share', 'It’s at the top of the menu that opens.'], [PLUS, 'Tap “Add to Home Screen”', 'Scroll down the list. If it isn’t there, tap View More.', SHEETPIC], [TOG, 'Leave “Open as Web App” on, then tap Add', 'Add is at the top right.'], open]
+    : [[SHARE, 'Tap the Share button', 'At the bottom of the screen (the square with the arrow). If you don’t see it, tap ••• first.'], [PLUS, 'Tap “Add to Home Screen”', 'Scroll down the list. If it isn’t there, tap View More. Then tap Add.', SHEETPIC], open];
+  const isteps = isIOS() ? steps : installEvt ? null : [['⋮', 'Tap the menu', 'The three dots at the top right of the screen.'], [PLUS, 'Tap “Add to Home screen” or “Install app”', 'Then tap Add or Install.'], open];
   $('#app').innerHTML = `<div class="auth gate">${langTog() ? `<div class="gatelang">${langTog()}</div>` : ''}<div class="auth-box"><div class="logo">${I.heart}</div>
     <h1>${done ? 'Now open Care Log from your home screen.' : 'First, put Care Log on your phone.'}</h1>
     <p class="lede">${done ? 'Look for the blue heart. You can close this page.' : 'It takes a moment. After that it opens like any other app.'}</p>
-    ${done ? '' : steps ? `<ol class="isteps">${steps.map(([ic, b, sm, pic]) => `<li><span class="ibig">${ic}</span><div><b>${b}</b><small>${sm}</small></div></li>${pic ? `<li class="picrow">${pic}</li>` : ''}`).join('')}</ol>`
+    ${done ? '' : isteps ? `<ol class="isteps">${isteps.map(([ic, b, sm, pic]) => `<li><span class="ibig">${ic}</span><div><b>${b}</b><small>${sm}</small></div></li>${pic ? `<li class="picrow">${pic}</li>` : ''}`).join('')}</ol>${isIOS() && inApp ? '<div class="actions"><button class="btn big wide" data-act="gatecopy">Copy link</button></div>' : isIOS() ? '<p class="hint gatehelp">Don’t see these buttons? This page may be open inside another app. Open it in Safari instead.</p>' : ''}`
       : '<div class="actions"><button class="btn big wide" data-act="gateadd">Add to my phone</button></div>'}</div></div>`;
 }
 async function gateAdd() {
@@ -1128,7 +1140,7 @@ async function vTeam() {
   const [us, inv] = await Promise.all([api('users'), api('invites')]);
   S.data.users = us.users; S.data.invites = inv.invites;
   const own = S.me.isOwner;
-  const row = (u) => `<button class="item" data-act="edituser" data-id="${esc(u.id)}"><span class="avatar" style="background:${u.active ? colorOf(u.id) : 'var(--ink3)'}">${esc(initials(u.name))}</span><div class="main"><div class="t">${esc(u.name)}${u.id === S.me.id ? ' (you)' : ''}</div><div class="s">${u.role === 'aide' ? '' : esc(ROLE_LABEL[u.role] || '') + (u.works ? ' · works shifts' : '') + ' · '}${esc(u.username)}${u.phone ? ' · ' + esc(u.phone) : ''}</div></div>${isWorker(u) ? `<div class="r">${u.rate ? money(u.rate) + '/hr' : '<span class="s">No rate set</span>'}</div>` : ''}${I.chev}</button>`;
+  const row = (u) => `<button class="item" data-act="edituser" data-id="${esc(u.id)}"><span class="avatar" style="background:${u.active ? colorOf(u.id) : 'var(--ink3)'}">${esc(initials(u.name))}</span><div class="main"><div class="t">${esc(u.name)}${u.id === S.me.id ? ' (you)' : ''}</div><div class="s">${u.role === 'aide' ? '' : esc(ROLE_LABEL[u.role] || '') + (u.works ? ' · works shifts' : '') + ' · '}${esc(u.username)}${u.phone ? ' · ' + esc(u.phone) : ''}</div>${own && u.id !== S.me.id && u.active ? `<div class="s live${u.app ? ' on' : ''}">${u.app ? '● Has the app' + (u.seen_at ? ' · last used ' + esc(when(u.seen_at)) : '') : '○ Hasn’t added the app yet'}</div>` : ''}</div>${isWorker(u) ? `<div class="r">${u.rate ? money(u.rate) + '/hr' : '<span class="s">No rate set</span>'}</div>` : ''}${I.chev}</button>`;
   const aides = us.users.filter((u) => u.active && (u.role === 'aide' || (!own && u.role === 'admin' && u.works))), fam = us.users.filter((u) => u.active && u.role !== 'aide'), off = us.users.filter((u) => !u.active && (own || u.role === 'aide'));
   const invites = inv.invites.map((x) => `<div class="item"><span class="avatar" style="background:var(--ink3)">${esc(initials(x.name))}</span><div class="main"><div class="t">${esc(x.name)}</div><div class="s">Invited ${esc(when(x.created))}${x.email ? ' · ' + esc(x.email) : ''}${x.phone ? ' · ' + esc(x.phone) : ''}</div></div><button class="link" data-act="delinvite" data-id="${esc(x.id)}">Cancel</button></div>`).join('');
   const btns = `<div class="row-btns">${own ? '<button class="btn gray" data-act="adduser">Add family</button>' : ''}<button class="btn" data-act="invite">Invite someone</button></div>`;
@@ -1453,6 +1465,7 @@ const A = {
       <div class="actions"><button class="btn big wide">Repeat</button>${x.series ? `<button type="button" class="btn gray" data-act="planstop" data-id="${esc(x.id)}">Stop repeating</button>` : ''}</div></form>`);
   },
   planstop: async (b) => { const r = await api('shifts/' + encodeURIComponent(b.dataset.id) + '?future=1', 'DELETE'); closeSheet(); toast(r.removed ? `Removed ${r.removed} later shift${r.removed > 1 ? 's' : ''}` : 'Stopped'); refresh(); },
+  gatecopy: async (b) => { try { await navigator.clipboard.writeText(location.href); b.textContent = 'Copied. Now open Safari and paste it.'; } catch (e) { b.textContent = location.href; } },
   planadd: (b) => { S.planExtra[b.dataset.date] = true; refresh(); },
   addvisit: (b) => visitForm(b.dataset.name || 'Ken'),
   addevent: () => eventForm(),
@@ -1609,7 +1622,9 @@ document.addEventListener('submit', async (e) => {
 /* ---------- boot ---------- */
 function setSettings(m) { S.settings = { summaryEmail: m.summaryEmail || '', alertEmail: m.alertEmail || '', emailCc: m.emailCc || '', emailReady: !!m.emailReady }; }
 async function loadColors() { try { S.people = (await api('people')).people; S.colors = Object.fromEntries(S.people.map((u) => [u.id, u.color])); } catch (e) { /* hashed colors still work */ } }
-async function start() { lsSet('cl_lang', curLang()); setDir(); if (mustInstall()) return showGate(); await loadColors(); pushSync(); if (S.me.role === 'owner') { S.owner = true; S.viewAs = ''; try { S.pv = (await api('users')).users.filter((u) => u.active && u.role !== 'owner'); } catch (e) { S.pv = []; } if (!S.pv.some((u) => u.role === 'helper')) S.pv.push({ id: 'preview-helper', name: 'Eva (preview)', role: 'helper' }); } shell(); await go(location.hash.slice(1)); if (!S.me.guided && S.me.role !== 'owner') showGuide(0); }
+let seenT = 0; const checkIn = () => { if (!S.me || S.viewAs || Date.now() - seenT < 6e5) return; seenT = Date.now(); api('seen', 'POST', { app: isApp() }).catch(() => {}); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkIn(); });
+async function start() { lsSet('cl_lang', curLang()); setDir(); checkIn(); if (mustInstall()) return showGate(); await loadColors(); pushSync(); if (S.me.role === 'owner') { S.owner = true; S.viewAs = ''; try { S.pv = (await api('users')).users.filter((u) => u.active && u.role !== 'owner'); } catch (e) { S.pv = []; } if (!S.pv.some((u) => u.role === 'helper')) S.pv.push({ id: 'preview-helper', name: 'Eva (preview)', role: 'helper' }); } shell(); await go(location.hash.slice(1)); if (!S.me.guided && S.me.role !== 'owner') showGuide(0); }
 function showJoin(tok, inv) {
   document.title = 'Join · Care Log';
   authShell(`<h1>Welcome, ${esc(inv.name.split(' ')[0])}.</h1><p class="lede">Your username is your name. Just choose a password.</p>
@@ -1626,6 +1641,7 @@ ${langPills(curLang(), 'setlang')}`);
       history.replaceState(null, '', '/' + location.hash);
       if (isApp()) await fetch('/api/carryin', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ k: qk }) }).catch(() => {});
     }
+    if (new URLSearchParams(location.search).has('installtest')) { S.title = 'Care Log'; S.me = null; return renderGate(); }
     const jm = location.pathname.match(/^\/join\/([a-f0-9]{48})$/);
     if (jm) {
       try { const inv = await api('invite/' + jm[1]); S.title = inv.title; if (!lsGet('cl_lang')) { lsSet('cl_lang', inv.lang || 'en'); setDir(); }; return showJoin(jm[1], inv); }

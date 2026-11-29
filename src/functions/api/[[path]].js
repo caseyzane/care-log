@@ -50,7 +50,7 @@ const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY
   "CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT DEFAULT 'Appointment', date TEXT NOT NULL, time TEXT DEFAULT '', place TEXT DEFAULT '', note TEXT DEFAULT '', created TEXT, created_by TEXT)", 'ALTER TABLE users ADD COLUMN guided INTEGER DEFAULT 0',
   "ALTER TABLE users ADD COLUMN lang TEXT DEFAULT 'en'", "ALTER TABLE invites ADD COLUMN lang TEXT DEFAULT 'en'",
   'CREATE TABLE IF NOT EXISTS tr_cache (k TEXT PRIMARY KEY, out TEXT NOT NULL, at TEXT)', "ALTER TABLE invites ADD COLUMN role TEXT DEFAULT 'aide'", "ALTER TABLE chat ADD COLUMN edited TEXT DEFAULT ''", 'ALTER TABLE chat ADD COLUMN inc_helpers INTEGER DEFAULT 0'
-, 'ALTER TABLE shifts ADD COLUMN next_day INTEGER DEFAULT 0', "ALTER TABLE shifts ADD COLUMN series TEXT DEFAULT ''"];
+, 'ALTER TABLE shifts ADD COLUMN next_day INTEGER DEFAULT 0', "ALTER TABLE shifts ADD COLUMN series TEXT DEFAULT ''", "ALTER TABLE users ADD COLUMN app_at TEXT DEFAULT ''", "ALTER TABLE users ADD COLUMN seen_at TEXT DEFAULT ''"];
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
@@ -537,7 +537,7 @@ async function route(req, db, p, url, env, ctx) {
       : await db.prepare('SELECT * FROM users WHERE id = ?').bind(viewAs).first();
     if (t) {
       // Casey can work in anyone's version (schedule, hours, receipts, approvals), but never speaks or signs in as them
-      const personal = ['POST chat', 'PATCH chat', 'POST notes', 'POST pushsub', 'POST pushtest', 'POST lang', 'POST guided', 'POST password', 'POST logout', 'POST carry', 'POST carryin'];
+      const personal = ['POST seen', 'POST chat', 'PATCH chat', 'POST notes', 'POST pushsub', 'POST pushtest', 'POST lang', 'POST guided', 'POST password', 'POST logout', 'POST carry', 'POST carryin'];
       if (req.method !== 'GET' && (t.id === 'preview-helper' || personal.includes(key))) fail(403, key.includes('chat') || key === 'POST notes' ? 'Messages can’t be sent as someone else. Switch back to Me to write.' : 'Switch back to Me for that.');
       me = t;
     }
@@ -576,8 +576,16 @@ async function route(req, db, p, url, env, ctx) {
       return json({ ok: true });
     }
 
-    case 'GET users': adminOnly();
-      return json({ users: (await all(db.prepare('SELECT * FROM users ORDER BY active DESC, role DESC, name'))).map(see) });
+    case 'GET users': adminOnly(); {
+      // Casey sees who has the app on their phone (opened from the home screen, or turned on notifications, which needs the app) and when they last used it
+      const pushed = isOwner ? new Set((await all(db.prepare('SELECT DISTINCT user_id FROM push_subs'))).map((r) => r.user_id)) : new Set();
+      return json({ users: (await all(db.prepare('SELECT * FROM users ORDER BY active DESC, role DESC, name'))).map((u) => (isOwner ? { ...see(u), app: !!u.app_at || pushed.has(u.id), seen_at: u.seen_at || '' } : see(u))) });
+    }
+    case 'POST seen': { // the app checks in when it opens
+      const now = new Date().toISOString();
+      await db.prepare(b.app ? 'UPDATE users SET seen_at = ?, app_at = ? WHERE id = ?' : 'UPDATE users SET seen_at = ? WHERE id = ?').bind(...(b.app ? [now, now, me.id] : [now, me.id])).run();
+      return json({ ok: true });
+    }
     case 'POST users': {
       need(canTeam, 'Only Josh or Casey can add people.');
       const role = isOwner && ROLES.includes(b.role) && b.role !== 'owner' ? b.role : 'aide';
