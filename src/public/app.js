@@ -64,6 +64,7 @@ const KDS = { Sun: 'კვ', Mon: 'ორშ', Tue: 'სამ', Wed: 'ოთხ
 const KM = { January: 'იანვარი', February: 'თებერვალი', March: 'მარტი', April: 'აპრილი', May: 'მაისი', June: 'ივნისი', July: 'ივლისი', August: 'აგვისტო', September: 'სექტემბერი', October: 'ოქტომბერი', November: 'ნოემბერი', December: 'დეკემბერი' };
 const KMS = { Jan: 'იან', Feb: 'თებ', Mar: 'მარ', Apr: 'აპრ', May: 'მაი', Jun: 'ივნ', Jul: 'ივლ', Aug: 'აგვ', Sep: 'სექ', Oct: 'ოქტ', Nov: 'ნოე', Dec: 'დეკ' };
 const KA = {
+  'Who’s next': 'ვინ არის შემდეგი',
   'Scroll for all 24 hours. Tap a block to see it.': 'გადაახვიეთ 24 საათის სანახავად. შეეხეთ ბლოკს სანახავად.',
   'My schedule': 'ჩემი განრიგი',
   // tabs, headings
@@ -807,20 +808,23 @@ const emptyCard = (title, msg) => `<div class="card empty"><b>${title}</b>${msg}
 /* ---------- aide views ---------- */
 async function vShifts() {
   const t = today(), tm = addDays(t, 1);
-  const [sh, wk, td, ev, vi, alerts, chatA] = await Promise.all([api('shifts?from=' + t + '&to=' + addDays(t, 30) + '&user=' + encodeURIComponent(S.me.id)), api('week?week=' + mondayOf(t)), api('todos'), api('events?from=' + tm + '&to=' + addDays(t, 14)), api('visits?from=' + tm), visitBanner(true).catch(() => ''), chatBanner().catch(() => '')]);
+  const aide = S.me.role === 'aide', n0 = new Date();
+  const [sh, wk, td, ev, vi, nx, alerts, chatA] = await Promise.all([api('shifts?from=' + addDays(t, -1) + '&to=' + addDays(t, 30) + '&user=' + encodeURIComponent(S.me.id)), api('week?week=' + mondayOf(t)), api('todos'), api('events?from=' + tm + '&to=' + addDays(t, 14)), api('visits?from=' + tm), api('nextshift?date=' + t + '&time=' + pad(n0.getHours()) + ':' + pad(n0.getMinutes())).catch(() => ({})), visitBanner(true).catch(() => ''), chatBanner().catch(() => '')]);
   S.data.todos = td.todos;
   const h = new Date().getHours(), greet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
   const logged = sumHours(wk.days), todays = wk.days[t];
   const mine = sh.shifts.filter((s) => s.date === t);
+  sh.shifts.sort((a, b) => (a.date + a.t_in).localeCompare(b.date + b.t_in));
   const shiftToday = mine.length
     ? uRow(`You’re working ${mine.map((s) => ts(s.t_in) + '–' + ts(s.t_out)).join(', ')}`, (wk.status.hours_sub ? 'Hours submitted for this week' : todays ? 'Logged ' + fmtH(todays) + ' today' : 'Log today’s hours when you’re done') + (mine.find((s) => s.note) ? ' · ' + ux(mine.find((s) => s.note).note) : ''), 'Hours', ' data-go="hours"')
     : uRow('You’re not working today', fmtH(logged) + ' logged so far this week', 'Hours', ' data-go="hours"');
-  const todayHtml = `<h2 class="sec first">Today</h2><div class="card list today">${shiftToday}${alerts}${chatA}${uRow('Leave a note for the next person', 'It pops up for whoever works next', 'Write', ' data-act="handoff"')}</div>`;
+  const todayHtml = `<h2 class="sec first">Today</h2><div class="card list today">${shiftToday}${alerts}${chatA}</div><h2 class="sec">Who’s next</h2>${nextNoteBox(nx.next)}`;
   const open = td.todos.filter((x) => !x.done_at), done = td.todos.filter((x) => x.done_at);
   const ad = S.me.canSchedule;
   const todos = ad ? `<h2 class="sec">To-do</h2><button class="btn gray addtd" data-act="addtodo">Add to-do</button>` + (td.todos.length ? `<div class="card list">${open.map((x) => todoRow(x, true)).join('')}${done.map((x) => todoRow(x, true)).join('')}</div>` : '')
     : td.todos.length ? `<h2 class="sec">To-do</h2><div class="card list">${open.map((x) => todoRow(x, false)).join('')}${done.map((x) => todoRow(x, false)).join('')}</div>` : '';
-  const coming = comingUp(ev.events, vi.visits.filter((v) => v.date <= addDays(t, 14)));
+  const evs = aide ? ev.events.filter((e) => duringMine(sh.shifts, e.date, e.time)) : ev.events, vis = vi.visits.filter((v) => v.date <= addDays(t, 14) && (!aide || duringMine(sh.shifts, v.date, v.time)));
+  const coming = comingUp(evs, vis);
   const list = sh.shifts.filter((s) => s.date > t), days = [...new Set(list.map((s) => s.date))];
   const shifts = list.length ? `<div class="card list">${days.map((d, i) => list.filter((s) => s.date === d).map((s) => `<div class="item${i === 0 ? ' first' : ''}">${datebox(d)}<div class="main"><div class="t">${esc(relDay(d) === 'Tomorrow' ? 'Tomorrow' : dayName(d))}, ${ts(s.t_in)}–${ts(s.t_out)}</div>${s.note ? `<div class="s">${ux(s.note)}</div>` : ''}</div></div>`).join('')).join('')}</div>`
     : emptyCard('No more shifts scheduled.', S.me.canSchedule ? 'Add yourself on Make schedule and your shifts show up here.' : 'When Keighly adds your shifts, they’ll show up here.');
@@ -1141,13 +1145,22 @@ function toChips0() {
   const people = (S.data.chatPeople || []).filter((u) => u.id !== S.me.id && u.role !== 'owner'); // Casey oversees; nobody writes to him directly
   return `<div class="tochips" role="group" aria-label="Send to"><span class="tl">To</span><button type="button" class="tc${S.chatTo.length ? '' : ' on'}" data-act="chatto" data-id="">Everyone</button>${people.map((u) => `<button type="button" class="tc${S.chatTo.includes(u.id) ? ' on' : ''}" data-act="chatto" data-id="${esc(u.id)}">${esc(u.name.split(' ')[0])}</button>`).join('')}</div>`;
 }
+function nextNoteBox(next) {
+  const nf = next ? esc(next.name.split(' ')[0]) : '';
+  return next
+    ? `<form class="card nextnote" data-form="handoff"><label for="nnbody"><b>Note for ${nf}</b><span>${nf} is on next: ${esc(relDay(next.date) === 'Today' ? 'today' : relDay(next.date) === 'Tomorrow' ? 'tomorrow' : dayName(next.date))} at ${ts(next.t_in)}</span></label><textarea id="nnbody" name="body" rows="2" maxlength="4000" placeholder="What should ${nf} know?"></textarea>${photoField()}<p class="err" id="err"></p><div class="actions"><button class="btn">Send to ${nf}</button></div></form>`
+    : `<div class="card nextnote"><b>Note for the next person</b><span>Nobody else is on the schedule yet.</span></div>`;
+}
+// does this appointment or visit happen while this aide is working? (overnight shifts count into the next morning)
+const duringMine = (shifts, date, time) => shifts.some((s) => {
+  const over = s.t_out <= s.t_in;
+  if (s.date === date) return !time || (time >= s.t_in && (over || time < s.t_out));
+  return over && addDays(s.date, 1) === date && (!time || time < s.t_out);
+});
 async function vChat() {
   const n = new Date(), worker = isWorker(S.me);
   const [d, pp, nx] = await Promise.all([api('chat'), api('people'), worker ? api('nextshift?date=' + today() + '&time=' + pad(n.getHours()) + ':' + pad(n.getMinutes())).catch(() => ({})) : {}]);
-  const next = nx.next, nf = next ? esc(next.name.split(' ')[0]) : '';
-  const noteBox = !worker ? '' : next
-    ? `<form class="card nextnote" data-form="handoff"><label for="nnbody"><b>Note for ${nf}</b><span>${nf} is on next: ${esc(relDay(next.date) === 'Today' ? 'today' : relDay(next.date) === 'Tomorrow' ? 'tomorrow' : dayName(next.date))} at ${ts(next.t_in)}</span></label><textarea id="nnbody" name="body" rows="2" maxlength="4000" placeholder="What should ${nf} know?"></textarea>${photoField()}<p class="err" id="err"></p><div class="actions"><button class="btn">Send to ${nf}</button></div></form>`
-    : `<div class="card nextnote"><b>Note for the next person</b><span>Nobody else is on the schedule yet.</span></div>`;
+  const noteBox = worker ? nextNoteBox(nx.next) : '';
   S.data.chatPeople = pp.people;
   chatLast = d.messages.length ? d.messages[d.messages.length - 1].at : '';
   chatEd = d.messages.reduce((a, m) => (m.edited > a ? m.edited : a), chatLast);
@@ -1407,7 +1420,7 @@ const A = {
   mday: (b) => monthDay(b.dataset.date),
   mweek: (b) => { closeSheet(); S.planW = mondayOf(b.dataset.date); S.schedMode = 'week'; refresh(); },
   gateadd: () => gateAdd(),
-  pview: async (b) => { S.viewAs = b.dataset.id || ''; const m = await api('me'); S.me = m.user; setSettings(m); S.data = {}; shell(); go(''); scrollTo(0, 0); },
+  pview: async (b) => { S.viewAs = b.dataset.id || ''; const m = await api('me'); S.me = m.user; setSettings(m); S.data = {}; setDir(); shell(); go(''); scrollTo(0, 0); },
   noinstall: () => { lsSet('cl_noinstall', String(Date.now())); $('.installbar')?.remove(); },
   gnext: (b) => showGuide(+b.dataset.i),
   handoff: () => { S.notePhoto = ''; handoffForm().catch((e) => toast(e.message)); },
