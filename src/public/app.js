@@ -980,7 +980,7 @@ async function vPlan() {
     // rows stay where they were added while Keighly edits (no jumping around after each save)
     const ord = S.planOrder || (S.planOrder = []), list = sh.shifts.filter((s) => s.date === d);
     // someone still there from the night before (e.g. Sunday night into next Monday) shows at the top of the day
-    const carry = sh.shifts.filter((s) => s.date === addDays(d, -1) && over(s)).map((s) => `<div class="pcarry" style="--pc:${colorOf(s.user_id)}">↳ ${esc(s.user_id === S.me.id ? 'Me' : (s.name || nameOf(s.user_id)).split(' ')[0])} until ${esc(ts(s.t_out))}, from ${esc(dayName(s.date))} night</div>`).join('');
+    const carry = sh.shifts.filter((s) => s.date === addDays(d, -1) && over(s)).map((s) => `<div class="pcarry" style="--pc:${colorOf(s.user_id)}">↳ ${esc(s.user_id === S.me.id ? 'Me' : (s.name || nameOf(s.user_id)).split(' ')[0])} until ${esc(ts(s.t_out))}, from ${esc(dayName(s.date))}</div>`).join('');
     list.forEach((s) => { if (!ord.includes(s.id)) ord.push(s.id); }); list.sort((x, y) => ord.indexOf(x.id) - ord.indexOf(y.id));
     const extras = [...evs.events.filter((e) => e.date === d).map((e) => `<button type="button" class="evlink" data-act="editevent" data-id="${esc(e.id)}">${ux(e.title)}${e.time ? ', ' + t12(e.time) : ''} ›</button>`), ...vs.visits.filter((v) => v.date === d).map((v) => esc(v.name) + ' visiting' + (v.time ? ', ' + t12(v.time) : ''))];
     return `<div class="pday${d === today() ? ' now' : ''}${d < today() ? ' past' : ''}"><div class="phead"><b>${esc(dayName(d))}</b> <span>${esc(MON[parse(d).getMonth()].slice(0, 3))} ${d === today() ? `<i class="pcirc" aria-label="Today">${parse(d).getDate()}</i>` : parse(d).getDate()}</span></div>
