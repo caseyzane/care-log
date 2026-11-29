@@ -64,6 +64,7 @@ const KDS = { Sun: 'კვ', Mon: 'ორშ', Tue: 'სამ', Wed: 'ოთხ
 const KM = { January: 'იანვარი', February: 'თებერვალი', March: 'მარტი', April: 'აპრილი', May: 'მაისი', June: 'ივნისი', July: 'ივლისი', August: 'აგვისტო', September: 'სექტემბერი', October: 'ოქტომბერი', November: 'ნოემბერი', December: 'დეკემბერი' };
 const KMS = { Jan: 'იან', Feb: 'თებ', Mar: 'მარ', Apr: 'აპრ', May: 'მაი', Jun: 'ივნ', Jul: 'ივლ', Aug: 'აგვ', Sep: 'სექ', Oct: 'ოქტ', Nov: 'ნოე', Dec: 'დეკ' };
 const KA = {
+  'My schedule': 'ჩემი განრიგი',
   // tabs, headings
   'Home': 'მთავარი', 'Hours & Expenses': 'საათები და ხარჯები', 'My Hours & Expenses': 'ჩემი საათები და ხარჯები', 'Chat': 'ჩატი',
   'Hours & Expenses.': 'საათები და ხარჯები.', 'My Hours & Expenses.': 'ჩემი საათები და ხარჯები.', 'Hours': 'საათები', 'Expenses': 'ხარჯები',
@@ -856,7 +857,7 @@ const viewOnly = () => S.me.role === 'aide' || S.me.role === 'helper';
 async function vPay() {
   if (S.me.role === 'helper') return vReceipts();
   if (S.me.role === 'aide') {
-    const seg = `<div class="seg2 hourstog" role="tablist" aria-label="Show"><button type="button" role="tab" data-act="hoursmode" data-v="hours" aria-selected="${S.hoursMode !== 'sched'}">Hours & Expenses</button><button type="button" role="tab" data-act="hoursmode" data-v="sched" aria-selected="${S.hoursMode === 'sched'}">Schedule</button></div>`;
+    const seg = `<div class="seg2 hourstog" role="tablist" aria-label="Show"><button type="button" role="tab" data-act="hoursmode" data-v="hours" aria-selected="${S.hoursMode !== 'sched'}">Hours & Expenses</button><button type="button" role="tab" data-act="hoursmode" data-v="sched" aria-selected="${S.hoursMode === 'sched'}">My schedule</button></div>`;
     if (S.hoursMode === 'sched') return seg + await schedView();
     return seg + await vPay0();
   }
@@ -952,7 +953,7 @@ async function schedView() { const m = schedModeNow(); return schedTog() + (m ==
 /* Week as a calendar grid, like Google Calendar: days across, hours down, a block per shift in that person's color */
 async function vGrid(one) {
   const w = one ? (S.gridD || (S.gridD = today())) : S.gridW || (S.gridW = mondayOf(today())), end = one ? w : addDays(w, 6);
-  const [sh, vs, evs] = await Promise.all([api('shifts?team=1&from=' + addDays(w, -1) + '&to=' + end), api('visits?from=' + w), api('events?from=' + w + '&to=' + end)]);
+  const [sh, vs, evs] = await Promise.all([api('shifts?team=1&from=' + addDays(w, -1) + '&to=' + end).then(mineOnly), api('visits?from=' + w), api('events?from=' + w + '&to=' + end)]);
   const visits = vs.visits.filter((v) => v.date <= end);
   S.data.events = evs.events; S.data.visits = visits; S.data.gridShifts = sh.shifts;
   const mins = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0); };
@@ -988,12 +989,14 @@ async function vGrid(one) {
     ${legend(people)}<p class="hint mhint">Tap a block to see it.</p>`;
 }
 
-const legend = (people) => people.length ? `<div class="legend">${people.map((u) => `<span><i style="background:${colorOf(u.id)}"></i>${esc(u.id === S.me.id ? 'Me' : u.name.split(' ')[0])}</span>`).join('')}</div>` : '';
+// aides only see their own shifts ("My schedule"); everyone else sees the whole team
+const mineOnly = (r) => (S.me.role === 'aide' ? { ...r, shifts: r.shifts.filter((x) => x.user_id === S.me.id) } : r);
+const legend = (people) => people.length && S.me.role !== 'aide' ? `<div class="legend">${people.map((u) => `<span><i style="background:${colorOf(u.id)}"></i>${esc(u.id === S.me.id ? 'Me' : u.name.split(' ')[0])}</span>`).join('')}</div>` : '';
 const shortT = (t) => { const [h, m] = t.split(':').map(Number); return (h % 12 || 12) + (m ? ':' + pad(m) : ''); };
 async function vMonth() {
   const m0 = S.monthOf || (S.monthOf = today().slice(0, 7) + '-01'), d0 = parse(m0);
   const first = mondayOf(m0), lastDay = new Date(d0.getFullYear(), d0.getMonth() + 1, 0), last = addDays(mondayOf(ymd(lastDay)), 6);
-  const [sh, vs, evs] = await Promise.all([api('shifts?team=1&from=' + first + '&to=' + last), api('visits?from=' + first), api('events?from=' + first + '&to=' + last)]);
+  const [sh, vs, evs] = await Promise.all([api('shifts?team=1&from=' + first + '&to=' + last).then(mineOnly), api('visits?from=' + first), api('events?from=' + first + '&to=' + last)]);
   const visits = vs.visits.filter((v) => v.date <= last);
   S.data.month = { shifts: sh.shifts, visits, events: evs.events };
   const ids = [...new Set(sh.shifts.map((s) => s.user_id))], people = (S.people || []).filter((u) => ids.includes(u.id));
