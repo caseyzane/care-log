@@ -611,8 +611,10 @@ const over = (s) => !!s.next_day || s.t_out <= s.t_in;
 const hm = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0); };
 // hours dropdown: half-hour steps up to 48 (overnight and double shifts); the scheduled amount is marked
 const hrsOpts = (v, planned) => { const cur = Number(v) || 0; let o = `<option value=""${cur ? '' : ' selected'}>Pick hours</option>`;
-  for (let h = 0.5; h <= 48; h += 0.5) o += `<option value="${h}"${h === cur ? ' selected' : ''}>${h} hrs${h === planned ? ' (scheduled)' : ''}</option>`;
-  if (cur && cur * 2 !== Math.round(cur * 2)) o += `<option value="${cur}" selected>${cur} hrs</option>`; return o; };
+  // 4 hours less to 4 hours more than the scheduled shift
+  const lo = planned ? Math.max(0.5, planned - 4) : 0.5, hi = planned ? Math.min(48, planned + 4) : 12;
+  for (let h = lo; h <= hi; h += 0.5) o += `<option value="${h}"${h === cur ? ' selected' : ''}>${h} hrs${h === planned ? ' (scheduled)' : ''}</option>`;
+  if (cur && (cur * 2 !== Math.round(cur * 2) || cur < lo || cur > hi)) o += `<option value="${cur}" selected>${cur} hrs</option>`; return o; };
 const shiftHrs = (s) => (hm(s.t_out) - hm(s.t_in) + (over(s) ? 1440 : 0)) / 60;
 const nextTag = (s) => (over(s) && s.t_out >= s.t_in ? ' next day' : '');
 /* one look for every update: a sentence, a short line under it, and one thing to tap */
@@ -961,7 +963,7 @@ const toOpts = (from, v) => TIMES.filter((t) => t > from).map((t) => `<option va
 const tOpts = (v) => TIMES.map((t) => `<option value="${t}"${t === v ? ' selected' : ''}>${t === '00:00' ? 'Midnight' : t === '12:00' ? 'Noon' : t12(t).replace(':00', '')}</option>`).join('');
 async function vPlan() {
   const w = S.planW || (S.planW = mondayOf(today())), end = addDays(w, 6);
-  const [sh, us, vs, evs, ss] = await Promise.all([api('shifts?from=' + w + '&to=' + end), api('users'), api('visits?from=' + w), api('events?from=' + w + '&to=' + end), api('schedstatus?week=' + w)]);
+  const [sh, us, vs, evs, ss] = await Promise.all([api('shifts?from=' + addDays(w, -1) + '&to=' + end), api('users'), api('visits?from=' + w), api('events?from=' + w + '&to=' + end), api('schedstatus?week=' + w)]);
   S.data.users = us.users; S.data.events = evs.events; S.data.visits = vs.visits; S.data.shifts = sh.shifts;
   const lock = !!ss.submitted, dis = lock ? ' disabled' : '';
   const people = us.users.filter((u) => u.active && isWorker(u));
@@ -977,10 +979,12 @@ async function vPlan() {
   const days = Array.from({ length: 7 }, (_, i) => addDays(w, i)).map((d) => {
     // rows stay where they were added while Keighly edits (no jumping around after each save)
     const ord = S.planOrder || (S.planOrder = []), list = sh.shifts.filter((s) => s.date === d);
+    // someone still there from the night before (e.g. Sunday night into next Monday) shows at the top of the day
+    const carry = sh.shifts.filter((s) => s.date === addDays(d, -1) && over(s)).map((s) => `<div class="pcarry" style="--pc:${colorOf(s.user_id)}">↳ ${esc(s.user_id === S.me.id ? 'Me' : (s.name || nameOf(s.user_id)).split(' ')[0])} until ${esc(ts(s.t_out))}, from ${esc(dayName(s.date))} night</div>`).join('');
     list.forEach((s) => { if (!ord.includes(s.id)) ord.push(s.id); }); list.sort((x, y) => ord.indexOf(x.id) - ord.indexOf(y.id));
     const extras = [...evs.events.filter((e) => e.date === d).map((e) => `<button type="button" class="evlink" data-act="editevent" data-id="${esc(e.id)}">${ux(e.title)}${e.time ? ', ' + t12(e.time) : ''} ›</button>`), ...vs.visits.filter((v) => v.date === d).map((v) => esc(v.name) + ' visiting' + (v.time ? ', ' + t12(v.time) : ''))];
     return `<div class="pday${d === today() ? ' now' : ''}${d < today() ? ' past' : ''}"><div class="phead"><b>${esc(dayName(d))}</b> <span>${esc(MON[parse(d).getMonth()].slice(0, 3))} ${d === today() ? `<i class="pcirc" aria-label="Today">${parse(d).getDate()}</i>` : parse(d).getDate()}</span></div>
-      ${extras.length ? `<div class="pextra">${extras.join(' · ')}</div>` : ''}
+      ${extras.length ? `<div class="pextra">${extras.join(' · ')}</div>` : ''}${carry}
       ${list.map((s) => row(d, s)).join('')}${(def = defFor(list), '')}${lock ? (list.length ? '' : '<div class="pnone">Nobody</div>') : !list.length || S.planExtra[d] ? row(d, null) : `<button class="padd" data-act="planadd" data-date="${d}">+ Add someone</button>`}</div>`;
   }).join('');
   const thisW = mondayOf(today()), label = w === thisW ? 'This week' : w === addDays(thisW, 7) ? 'Next week' : MON[parse(w).getMonth()].slice(0, 3) + ' ' + parse(w).getDate() + ' – ' + MON[parse(end).getMonth()].slice(0, 3) + ' ' + parse(end).getDate();

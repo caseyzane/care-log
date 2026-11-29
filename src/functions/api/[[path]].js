@@ -661,11 +661,13 @@ async function route(req, db, p, url, env, ctx) {
       const uid = who(b.user_id);
       if (!isDate(b.date)) bad('Pick a date.');
       if ((await weekStatus(db, uid, monday(b.date))).hours_sub && uid === me.id) fail(409, 'This week’s hours are already submitted. Tap “Make changes” first.');
-      const scheduled = await db.prepare('SELECT 1 FROM shifts WHERE user_id = ? AND date = ?').bind(uid, b.date).first();
+      const dayShifts = await all(db.prepare('SELECT t_in, t_out, next_day FROM shifts WHERE user_id = ? AND date = ?').bind(uid, b.date)), scheduled = dayShifts.length > 0;
+      const mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5), planned = dayShifts.reduce((a, s) => a + (mm(s.t_out) - mm(s.t_in) + (s.next_day || s.t_out <= s.t_in ? 1440 : 0)) / 60, 0);
       const raw = String(b.hrs ?? '').trim();
       const hrs = raw === '' ? 0 : Math.round(Number(raw) * 100) / 100;
       if (!(hrs >= 0 && hrs <= 48)) bad('Hours for one shift must be between 0 and 48.'); // overnight and double shifts are logged on the day they start
       if (hrs && !scheduled && uid === me.id) fail(409, 'You can only log hours on days you’re scheduled. Ask Keighly to add the shift.');
+      if (hrs && uid === me.id && R === 'aide' && (hrs < planned - 4 || hrs > planned + 4)) bad(`Pick between ${Math.max(0.5, planned - 4)} and ${planned + 4} hours for this shift. For anything else, ask Keighly.`);
       if (!hrs) await db.prepare('DELETE FROM hours WHERE user_id = ? AND date = ?').bind(uid, b.date).run();
       else await db.prepare('INSERT INTO hours (user_id, date, hrs) VALUES (?, ?, ?) ON CONFLICT (user_id, date) DO UPDATE SET hrs = excluded.hrs').bind(uid, b.date, hrs).run();
       return json({ ok: true, hrs });
