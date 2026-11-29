@@ -576,4 +576,7 @@ html[dir=rtl] .item .amt, html[dir=rtl] .mnav .btn { direction: ltr; }
 html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direction: ltr; }
 
 /* the calendar box holds all 24 hours and scrolls on its own */
-.gscroll { max-height: 62vh; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+
+
+/* compact rows so all 24 hours fit; short blocks keep just the name */
+.grid7:not(.one) .gblk span { font-size: 10px; }

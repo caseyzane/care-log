@@ -972,8 +972,7 @@ async function vGrid(one) {
   for (const e of evs.events) if (e.time) { const a = mins(e.time); items.push({ k: 'event', id: e.id, date: e.date, a, b: a + 60, color: '#3a3a3c', label: e.title, sub: ap(e.time) }); }
   for (const v of visits) if (v.time) { const a = mins(v.time); items.push({ k: 'visit', id: v.id, date: v.date, a, b: a + 60, color: 'var(--orange)', label: v.name, sub: ap(v.time) }); }
   const allDay = [...evs.events.filter((e) => !e.time).map((e) => ({ k: 'event', id: e.id, date: e.date, label: e.title })), ...visits.filter((v) => !v.time).map((v) => ({ k: 'visit', id: v.id, date: v.date, label: v.name + ' visiting' }))];
-  const h0 = 0, h1 = 24, H = 46; // round-the-clock care: always the full day; the box scrolls to the morning (or to now)
-  setTimeout(() => { const g = $('.gscroll'); if (g && !g.__s) { g.__s = 1; const key = w + (one ? 'd' : 'w'), td0 = days.includes(td), at = td0 ? Math.max(0, nowMin / 60 - 2) : Math.min(7, ...items.filter((x) => days.includes(x.date) && x.a > 0).map((x) => x.a / 60), 24); g.scrollTop = S.gKey === key ? S.gTop : at * H; S.gKey = key; S.gTop = g.scrollTop; g.onscroll = () => { S.gTop = g.scrollTop; }; } }, 0);
+  const h0 = 0, h1 = 24, H = one ? 40 : 30; // round-the-clock care: the whole day, scrolling with the page (no box inside a box)
   const days = one ? [w] : [...Array(7)].map((_, i) => addDays(w, i));
   const col = (d) => {
     // shifts share the column side by side only where they overlap; appointments and visits sit on top, on the right
@@ -992,7 +991,7 @@ async function vGrid(one) {
     ${allDay.length ? `<div class="gall"><span></span>${days.map((d) => `<span>${allDay.filter((x) => x.date === d).map((x) => `<button type="button" class="gpill" data-act="gopen" data-k="${x.k}" data-id="${esc(x.id)}">${x.k === 'event' ? ux(x.label) : esc(x.label)}</button>`).join('')}</span>`).join('')}</div>` : ''}
     <div class="gscroll"><div class="gbody" style="height:${(h1 - h0) * H}px"><div class="gtimes">${[...Array(h1 - h0)].map((_, i) => `<span style="top:${i * H}px">${i ? shortT(pad(h0 + i) + ':00') + ((h0 + i) < 12 ? 'a' : 'p') : ''}</span>`).join('')}</div>
     ${days.map((d) => `<div class="gcol${d === td ? ' today' : ''}">${d === td && nowMin >= h0 * 60 && nowMin <= h1 * 60 ? `<div class="gnow" style="top:${(nowMin - h0 * 60) / 60 * H}px"></div>` : ''}${col(d)}</div>`).join('')}</div></div></div>
-    ${legend(people)}<p class="hint mhint">Scroll for all 24 hours. Tap a block to see it.</p>`;
+    ${legend(people)}<p class="hint mhint">Tap a block to see it.</p>`;
 }
 
 // aides only see their own shifts ("My schedule"); everyone else sees the whole team
