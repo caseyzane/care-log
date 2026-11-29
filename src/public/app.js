@@ -957,7 +957,7 @@ async function vPlan() {
   const row = (d, s) => `<div class="prow${s ? ' has' : ''}" style="--pc:${s ? colorOf(s.user_id) : 'transparent'}" data-date="${d}" data-sid="${s ? esc(s.id) : ''}" data-note="${s ? esc(s.note || '') : ''}">
     <select data-pl aria-label="Who"${dis}>${pOpts(s ? s.user_id : '')}</select>
     <select data-pl aria-label="From"${s && !lock ? '' : ' disabled'}>${tOpts(s ? s.t_in : def.a)}</select>
-    <select data-pl aria-label="To"${s && !lock ? '' : ' disabled'}>${toOpts(s ? s.t_in : def.a, s ? s.t_out + (over(s) ? '+' : '') : def.b)}</select></div>`;
+    <select data-pl aria-label="To"${s && !lock ? '' : ' disabled'}>${toOpts(s ? s.t_in : def.a, s ? s.t_out + (over(s) ? '+' : '') : def.b)}</select>${s && !lock ? `<button type="button" class="prep" data-act="planrepeat" data-id="${esc(s.id)}">↻ Repeat weekly</button>` : ''}</div>`;
   S.planExtra = S.planExtra || {};
   const days = Array.from({ length: 7 }, (_, i) => addDays(w, i)).map((d) => {
     // rows stay where they were added while Keighly edits (no jumping around after each save)
@@ -1425,6 +1425,18 @@ const A = {
   planw: (b) => { S.planW = addDays(S.planW || mondayOf(today()), Number(b.dataset.n)); S.planExtra = {}; go('schedule'); },
   schedsubmit: async () => { const r = await api('schedstatus', 'POST', { week: S.planW, submitted: true }); textSheet({ ...r, message: '' }); refresh(); },
   schedreopen: async () => { await api('schedstatus', 'POST', { week: S.planW, submitted: false }); toast('You can change the schedule now'); refresh(); },
+  planrepeat: (b) => {
+    const x = findIn(S.data.shifts, b.dataset.id); if (!x) return;
+    const nm = (x.name || nameOf(x.user_id)).split(' ')[0], day = dayName(x.date);
+    sheet(`<h3>Repeat ${esc(nm)}’s shift</h3><p class="lede">${esc(day)}, ${esc(ts(x.t_in))}–${esc(ts(x.t_out) + nextTag(x))}${over(x) && !nextTag(x) ? ' (overnight)' : ''}. Copy it to the same ${esc(day)} in the weeks after this one:</p>
+      <div class="repchips">${[1, 2, 4, 8, 12].map((n) => `<button type="button" class="btn gray" data-act="planrepeatgo" data-id="${esc(x.id)}" data-n="${n}">${n === 1 ? 'Next week' : n + ' weeks'}</button>`).join('')}</div>
+      <p class="hint">Weeks that already have this shift are skipped. You can still change or remove any week afterward.</p>`);
+  },
+  planrepeatgo: async (b) => {
+    const x = findIn(S.data.shifts, b.dataset.id); if (!x) return;
+    const r = await api('shifts', 'POST', { user_id: x.user_id, date: addDays(x.date, 7), t_in: x.t_in, t_out: x.t_out, next_day: over(x) ? 1 : 0, note: x.note || '', repeat: +b.dataset.n });
+    closeSheet(); toast(r.added ? `Added to ${r.added} more week${r.added > 1 ? 's' : ''}` : 'Those weeks already have it'); refresh();
+  },
   planadd: (b) => { S.planExtra[b.dataset.date] = true; refresh(); },
   addvisit: (b) => visitForm(b.dataset.name || 'Ken'),
   addevent: () => eventForm(),

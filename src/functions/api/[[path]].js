@@ -622,10 +622,13 @@ async function route(req, db, p, url, env, ctx) {
       if (!isTime(b.t_in) || !isTime(b.t_out)) bad('Enter a start and end time.');
       const reps = Math.max(1, Math.min(12, parseInt(b.repeat) || 1));
       const nd = b.next_day || b.t_out <= b.t_in ? 1 : 0; // ends the next morning (or later, like a 10am-11am double)
-      const ids = Array.from({ length: reps }, () => rand(8));
-      await db.batch(ids.map((id, i) => db.prepare('INSERT INTO shifts (id, user_id, date, t_in, t_out, note, next_day) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .bind(id, u.id, addDays(b.date, 7 * i), b.t_in, b.t_out, text(b.note, 200), nd)));
-      return json({ ok: true, added: reps, id: ids[0] });
+      // repeating weekly: skip any week where this person already has the same start time that day
+      const dates = Array.from({ length: reps }, (_, i) => addDays(b.date, 7 * i));
+      const have = reps > 1 ? new Set((await all(db.prepare('SELECT date FROM shifts WHERE user_id = ? AND t_in = ? AND date >= ? AND date <= ?').bind(u.id, b.t_in, dates[0], dates[dates.length - 1]))).map((r) => r.date)) : new Set();
+      const todo = dates.filter((d) => !have.has(d)), ids = todo.map(() => rand(8));
+      if (todo.length) await db.batch(todo.map((d, i) => db.prepare('INSERT INTO shifts (id, user_id, date, t_in, t_out, note, next_day) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .bind(ids[i], u.id, d, b.t_in, b.t_out, text(b.note, 200), nd)));
+      return json({ ok: true, added: todo.length, id: ids[0] });
     }
     case 'DELETE shifts': need(canSchedule, 'Only Keighly or Casey can change the schedule.');
       await db.prepare('DELETE FROM shifts WHERE id = ?').bind(p[1] || '').run(); return json({ ok: true });
