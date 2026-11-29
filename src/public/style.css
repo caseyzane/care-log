@@ -598,3 +598,7 @@ html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direc
 /* hours: one-tap scheduled hours, overnight tip */
 .asched { display: inline-block; margin-top: 4px; font-size: 14px; font-weight: 600; }
 .ntip { color: var(--blue) !important; }
+
+/* hours dropdown */
+.hsel select { min-height: 46px; min-width: 132px; font-size: 16px; font-weight: 600; border-radius: 10px; padding: 8px 28px 8px 12px; }
+.hsel select:invalid, .hsel select option[value=''] { color: var(--ink2); }

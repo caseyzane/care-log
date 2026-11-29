@@ -64,6 +64,8 @@ const KDS = { Sun: 'კვ', Mon: 'ორშ', Tue: 'სამ', Wed: 'ოთხ
 const KM = { January: 'იანვარი', February: 'თებერვალი', March: 'მარტი', April: 'აპრილი', May: 'მაისი', June: 'ივნისი', July: 'ივლისი', August: 'აგვისტო', September: 'სექტემბერი', October: 'ოქტომბერი', November: 'ნოემბერი', December: 'დეკემბერი' };
 const KMS = { Jan: 'იან', Feb: 'თებ', Mar: 'მარ', Apr: 'აპრ', May: 'მაი', Jun: 'ივნ', Jul: 'ივლ', Aug: 'აგვ', Sep: 'სექ', Oct: 'ოქტ', Nov: 'ნოე', Dec: 'დეკ' };
 const KA = {
+  'Pick your hours': 'აირჩიე საათები', 'For each day you worked, pick the hours from the list. Stayed longer or left early? Pick the real number. It saves by itself.': 'ყოველი სამუშაო დღისთვის აირჩიე საათები სიიდან. დიდხანს დარჩი ან ადრე წახვედი? აირჩიე რეალური რიცხვი. თავისით ინახება.',
+  'Pick the hours you actually worked. More or less than scheduled is fine.': 'აირჩიე, რამდენი საათი რეალურად იმუშავე. დაგეგმილზე მეტი ან ნაკლები არაა პრობლემა.', 'Pick hours': 'აირჩიე საათები',
   'Type the hours you actually worked. More or less than scheduled is fine.': 'ჩაწერე, რამდენი საათი რეალურად იმუშავე. დაგეგმილზე მეტი ან ნაკლები არაა პრობლემა.',
   'Overnight: put all the hours here, on the day it started.': 'ღამის ცვლა: ყველა საათი ჩაწერე აქ, იმ დღეს, როცა დაიწყო.',
   'To everyone': 'ყველას', 'Read by everyone': 'ყველამ წაიკითხა', 'Not read yet': 'ჯერ არ წაუკითხავთ', Read: 'წაკითხულია',
@@ -206,7 +208,7 @@ const KA_P = [
   [/^Choose a username and password for the care log( for (.+))?\.$/, 'აირჩიე მომხმარებლის სახელი და პაროლი მოვლის ჟურნალისთვის.'],
   [/^Hours worked (.+)$/, 'ნამუშევარი საათები: $1'],
 ];
-const KA_W = Object.entries({ ...KD, Today: 'დღეს', Tomorrow: 'ხვალ', Yesterday: 'გუშინ', today: 'დღეს', tomorrow: 'ხვალ', 'Not scheduled': 'არ არის დაგეგმილი', Scheduled: 'განრიგში:', 'next day': 'მეორე დღეს', hrs: 'სთ', 'No receipt': 'ქვითრის გარეშე', 'To buy': 'საყიდელი', 'Groceries': 'საკვები', 'Pharmacy': 'აფთიაქი', 'Transport': 'ტრანსპორტი', 'Household': 'საოჯახო ნივთები', 'Meals': 'კვება', 'Activities': 'აქტივობები', 'Other': 'სხვა', Doctor: 'ექიმი', Therapy: 'თერაპია', Outing: 'გასეირნება', Family: 'ოჯახი', Appointment: 'ვიზიტი' })
+const KA_W = Object.entries({ ...KD, Today: 'დღეს', Tomorrow: 'ხვალ', Yesterday: 'გუშინ', today: 'დღეს', tomorrow: 'ხვალ', 'Not scheduled': 'არ არის დაგეგმილი', Scheduled: 'განრიგში:', 'next day': 'მეორე დღეს', scheduled: 'დაგეგმილი', hrs: 'სთ', 'No receipt': 'ქვითრის გარეშე', 'To buy': 'საყიდელი', 'Groceries': 'საკვები', 'Pharmacy': 'აფთიაქი', 'Transport': 'ტრანსპორტი', 'Household': 'საოჯახო ნივთები', 'Meals': 'კვება', 'Activities': 'აქტივობები', 'Other': 'სხვა', Doctor: 'ექიმი', Therapy: 'თერაპია', Outing: 'გასეირნება', Family: 'ოჯახი', Appointment: 'ვიზიტი' })
   .sort((a, b) => b[0].length - a[0].length).map(([k, v]) => [new RegExp('(^|[^A-Za-z])' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z])', 'g'), v]);
 function kaTok(t) {
   t = t.replace(/\b(\d{1,2})(?::(\d{2}))?\s?(AM|PM)\b/g, (m, h, mm, ap) => ((+h % 12) + (ap === 'PM' ? 12 : 0)) + ':' + (mm || '00'));
@@ -607,6 +609,10 @@ const ts = (t) => t12(t).replace(':00', '');
 // a shift that ends the next day: either the end is earlier than the start (8pm–8am) or it was marked (10am–11am next day)
 const over = (s) => !!s.next_day || s.t_out <= s.t_in;
 const hm = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0); };
+// hours dropdown: half-hour steps up to 48 (overnight and double shifts); the scheduled amount is marked
+const hrsOpts = (v, planned) => { const cur = Number(v) || 0; let o = `<option value=""${cur ? '' : ' selected'}>Pick hours</option>`;
+  for (let h = 0.5; h <= 48; h += 0.5) o += `<option value="${h}"${h === cur ? ' selected' : ''}>${h} hrs${h === planned ? ' (scheduled)' : ''}</option>`;
+  if (cur && cur * 2 !== Math.round(cur * 2)) o += `<option value="${cur}" selected>${cur} hrs</option>`; return o; };
 const shiftHrs = (s) => (hm(s.t_out) - hm(s.t_in) + (over(s) ? 1440 : 0)) / 60;
 const nextTag = (s) => (over(s) && s.t_out >= s.t_in ? ' next day' : '');
 /* one look for every update: a sentence, a short line under it, and one thing to tap */
@@ -633,7 +639,7 @@ async function handoffForm() {
 }
 const G = {
   shifts: [I.today, 'Start at Home', 'Your shift, notes left for you and your to-dos are here. Tap Got it on alerts so the family knows you saw them.'],
-  hours: [I.clock, 'Type your hours', 'Tap the box for each day you worked and type the hours, like 8. It saves by itself.'],
+  hours: [I.clock, 'Pick your hours', 'For each day you worked, pick the hours from the list. Stayed longer or left early? Pick the real number. It saves by itself.'],
   receipts: [I.camera, 'Add a receipt', 'Bought something for Lisina? Tap here and take a photo of the receipt. The amount fills in for you.'],
   friday: [I.check, 'Submit on Friday', 'Every Friday, tap Submit my week. Josh checks it and pays you with Zelle.'],
   handoff: [I.notes, 'Who’s next', 'Your Home page shows who works after you. Before you leave, write them a note here.'],
@@ -668,7 +674,7 @@ const DEMO_AT = { hsend: ['#view', 'beforeend'], hours: ['#view .card.list', 'be
 const TOUR_H = { hsched: ['home', '.schedtog'], hrec: ['home', '[data-act=addexp]', '', 1], hsend: ['home', '[data-act=submit][data-k=exp]', '', 1, '.btn'], hchat: ['chat', 'form[data-form=chat] textarea', 'Thank you! I picked up her medicine.', 1, 'textarea'] };
 const TOUR = {
   shifts: ['shifts', '#view .card.today,#view .card:not(.pushbar)'], mine: ['shifts', '#view .card.today,#view .card:not(.pushbar)'],
-  hours: ['hours', 'input[data-hrs]:not([disabled])', '8', 1, 'input'], receipts: ['hours', '[data-act=addexp]', '', 1, '.addbig'], friday: ['hours', '[data-act=submitweek],[data-act=submit]', '', 1, '.btn'],
+  hours: ['hours', '[data-hrs]:not([disabled])', '', 1, 'select,input'], receipts: ['hours', '[data-act=addexp]', '', 1, '.addbig'], friday: ['hours', '[data-act=submitweek],[data-act=submit]', '', 1, '.btn'],
   mysched: ['schedule', '.grid7'],
   handoff: ['shifts', '.nextnote textarea', 'She ate lunch at 1. Walk at 3.', 1, 'textarea'], chat: ['chat', 'form[data-form=chat] textarea', 'Hi everyone! She’s napping now.', 1, 'textarea'],
   viewsched: ['calendar', '.schedtog'],
@@ -867,8 +873,8 @@ async function vHours(part) {
     const nightTip = on && night && !locked ? `<div class="s ntip">Overnight: put all the hours here, on the day it started.</div>` : '';
     let field;
     if (locked || (!on && !v)) field = `<div class="r${v ? '' : ' s'}">${v ? fmtH(v) : '—'}</div>`;
-    else field = `<label class="hrs"><input type="number" inputmode="decimal" min="0" max="48" step="0.25" data-hrs="${day}" value="${esc(v)}" placeholder="${on ? planned : 0}" aria-label="Hours worked ${esc(longDate(day))}"><span>hrs</span></label>`;
-    return `<div class="item${day === today() ? ' is-today' : ''}${on ? '' : ' off'}"><div class="main"><div class="t">${dayName(day)}${day === today() ? ' <span class="chip">Today</span>' : ''}</div><div class="s">${short(day)} · ${sc}</div>${nightTip}${asSched}</div>${field}</div>`;
+    else field = `<label class="hrs hsel"><select data-hrs="${day}" aria-label="Hours worked ${esc(longDate(day))}">${hrsOpts(v, on ? planned : 0)}</select></label>`;
+    return `<div class="item${day === today() ? ' is-today' : ''}${on ? '' : ' off'}"><div class="main"><div class="t">${dayName(day)}${day === today() ? ' <span class="chip">Today</span>' : ''}</div><div class="s">${short(day)} · ${sc}</div>${nightTip}</div>${field}</div>`;
   }).join('');
   const rate = d.user.rate;
   let action;
@@ -877,7 +883,7 @@ async function vHours(part) {
   else if (locked) action = `<span class="chip wait">Submitted</span><span class="hint">Sent ${esc(when(st.hours_sub))}.</span><button class="link" data-act="unsubmit" data-k="hours">Make changes</button>`;
   else if (sd.length) action = part ? '' : `<button class="btn big" data-act="submit" data-k="hours" id="subhrs" ${total ? '' : 'disabled'}>Submit hours</button><span class="hint">Your hours save as you type. Submit once at the end of the week.</span>`;
   else action = '';
-  const lede = locked ? 'Your hours for the week.' : sd.length ? 'Type the hours you actually worked. More or less than scheduled is fine.' : 'You’re not on the schedule this week, so there’s nothing to log.';
+  const lede = locked ? 'Your hours for the week.' : sd.length ? 'Pick the hours you actually worked. More or less than scheduled is fine.' : 'You’re not on the schedule this week, so there’s nothing to log.';
   return (part ? `<h2 class="sec">Hours</h2><p class="hint plede">${lede}</p>` : hero((S.me.role !== 'aide' ? 'My hours.' : 'Hours.'), lede) + weekNav()) +
     `<div class="stats"><div class="card stat"><div class="l">Total this week</div><div class="n"><span id="htot">${round2(total)}</span> <small>hrs</small></div>${rate ? `<div class="hint" id="hpay" data-rate="${rate}">About ${money(total * rate)} at ${money(rate)}/hr</div>` : ''}</div></div>
     <div class="card list">${rows}</div><div class="actions">${action}</div>`;
