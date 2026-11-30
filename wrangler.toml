@@ -15,7 +15,7 @@ binding = "AI"
 
 # Sunday 8 PM New York time: weekly summary email
 [triggers]
-crons = ["0 1 * * MON"]
+crons = ["0 1 * * MON", "5 * * * *"]
 
 [observability]
 enabled = true

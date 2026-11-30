@@ -50,7 +50,7 @@ const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY
   "CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT DEFAULT 'Appointment', date TEXT NOT NULL, time TEXT DEFAULT '', place TEXT DEFAULT '', note TEXT DEFAULT '', created TEXT, created_by TEXT)", 'ALTER TABLE users ADD COLUMN guided INTEGER DEFAULT 0',
   "ALTER TABLE users ADD COLUMN lang TEXT DEFAULT 'en'", "ALTER TABLE invites ADD COLUMN lang TEXT DEFAULT 'en'",
   'CREATE TABLE IF NOT EXISTS tr_cache (k TEXT PRIMARY KEY, out TEXT NOT NULL, at TEXT)', "ALTER TABLE invites ADD COLUMN role TEXT DEFAULT 'aide'", "ALTER TABLE chat ADD COLUMN edited TEXT DEFAULT ''", 'ALTER TABLE chat ADD COLUMN inc_helpers INTEGER DEFAULT 0'
-, 'ALTER TABLE shifts ADD COLUMN next_day INTEGER DEFAULT 0', "ALTER TABLE shifts ADD COLUMN series TEXT DEFAULT ''", "ALTER TABLE users ADD COLUMN app_at TEXT DEFAULT ''", "ALTER TABLE users ADD COLUMN seen_at TEXT DEFAULT ''"];
+, 'ALTER TABLE shifts ADD COLUMN next_day INTEGER DEFAULT 0', "ALTER TABLE shifts ADD COLUMN series TEXT DEFAULT ''", "ALTER TABLE users ADD COLUMN app_at TEXT DEFAULT ''", "ALTER TABLE users ADD COLUMN seen_at TEXT DEFAULT ''", 'CREATE TABLE IF NOT EXISTS gap_alerts (k TEXT PRIMARY KEY, at TEXT)'];
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
@@ -386,6 +386,39 @@ async function yearlySummary(env, db, y, origin) {
     `<tr><td style="${cell}"><b>Total</b></td><td style="${cell}"><b>${Math.round(t.hours * 100) / 100}</b></td><td style="${cell}"><b>${usd(t.wages)}</b></td><td style="${cell}"><b>${usd(t.expenses)}</b></td><td style="${cell}"><b>${usd(t.paid)}</b></td></tr></table><p style="color:#6e6e73;font-size:13px">Wages use each worker’s current hourly rate.</p>` : '';
   const att = [{ filename: `care-log-${y}-wages.csv`, content: btoa(unescape(encodeURIComponent(csv))) }];
   return sendEmail(env, db, `${y} year-end summary: ${usd(t.wages)} in wages`, lines, origin + '/#week', 'summary_email', null, table, att);
+}
+
+// ---- hourly: warn Keighly and Josh about any time in the next 24 hours with nobody on shift ----
+function nyNow() { // the care team works in New York time
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, min: +p.hour * 60 + +p.minute };
+}
+export async function runGaps(env) {
+  const db = env.DB; await ensureSchema(db);
+  const now = nyNow(), base = now.date, mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  const dayIdx = (d) => Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(base + 'T00:00:00Z')) / 864e5);
+  const rows = await all(db.prepare('SELECT s.date, s.t_in, s.t_out, s.next_day FROM shifts s JOIN users u ON u.id = s.user_id WHERE u.active = 1 AND s.date >= ? AND s.date <= ?').bind(addDays(base, -2), addDays(base, 2)));
+  const iv = rows.map((r) => { const a = dayIdx(r.date) * 1440 + mm(r.t_in); return [a, a + mm(r.t_out) - mm(r.t_in) + (r.next_day || r.t_out <= r.t_in ? 1440 : 0)]; }).sort((x, y) => x[0] - y[0]);
+  const from = now.min, to = now.min + 1440, gaps = []; let at = from;
+  for (const [a, b] of iv) { if (b <= at) continue; if (a > at) gaps.push([at, Math.min(a, to)]); at = Math.max(at, b); if (at >= to) break; }
+  if (at < to) gaps.push([at, to]);
+  const real = gaps.filter(([a, b]) => b - a >= 15 && a < to);
+  if (!real.length) return;
+  const label = (m) => { const d = addDays(base, Math.floor(m / 1440)), t = ((m % 1440) + 1440) % 1440, h = Math.floor(t / 60), mi = t % 60;
+    const day = new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+    return `${day} ${h % 12 || 12}${mi ? ':' + String(mi).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; };
+  const fresh = [];
+  for (const [a, b] of real) { // tell people once per gap
+    const k = `${addDays(base, Math.floor(a / 1440))}@${((a % 1440) + 1440) % 1440}`;
+    if (await db.prepare('SELECT 1 FROM gap_alerts WHERE k = ?').bind(k).first()) continue;
+    await db.prepare('INSERT INTO gap_alerts (k, at) VALUES (?, ?)').bind(k, new Date().toISOString()).run();
+    fresh.push(`${label(a)} – ${label(b).replace(/^\w+ /, (x) => (label(a).startsWith(x) ? '' : x))}`);
+  }
+  await db.prepare('DELETE FROM gap_alerts WHERE at < ?').bind(new Date(Date.now() - 8 * 864e5).toISOString()).run();
+  if (!fresh.length) return;
+  const who = await all(db.prepare("SELECT id FROM users WHERE active = 1 AND role IN ('admin', 'payer')"));
+  const origin = env.SITE_URL || 'https://care-log.caseyzane.workers.dev';
+  await pushTo(db, origin, who.map((u) => ({ user: u.id, title: fresh.length > 1 ? 'Nobody is scheduled for some hours' : 'Nobody is scheduled', body: fresh.slice(0, 3).join(', ') + (fresh.length > 3 ? ` and ${fresh.length - 3} more` : '') + ' (next 24 hours)', url: '/#schedule', tag: 'gap' })));
 }
 
 export async function runWeekly(env) {
