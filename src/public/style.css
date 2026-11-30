@@ -691,3 +691,6 @@ html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direc
 .f3 { right: 4px; top: 40px; }
 .f2 { left: 118px; top: 150px; bottom: auto; }
 .f2 { top: 184px; }
+
+/* aides see the whole team; other people's shifts are lighter */
+.gblk.other { opacity: .45; }

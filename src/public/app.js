@@ -64,6 +64,7 @@ const KDS = { Sun: 'კვ', Mon: 'ორშ', Tue: 'სამ', Wed: 'ოთხ
 const KM = { January: 'იანვარი', February: 'თებერვალი', March: 'მარტი', April: 'აპრილი', May: 'მაისი', June: 'ივნისი', July: 'ივლისი', August: 'აგვისტო', September: 'სექტემბერი', October: 'ოქტომბერი', November: 'ნოემბერი', December: 'დეკემბერი' };
 const KMS = { Jan: 'იან', Feb: 'თებ', Mar: 'მარ', Apr: 'აპრ', May: 'მაი', Jun: 'ივნ', Jul: 'ივლ', Aug: 'აგვ', Sep: 'სექ', Oct: 'ოქტ', Nov: 'ნოე', Dec: 'დეკ' };
 const KA = {
+  'Schedule': 'განრიგი', 'The schedule': 'განრიგი', 'Everyone’s shifts by day, week or month. Yours are the bright ones, so you can see who comes after you.': 'ყველას ცვლები დღის, კვირის ან თვის მიხედვით. შენი ცვლები ნათელია, ასე ნახავ, ვინ მოდის შენ შემდეგ.',
   'Next 7 days': 'შემდეგი 7 დღე', 'The 7 days after': 'მომდევნო 7 დღე', 'Last 7 days': 'ბოლო 7 დღე',
   'Tap View More, then “Add to Home Screen”': 'დააჭირე View More-ს, შემდეგ „Add to Home Screen“-ს', 'View More is the round ⌄ button at the bottom right of the menu.': 'View More არის მრგვალი ⌄ ღილაკი მენიუს ქვედა მარჯვენა კუთხეში.', '3. Tap View More': '3. დააჭირე View More-ს', '4. Tap “Add to Home Screen”': '4. დააჭირე „Add to Home Screen“', '5. Tap Add': '5. დააჭირე Add-ს', '6. Done! Open Care Log': '6. მზადაა! გახსენი Care Log',
   'Example, just watch': 'მაგალითი, უბრალოდ უყურე', '1. Tap ☰': '1. დააჭირე ☰', '2. Tap Share': '2. დააჭირე Share-ს', '3. Tap “Add to Home Screen”': '3. დააჭირე „Add to Home Screen“', '4. Tap Add': '4. დააჭირე Add-ს', '5. Done! Open Care Log': '5. მზადაა! გახსენი Care Log',
@@ -394,7 +395,7 @@ function showSetup() {
 
 /* ---------- app shell ---------- */
 const TABS = {
-  aide: [['shifts', 'Home', I.today], ['hours', 'Hours & Expenses', I.clock], ['schedule', 'My schedule', I.week], ['chat', 'Chat', I.chat]],
+  aide: [['shifts', 'Home', I.today], ['hours', 'Hours & Expenses', I.clock], ['schedule', 'Schedule', I.week], ['chat', 'Chat', I.chat]],
   helper: [['home', 'Home', I.today], ['chat', 'Chat', I.chat]],
   owner: [['week', 'This Week', I.week], ['schedule', 'Schedule', I.today], ['todos', 'To-dos', I.check], ['chat', 'Chat', I.chat], ['team', 'Team', I.team]],
   admin: [['shifts', 'Home', I.today], ['schedule', 'Make schedule', I.notes], ['calendar', 'View schedule', I.week], ['chat', 'Chat', I.chat]],
@@ -703,7 +704,7 @@ const G = {
   receipts: [I.camera, 'Add a receipt', 'Bought something for Lisina? Tap here and take a photo of the receipt. The amount fills in for you.'],
   friday: [I.check, 'Submit on Friday', 'Every Friday, tap Submit my week. Josh checks it and pays you with Zelle.'],
   handoff: [I.notes, 'Who’s next', 'Your Home page shows who works after you. Before you leave, write them a note here.'],
-  mysched: [I.week, 'My schedule', 'All your shifts, by day, week or month. Overnight shifts carry on into the next morning.'],
+  mysched: [I.week, 'The schedule', 'Everyone’s shifts by day, week or month. Yours are the bright ones, so you can see who comes after you.'],
   chat: [I.chat, 'Talk to the team', 'Write to everyone here: the aides, Keighly and Josh. Then tap Send.'],
   home: [I.heart, 'Keep it on your home screen', 'On iPhone, tap the Share button, then Add to Home Screen. On Android, tap the ⋮ menu, then Add to Home screen. It will open like an app.'],
   schedule: [I.today, 'The schedule', 'The whole week is here. Pick who’s working each day and their hours.'],
@@ -1083,7 +1084,7 @@ async function vGrid(one) {
     for (const x of shifts) { let l = lanes.findIndex((e) => e <= x.a); if (l < 0) { l = lanes.length; lanes.push(0); } lanes[l] = x.b; x.lane = l; }
     const n = Math.max(1, lanes.length);
     const pos = (x) => (x.k === 'shift' ? `left:calc(${x.lane / n * 100}% + 1px);width:calc(${100 / n}% - 2px)` : 'left:30%;width:calc(70% - 1px);z-index:1');
-    return [...shifts, ...its.filter((x) => x.k !== 'shift')].map((x) => `<button type="button" class="gblk ${x.k}" data-act="gopen" data-k="${x.k}" data-id="${esc(x.id)}" style="top:${(x.a - h0 * 60) / 60 * H}px;height:${Math.max(22, (x.b - x.a) / 60 * H - 2)}px;${pos(x)};background:${x.color}"><b>${x.k === 'event' ? ux(x.label) : esc(one && x.k === 'shift' ? x.name || nameOf(x.uid) || x.label : x.label)}</b><span>${esc(x.sub)}${x.cont ? ' ↑' : ''}</span></button>`).join('');
+    return [...shifts, ...its.filter((x) => x.k !== 'shift')].map((x) => `<button type="button" class="gblk ${x.k}${x.k === 'shift' && S.me.role === 'aide' && x.uid !== S.me.id ? ' other' : ''}" data-act="gopen" data-k="${x.k}" data-id="${esc(x.id)}" style="top:${(x.a - h0 * 60) / 60 * H}px;height:${Math.max(22, (x.b - x.a) / 60 * H - 2)}px;${pos(x)};background:${x.color}"><b>${x.k === 'event' ? ux(x.label) : esc(one && x.k === 'shift' ? x.name || nameOf(x.uid) || x.label : x.label)}</b><span>${esc(x.sub)}${x.cont ? ' ↑' : ''}</span></button>`).join('');
   };
   const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes(), td = today();
   const title = one ? (w === td ? 'Today' : w === addDays(td, 1) ? 'Tomorrow' : w === addDays(td, -1) ? 'Yesterday' : dayName(w)) + ' · ' + MON[parse(w).getMonth()].slice(0, 3) + ' ' + parse(w).getDate() : w === td ? 'Next 7 days' : w === addDays(td, 7) ? 'The 7 days after' : w === addDays(td, -7) ? 'Last 7 days' : MON[parse(w).getMonth()].slice(0, 3) + ' ' + parse(w).getDate() + ' – ' + MON[parse(end).getMonth()].slice(0, 3) + ' ' + parse(end).getDate();
@@ -1098,8 +1099,8 @@ async function vGrid(one) {
 }
 
 // aides only see their own shifts ("My schedule"); everyone else sees the whole team
-const mineOnly = (r) => (S.me.role === 'aide' ? { ...r, shifts: r.shifts.filter((x) => x.user_id === S.me.id) } : r);
-const legend = (people) => people.length && S.me.role !== 'aide' ? `<div class="legend">${people.map((u) => `<span><i style="background:${colorOf(u.id)}"></i>${esc(u.id === S.me.id ? 'Me' : u.name.split(' ')[0])}</span>`).join('')}</div>` : '';
+const mineOnly = (r) => r; // everyone sees the whole team (an aide's own shifts stand out, the rest are lighter)
+const legend = (people) => people.length ? `<div class="legend">${people.map((u) => `<span><i style="background:${colorOf(u.id)}"></i>${esc(u.id === S.me.id ? 'Me' : u.name.split(' ')[0])}</span>`).join('')}</div>` : '';
 const shortT = (t) => { const [h, m] = t.split(':').map(Number); return (h % 12 || 12) + (m ? ':' + pad(m) : ''); };
 async function vMonth() {
   const m0 = S.monthOf || (S.monthOf = today().slice(0, 7) + '-01'), d0 = parse(m0);
