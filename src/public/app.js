@@ -64,6 +64,7 @@ const KDS = { Sun: 'კვ', Mon: 'ორშ', Tue: 'სამ', Wed: 'ოთხ
 const KM = { January: 'იანვარი', February: 'თებერვალი', March: 'მარტი', April: 'აპრილი', May: 'მაისი', June: 'ივნისი', July: 'ივლისი', August: 'აგვისტო', September: 'სექტემბერი', October: 'ოქტომბერი', November: 'ნოემბერი', December: 'დეკემბერი' };
 const KMS = { Jan: 'იან', Feb: 'თებ', Mar: 'მარ', Apr: 'აპრ', May: 'მაი', Jun: 'ივნ', Jul: 'ივლ', Aug: 'აგვ', Sep: 'სექ', Oct: 'ოქტ', Nov: 'ნოე', Dec: 'დეკ' };
 const KA = {
+  'There are gaps in this week': 'ამ კვირაში არის ცარიელი დრო', 'Nobody is scheduled at these times:': 'ამ დროს არავინაა დაგეგმილი:', 'Go back and fix': 'დაბრუნება და შესწორება', 'Submit anyway': 'მაინც გაგზავნა',
   'Remember to click Submit': 'არ დაგავიწყდეს „გაგზავნის“ დაჭერა',
   'Who’s next': 'ვინ მოდის შემდეგ', 'Add a note': 'შენიშვნის დამატება', 'Nobody else is on the schedule yet.': 'განრიგში ჯერ სხვა არავინაა.',
   'Schedule': 'განრიგი', 'The schedule': 'განრიგი', 'Everyone’s shifts by day, week or month. Yours are the bright ones, so you can see who comes after you.': 'ყველას ცვლები დღის, კვირის ან თვის მიხედვით. შენი ცვლები ნათელია, ასე ნახავ, ვინ მოდის შენ შემდეგ.',
@@ -1510,7 +1511,14 @@ const A = {
   addtodo: async () => { if (!S.data.users) S.data.users = (await api('users')).users; todoForm(); },
   setlang: async (b) => { const l = ['ka', 'he'].includes(b.dataset.v) ? b.dataset.v : 'en'; if (!S.viewAs) lsSet('cl_lang', l); if (!S.me) { location.reload(); return; } if (!S.viewAs) await api('lang', 'POST', { lang: l }); S.me.lang = l; setDir(); closeSheet(); if (S.gate) { renderGate(); return; } shell(); await go(S.tab); if (S.tourI != null) showGuide(S.tourI); },
   planw: (b) => { S.planW = addDays(S.planW || mondayOf(today()), Number(b.dataset.n)); S.planExtra = {}; go('schedule'); },
-  schedsubmit: async () => { const r = await api('schedstatus', 'POST', { week: S.planW, submitted: true }); textSheet({ ...r, message: '' }); refresh(); },
+  schedsubmit: async () => {
+    const gaps = await weekGaps(S.planW);
+    if (!gaps.length) return A.schedsubmitgo();
+    sheet(`<h3>${uiTr('There are gaps in this week')}</h3><p class="lede">${uiTr('Nobody is scheduled at these times:')}</p>
+    <div class="card list gaplist">${gaps.map((g) => `<div class="item"><div class="main"><div class="t">${esc(g.day)}</div><div class="s">${esc(g.time)}</div></div></div>`).join('')}</div>
+    <div class="actions"><button class="btn" data-act="close">${uiTr('Go back and fix')}</button><button class="btn gray" data-act="schedsubmitgo">${uiTr('Submit anyway')}</button></div>`);
+  },
+  schedsubmitgo: async () => { closeSheet(); const r = await api('schedstatus', 'POST', { week: S.planW, submitted: true }); textSheet({ ...r, message: '' }); refresh(); },
   schedreopen: async () => { await api('schedstatus', 'POST', { week: S.planW, submitted: false }); toast('You can change the schedule now'); refresh(); },
   planrepeat: (b) => {
     const x = findIn(S.data.shifts, b.dataset.id); if (!x) return;
@@ -1602,6 +1610,22 @@ document.addEventListener('click', async (e) => {
   try { await fn(b); } catch (err) { toast(err.message); } finally { b.disabled = false; }
 });
 
+/* ---------- schedule: times in the week being planned with nobody on shift (15 minutes or more, not counting time already past) ---------- */
+async function weekGaps(w) {
+  const r = await api('shifts?team=1&from=' + addDays(w, -1) + '&to=' + addDays(w, 6));
+  const mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5), idx = (d) => Math.round((parse(d) - parse(w)) / 864e5);
+  const iv = r.shifts.map((x) => { const a = idx(x.date) * 1440 + mm(x.t_in); return [a, a + mm(x.t_out) - mm(x.t_in) + (over(x) ? 1440 : 0)]; }).sort((x, y) => x[0] - y[0]);
+  const n = new Date(), nowM = idx(today()) * 1440 + n.getHours() * 60 + n.getMinutes();
+  let at = Math.max(0, nowM); const end = 7 * 1440, gaps = [];
+  for (const [a, b] of iv) { if (b <= at) continue; if (a > at) gaps.push([at, Math.min(a, end)]); at = Math.max(at, b); if (at >= end) break; }
+  if (at < end) gaps.push([at, end]);
+  const lab = (m) => { const t = ((m % 1440) + 1440) % 1440; return ts(pad(Math.floor(t / 60)) + ':' + pad(t % 60)); };
+  return gaps.filter(([a, b]) => b - a >= 15).map(([a, b]) => {
+    const d0 = addDays(w, Math.floor(a / 1440)), d1 = addDays(w, Math.floor((b - 1) / 1440));
+    const day = longDate(d0), endLab = b % 1440 === 0 ? 'midnight' : lab(b), startLab = a % 1440 === 0 ? 'midnight' : lab(a);
+    return { day, time: `${startLab} – ${d1 !== d0 ? dayName(d1) + ' ' : ''}${endLab}` };
+  });
+}
 /* ---------- hours: once they start entering hours, a pulsing reminder points at Submit ---------- */
 let subObs = null;
 function subNudge() {
