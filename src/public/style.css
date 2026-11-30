@@ -694,3 +694,9 @@ html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direc
 
 /* aides see the whole team; other people's shifts are lighter */
 .gblk.other { opacity: .45; }
+
+/* Home: who's next + add a note, as two separate cards */
+.whonext { margin: 14px 0 0; padding: 16px 20px; }
+.whonext .wl { display: block; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--ink2); }
+.whonext b { display: block; font-size: 24px; margin: 2px 0; }
+.whonext span:not(.wl) { display: block; font-size: 15px; color: var(--ink2); }

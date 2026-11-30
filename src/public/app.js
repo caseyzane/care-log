@@ -64,6 +64,7 @@ const KDS = { Sun: 'კვ', Mon: 'ორშ', Tue: 'სამ', Wed: 'ოთხ
 const KM = { January: 'იანვარი', February: 'თებერვალი', March: 'მარტი', April: 'აპრილი', May: 'მაისი', June: 'ივნისი', July: 'ივლისი', August: 'აგვისტო', September: 'სექტემბერი', October: 'ოქტომბერი', November: 'ნოემბერი', December: 'დეკემბერი' };
 const KMS = { Jan: 'იან', Feb: 'თებ', Mar: 'მარ', Apr: 'აპრ', May: 'მაი', Jun: 'ივნ', Jul: 'ივლ', Aug: 'აგვ', Sep: 'სექ', Oct: 'ოქტ', Nov: 'ნოე', Dec: 'დეკ' };
 const KA = {
+  'Who’s next': 'ვინ მოდის შემდეგ', 'Add a note': 'შენიშვნის დამატება', 'Nobody else is on the schedule yet.': 'განრიგში ჯერ სხვა არავინაა.',
   'Schedule': 'განრიგი', 'The schedule': 'განრიგი', 'Everyone’s shifts by day, week or month. Yours are the bright ones, so you can see who comes after you.': 'ყველას ცვლები დღის, კვირის ან თვის მიხედვით. შენი ცვლები ნათელია, ასე ნახავ, ვინ მოდის შენ შემდეგ.',
   'Next 7 days': 'შემდეგი 7 დღე', 'The 7 days after': 'მომდევნო 7 დღე', 'Last 7 days': 'ბოლო 7 დღე',
   'Tap View More, then “Add to Home Screen”': 'დააჭირე View More-ს, შემდეგ „Add to Home Screen“-ს', 'View More is the round ⌄ button at the bottom right of the menu.': 'View More არის მრგვალი ⌄ ღილაკი მენიუს ქვედა მარჯვენა კუთხეში.', '3. Tap View More': '3. დააჭირე View More-ს', '4. Tap “Add to Home Screen”': '4. დააჭირე „Add to Home Screen“', '5. Tap Add': '5. დააჭირე Add-ს', '6. Done! Open Care Log': '6. მზადაა! გახსენი Care Log',
@@ -904,7 +905,7 @@ async function vShifts() {
     ? uRow(`You’re working ${mine.map((s) => ts(s.t_in) + '–' + ts(s.t_out) + nextTag(s)).join(', ')}`, (wk.status.hours_sub ? 'Hours submitted for this week' : todays ? 'Logged ' + fmtH(todays) + ' today' : 'Log today’s hours when you’re done') + (mine.find((s) => s.note) ? ' · ' + ux(mine.find((s) => s.note).note) : ''), 'Hours', ' data-go="hours"')
     : uRow('You’re not working today', fmtH(logged) + ' logged so far this week', 'Hours', ' data-go="hours"');
   const wk1 = isWorker(S.me), todayIn = (wk1 ? shiftToday : '') + alerts + chatA; // Keighly on a day she isn't working: no shift line, just what's new
-  const todayHtml = (todayIn ? `<h2 class="sec first">Today</h2><div class="card list today">${todayIn}</div>` : '') + `${isWorker(S.me) ? `<h2 class="sec">Who’s next</h2>${nextNoteBox(nx.next)}` : ''}`;
+  const todayHtml = (todayIn ? `<h2 class="sec first">Today</h2><div class="card list today">${todayIn}</div>` : '') + `${isWorker(S.me) ? homeNext(nx.next) : ''}`;
   const open = td.todos.filter((x) => !x.done_at), done = td.todos.filter((x) => x.done_at);
   const ad = S.me.canSchedule;
   const todos = ad ? `<h2 class="sec">To-do</h2><button class="btn gray addtd" data-act="addtodo">Add to-do</button>` + (td.todos.length ? `<div class="card list">${open.map((x) => todoRow(x, true)).join('')}${done.map((x) => todoRow(x, true)).join('')}</div>` : '')
@@ -1260,6 +1261,13 @@ function toChips() {
 function toChips0() {
   const people = (S.data.chatPeople || []).filter((u) => u.id !== S.me.id && u.role !== 'owner'); // Casey oversees; nobody writes to him directly
   return `<div class="tochips" role="group" aria-label="Send to"><span class="tl">To</span><button type="button" class="tc${S.chatTo.length ? '' : ' on'}" data-act="chatto" data-id="">Everyone</button>${people.map((u) => `<button type="button" class="tc${S.chatTo.includes(u.id) ? ' on' : ''}" data-act="chatto" data-id="${esc(u.id)}">${esc(u.name.split(' ')[0])}</button>`).join('')}</div>`;
+}
+// Home: two plain cards, who's next and add a note
+function homeNext(next) {
+  if (!next) return `<div class="card whonext"><b>Who’s next</b><span>Nobody else is on the schedule yet.</span></div>`;
+  const nf = esc(next.name.split(' ')[0]), rd = relDay(next.date), when = rd === 'Today' ? 'Today' : rd === 'Tomorrow' ? 'Tomorrow' : dayName(next.date);
+  return `<div class="card whonext"><span class="wl">Who’s next</span><b>${nf}</b><span>${esc(when)} at ${ts(next.t_in)}</span></div>
+  <form class="card nextnote" data-form="handoff"><label for="nnbody"><b>Add a note</b><span>${nf} will see it when they come in.</span></label><textarea id="nnbody" name="body" rows="2" maxlength="4000" placeholder="What should ${nf} know?"></textarea>${photoField()}<p class="err" id="err"></p><div class="actions"><button class="btn">Send to ${nf}</button></div></form>`;
 }
 function nextNoteBox(next) {
   const nf = next ? esc(next.name.split(' ')[0]) : '';
