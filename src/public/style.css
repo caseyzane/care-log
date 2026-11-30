@@ -671,3 +671,23 @@ html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direc
 .f3 { right: 4px; top: 40px; }
 .f4 { left: 140px; top: 76px; }
 @keyframes dbtap { 0%, 100% { transform: scale(1); opacity: .9; } 50% { transform: scale(.75); opacity: 1; } }
+
+.db-sheet.dark { background: #2c2c2e; color: #fff; }
+.db-grey { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+.db-grey i { height: 26px; border-radius: 13px; background: #636366; }
+.db-grey i:nth-child(n+5) { border-radius: 7px; background: #48484a; }
+.db-acts { display: flex; justify-content: space-between; }
+.db-acts span { width: 34px; display: flex; flex-direction: column; align-items: center; font-size: 13px; color: #fff; }
+.db-acts span::first-line { line-height: 30px; }
+.db-acts small { font-size: 6.5px; color: #e5e5ea; margin-top: 2px; white-space: nowrap; }
+.db-acts span.hi { outline: 2.5px solid #ff3b30; border-radius: 10px; }
+.db-sheet.tall { top: 70px; }
+.db-list { background: #3a3a3c; border-radius: 10px; padding: 2px 8px; }
+.db-list div { font-size: 10px; padding: 8px 0; border-bottom: .5px solid #636366; }
+.db-list div:last-child { border: 0; }
+.db-list .hi { font-weight: 700; outline: 2.5px solid #ff3b30; border-radius: 6px; padding-left: 4px; }
+.f2v { right: 6px; bottom: 22px; }
+.f2 { left: 110px; bottom: 26px; }
+.f3 { right: 4px; top: 40px; }
+.f2 { left: 118px; top: 150px; bottom: auto; }
+.f2 { top: 184px; }

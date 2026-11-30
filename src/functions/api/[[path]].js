@@ -578,8 +578,8 @@ async function route(req, db, p, url, env, ctx) {
 
     case 'GET users': adminOnly(); {
       // Casey sees who has the app on their phone (opened from the home screen, or turned on notifications, which needs the app) and when they last used it
-      const pushed = isOwner ? new Set((await all(db.prepare('SELECT DISTINCT user_id FROM push_subs'))).map((r) => r.user_id)) : new Set();
-      return json({ users: (await all(db.prepare('SELECT * FROM users ORDER BY active DESC, role DESC, name'))).map((u) => (isOwner ? { ...see(u), app: !!u.app_at || pushed.has(u.id), seen_at: u.seen_at || '' } : see(u))) });
+      const pushed = canTeam ? new Set((await all(db.prepare('SELECT DISTINCT user_id FROM push_subs'))).map((r) => r.user_id)) : new Set();
+      return json({ users: (await all(db.prepare('SELECT * FROM users ORDER BY active DESC, role DESC, name'))).map((u) => (canTeam ? { ...see(u), app: !!u.app_at || pushed.has(u.id), seen_at: u.seen_at || '' } : see(u))) });
     }
     case 'POST seen': { // the app checks in when it opens
       const now = new Date().toISOString();
