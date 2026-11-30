@@ -395,6 +395,7 @@ function nyNow() { // the care team works in New York time
 }
 export async function runGaps(env) {
   const db = env.DB; await ensureSchema(db);
+  try { await hoursReminder(env, db); } catch (e) { /* never block the gap check */ }
   const now = nyNow(), base = now.date, mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
   const dayIdx = (d) => Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(base + 'T00:00:00Z')) / 864e5);
   const rows = await all(db.prepare('SELECT s.date, s.t_in, s.t_out, s.next_day FROM shifts s JOIN users u ON u.id = s.user_id WHERE u.active = 1 AND s.date >= ? AND s.date <= ?').bind(addDays(base, -2), addDays(base, 2)));
@@ -419,6 +420,26 @@ export async function runGaps(env) {
   const who = await all(db.prepare("SELECT id FROM users WHERE active = 1 AND role IN ('admin', 'payer')"));
   const origin = env.SITE_URL || 'https://care-log.caseyzane.workers.dev';
   await pushTo(db, origin, who.map((u) => ({ user: u.id, title: fresh.length > 1 ? 'Nobody is scheduled for some hours' : 'Nobody is scheduled', body: fresh.slice(0, 3).join(', ') + (fresh.length > 3 ? ` and ${fresh.length - 3} more` : '') + ' (next 24 hours)', url: '/#schedule', tag: 'gap' })));
+}
+
+// ---- Fridays at 5 PM New York time: remind anyone who worked this week to submit their hours ----
+const REMIND = {
+  en: ['Time to submit your hours', 'Open the care log and tap “Submit my week” so Josh can pay you.'],
+  ka: ['დროა გაგზავნო შენი საათები', 'გახსენი აპი და დააჭირე „ჩემი კვირის გაგზავნა“, რომ ჯოშმა გადაგიხადოს.'],
+  he: ['הגיע הזמן לשלוח את השעות', 'פתחו את האפליקציה ולחצו „שליחת השבוע שלי“ כדי שג׳וש ישלם לכם.'],
+};
+export async function hoursReminder(env, db, force) {
+  const now = nyNow(), dow = new Date(now.date + 'T12:00:00Z').getUTCDay();
+  if (!force && (dow !== 5 || Math.floor(now.min / 60) !== 17)) return { skipped: true };
+  const w = monday(now.date), key = 'hrsremind:' + w;
+  if (!force && (await setting(db, key))) return { skipped: true };
+  const people = await all(db.prepare("SELECT DISTINCT u.id, u.lang FROM users u JOIN shifts s ON s.user_id = u.id WHERE u.active = 1 AND (u.role = 'aide' OR u.works = 1) AND s.date >= ? AND s.date <= ?").bind(w, addDays(w, 6)));
+  const due = [];
+  for (const u of people) if (!(await weekStatus(db, u.id, w)).hours_sub) due.push(u);
+  if (!force) await putSetting(db, key, new Date().toISOString());
+  const origin = env.SITE_URL || 'https://care-log.caseyzane.workers.dev';
+  await pushTo(db, origin, due.map((u) => { const t = REMIND[u.lang] || REMIND.en; return { user: u.id, title: t[0], body: t[1], url: '/#hours', tag: 'hours-' + w }; }));
+  return { sent: due.length };
 }
 
 async function runWeekly(env) {
