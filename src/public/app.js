@@ -64,6 +64,7 @@ const KDS = { Sun: 'კვ', Mon: 'ორშ', Tue: 'სამ', Wed: 'ოთხ
 const KM = { January: 'იანვარი', February: 'თებერვალი', March: 'მარტი', April: 'აპრილი', May: 'მაისი', June: 'ივნისი', July: 'ივლისი', August: 'აგვისტო', September: 'სექტემბერი', October: 'ოქტომბერი', November: 'ნოემბერი', December: 'დეკემბერი' };
 const KMS = { Jan: 'იან', Feb: 'თებ', Mar: 'მარ', Apr: 'აპრ', May: 'მაი', Jun: 'ივნ', Jul: 'ივლ', Aug: 'აგვ', Sep: 'სექ', Oct: 'ოქტ', Nov: 'ნოე', Dec: 'დეკ' };
 const KA = {
+  'Remember to click Submit': 'არ დაგავიწყდეს „გაგზავნის“ დაჭერა',
   'Who’s next': 'ვინ მოდის შემდეგ', 'Add a note': 'შენიშვნის დამატება', 'Nobody else is on the schedule yet.': 'განრიგში ჯერ სხვა არავინაა.',
   'Schedule': 'განრიგი', 'The schedule': 'განრიგი', 'Everyone’s shifts by day, week or month. Yours are the bright ones, so you can see who comes after you.': 'ყველას ცვლები დღის, კვირის ან თვის მიხედვით. შენი ცვლები ნათელია, ასე ნახავ, ვინ მოდის შენ შემდეგ.',
   'Next 7 days': 'შემდეგი 7 დღე', 'The 7 days after': 'მომდევნო 7 დღე', 'Last 7 days': 'ბოლო 7 დღე',
@@ -959,7 +960,7 @@ async function vPay() {
 async function vPay0() {
   const h = await vHours(true), e = await vExpenses(true), d = S.data.wk, st = d.status;
   const needH = !st.hours_sub && sumHours(d.days) > 0, needE = !st.exp_sub && d.expenses.length > 0;
-  const sub = (needH || needE) ? `<div class="actions psub"><button class="btn big wide" data-act="submitweek">Submit my week</button><span class="hint">Everything saves as you go. Submit once at the end of the week so you get paid.</span></div>` : '';
+  const sub = !st.hours_sub || needE ? `<div class="actions psub"${needH || needE ? '' : ' hidden'}><button class="btn big wide" data-act="submitweek">Submit my week</button><span class="hint">Everything saves as you go. Submit once at the end of the week so you get paid.</span></div>` : '';
   return hero(S.me.role !== 'aide' ? 'My Hours & Expenses.' : 'Hours & Expenses.', '') + weekNav() + h + e + sub;
 }
 // Eva: receipts for things she bought for Lisina; Josh pays her back
@@ -1601,6 +1602,25 @@ document.addEventListener('click', async (e) => {
   try { await fn(b); } catch (err) { toast(err.message); } finally { b.disabled = false; }
 });
 
+/* ---------- hours: once they start entering hours, a pulsing reminder points at Submit ---------- */
+let subObs = null;
+function subNudge() {
+  if (S.viewAs && S.me.role !== 'aide') return;
+  const ps = $('.psub[hidden]'); if (ps && sumHours(S.data.wk.days) > 0) ps.hidden = false;
+  const btn = $('[data-act=submitweek]') || $('#subhrs'), view = $('#view');
+  if (btn && btn.closest('[hidden]')) return;
+  if (!btn || btn.disabled || !view) return;
+  const msg = uiTr('Remember to click Submit');
+  if (!$('#subnudge')) btn.insertAdjacentHTML('beforebegin', `<div id="subnudge" class="subnudge" aria-hidden="true"><span>${esc(msg)}</span><svg width="34" height="34" viewBox="0 0 24 24"><path d="M12 3v15m0 0-6-6m6 6 6-6" fill="none" stroke="#ff3b30" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`);
+  btn.classList.add('pulsebtn');
+  if (!$('#subpill')) {
+    view.insertAdjacentHTML('beforeend', `<button type="button" id="subpill" class="subpill" hidden>${esc(msg)} <span aria-hidden="true">↓</span></button>`);
+    $('#subpill').onclick = () => btn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  subObs?.disconnect();
+  subObs = new IntersectionObserver(([e]) => { const p = $('#subpill'); if (p) p.hidden = e.isIntersecting; });
+  subObs.observe(btn);
+}
 /* ---------- hours: save as you type ---------- */
 let hoursSaving = Promise.resolve();
 document.addEventListener('input', (e) => {
@@ -1614,7 +1634,7 @@ document.addEventListener('change', (e) => {
   const t = e.target; if (t.dataset?.hrs === undefined) return;
   const date = t.dataset.hrs, val = t.value.trim();
   hoursSaving = hoursSaving.then(async () => {
-    try { const r = await api('hours', 'PUT', { date, hrs: val }); S.data.wk.days[date] = r.hrs; t.classList.remove('bad'); t.classList.add('saved'); setTimeout(() => t.classList.remove('saved'), 1400); }
+    try { const r = await api('hours', 'PUT', { date, hrs: val }); S.data.wk.days[date] = r.hrs; t.classList.remove('bad'); t.classList.add('saved'); setTimeout(() => t.classList.remove('saved'), 1400); subNudge(); }
     catch (err) { t.classList.add('bad'); toast(err.message); }
   });
 });
