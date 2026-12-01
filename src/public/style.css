@@ -712,3 +712,7 @@ html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direc
 @keyframes ppulse { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.06); } }
 @media (prefers-reduced-motion: reduce) { .subnudge, .pulsebtn, .subpill { animation: none; } }
 .psub[hidden] { display: none; }
+
+/* Casey's See as: the other person's message box, shown but not usable */
+.composer.preview .pvhint { margin: 0 0 6px; }
+.composer.preview textarea, .composer.preview .camb { opacity: .5; }

@@ -865,9 +865,12 @@ async function route(req, db, p, url, env, ctx) {
       const after = String(q.get('after') || ''), ed = q.has('ed') ? String(q.get('ed') || after) : '~';
       const vis = isHelper ? "(c.inc_helpers = 1 OR c.user_id = ? OR instr(',' || c.to_ids || ',', ',' || ? || ',') > 0)"
         : "(c.to_ids = '' OR c.to_ids IS NULL OR c.user_id = ? OR instr(',' || c.to_ids || ',', ',' || ? || ',') > 0)";
+      // Josh and Casey oversee: they can read every conversation, including private ones between aides (no alerts for those)
+      const oversee = me.role === 'payer' || me.role === 'owner';
+      const vis2 = oversee ? '(1 = 1 OR c.user_id = ? OR c.user_id = ?)' : vis;
       const rows = after
-        ? await all(db.prepare(`SELECT c.*, u.name FROM chat c JOIN users u ON u.id = c.user_id WHERE (c.at > ? OR c.edited > ?) AND ${vis} ORDER BY c.at LIMIT 200`).bind(after, ed, me.id, me.id))
-        : (await all(db.prepare(`SELECT c.*, u.name FROM chat c JOIN users u ON u.id = c.user_id WHERE ${vis} ORDER BY c.at DESC LIMIT 150`).bind(me.id, me.id))).reverse();
+        ? await all(db.prepare(`SELECT c.*, u.name FROM chat c JOIN users u ON u.id = c.user_id WHERE (c.at > ? OR c.edited > ?) AND ${vis2} ORDER BY c.at LIMIT 200`).bind(after, ed, me.id, me.id))
+        : (await all(db.prepare(`SELECT c.*, u.name FROM chat c JOIN users u ON u.id = c.user_id WHERE ${vis2} ORDER BY c.at DESC LIMIT 150`).bind(me.id, me.id))).reverse();
       const names = Object.fromEntries((await all(db.prepare('SELECT id, name FROM users'))).map((u) => [u.id, u.name]));
       // read receipts: how far each person has read (they've seen everything up to last_at)
       const reads = await all(db.prepare("SELECT u.id, u.name, u.role, COALESCE(r.last_at, '') AS last_at FROM users u LEFT JOIN chat_reads r ON r.user_id = u.id WHERE u.active = 1"));
@@ -909,7 +912,7 @@ async function route(req, db, p, url, env, ctx) {
     }
     case 'GET chatphoto': {
       const m = await db.prepare("SELECT c.to_ids, c.user_id, p.mime, p.data FROM chat c JOIN chat_photos p ON p.id = c.id WHERE c.id = ?").bind(p[1] || '').first();
-      if (!m || !(!m.to_ids || m.user_id === me.id || (',' + m.to_ids + ',').includes(',' + me.id + ','))) fail(404, 'Not found.');
+      if (!m || !(!m.to_ids || me.role === 'payer' || me.role === 'owner' || m.user_id === me.id || (',' + m.to_ids + ',').includes(',' + me.id + ','))) fail(404, 'Not found.');
       return new Response(new Uint8Array(m.data), { headers: { 'content-type': m.mime, 'cache-control': 'private, max-age=86400' } });
     }
     case 'GET notephoto': {
