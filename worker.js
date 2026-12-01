@@ -54,6 +54,8 @@ const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
+  // Josh's address changed: swap the old one anywhere it was saved (no-op once done)
+  for (const m of ["UPDATE settings SET value = replace(value, 'simonsays@nyc.rr.com', 'joshsimonsays5@gmail.com') WHERE value LIKE '%simonsays@nyc.rr.com%'", "UPDATE users SET email = 'joshsimonsays5@gmail.com' WHERE lower(email) = 'simonsays@nyc.rr.com'"]) { try { await db.prepare(m).run(); } catch (e) { /* ignore */ } }
   for (const m of MIGRATIONS) { try { await db.prepare(m).run(); } catch (e) { /* column already there */ } }
   schemaReady = true;
 }
