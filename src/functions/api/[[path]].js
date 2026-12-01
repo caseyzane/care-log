@@ -182,7 +182,7 @@ export async function onRequest(ctx) {
 }
 
 // ---- email alerts (Resend) ----
-const DEFAULTS = { title: 'Lisina', summary_email: 'simonsays@nyc.rr.com', alert_email: 'simonsays@nyc.rr.com', email_cc: 'caseyzanesimons@gmail.com' };
+const DEFAULTS = { title: 'Lisina', summary_email: 'joshsimonsays5@gmail.com', alert_email: 'joshsimonsays5@gmail.com', email_cc: 'caseyzanesimons@gmail.com' };
 const setting = async (db, k) => { const r = await db.prepare('SELECT value FROM settings WHERE key = ?').bind(k).first(); return r ? r.value : (DEFAULTS[k] || ''); };
 const putSetting = (db, k, v) => db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').bind(k, v).run();
 const htmlEsc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

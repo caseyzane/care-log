@@ -1169,7 +1169,7 @@ async function vWeek() {
       <div class="chips left">${S.me.canPay ? (s.paid_at ? `<span class="chip ok">Paid ${money(s.paid_amount)}</span>` : (h * a.rate + a.expenses ? `<span class="chip owe">Owed ${money(h * a.rate + a.expenses)}</span>` : '')) : ''}${chip(s.hours_sub, s.hours_ok, 'Hours approved', 'Hours')}${a.expenseCount || s.exp_sub ? chip(s.exp_sub, s.exp_ok, 'Reimbursed', 'Expenses') : ''}</div></div>${I.chev}</button>`;
   }).join('');
   return hero(S.me.role === 'payer' ? 'Overview.' : 'This week.', S.me.role === 'payer' ? 'What each worker is owed this week. Tap a name to approve and pay.' : 'Hours, wages and expenses for each worker. Tap a name to review and approve.', `<div class="row-btns"><button class="btn gray" data-act="summary">Email this week</button><button class="btn gray" data-act="yearly">Year-end summary</button></div>`) + weekNav() +
-    `<p class="hint sendnote">A summary of each week goes to ${esc(S.settings.summaryEmail || 'simonsays@nyc.rr.com')} automatically on Sunday evening.</p>` +
+    `<p class="hint sendnote">A summary of each week goes to ${esc(S.settings.summaryEmail || 'joshsimonsays5@gmail.com')} automatically on Sunday evening.</p>` +
     `<div class="stats"><div class="card stat"><div class="l">Hours worked</div><div class="n">${Math.round(th * 100) / 100} <small>hrs</small></div></div><div class="card stat"><div class="l">Wages</div><div class="n">${money(tp)}</div></div><div class="card stat"><div class="l">Expenses to pay back</div><div class="n">${money(te)}</div></div></div>
     <div class="card list">${rows}</div>`;
 }
@@ -1536,7 +1536,7 @@ const A = {
   addevent: () => eventForm(),
   editevent: (b) => { const e = findIn(S.data.events, b.dataset.id) || findIn(S.data.month?.events || [], b.dataset.id); if (!e) return; eventForm(e); },
   delevent: async (b) => { await api('events/' + encodeURIComponent(b.dataset.id), 'DELETE'); closeSheet(); toast('Removed from her schedule'); refresh(); },
-  yearly: () => { const y = new Date().getFullYear(); sheet(`<h3>Year-end summary</h3><p class="lede">Each worker’s hours and wages for the year, with expense reimbursements kept separate because they aren’t wages. Ready to send to the accountant.</p><form data-form="yearly"><label class="field"><span>Year</span><select name="year">${[y, y - 1].map((x) => `<option>${x}</option>`).join('')}</select></label><p class="err" id="err"></p><div class="actions"><button class="btn">Email it to ${esc(S.settings.summaryEmail || 'simonsays@nyc.rr.com')}</button><a class="btn gray" id="ycsv" href="/api/yearlycsv?year=${y}" download>Download spreadsheet</a></div></form><p class="hint">It’s also emailed automatically every January for the year before.</p>`); $('select[name=year]').addEventListener('change', (e) => { $('#ycsv').href = '/api/yearlycsv?year=' + e.target.value; }); },
+  yearly: () => { const y = new Date().getFullYear(); sheet(`<h3>Year-end summary</h3><p class="lede">Each worker’s hours and wages for the year, with expense reimbursements kept separate because they aren’t wages. Ready to send to the accountant.</p><form data-form="yearly"><label class="field"><span>Year</span><select name="year">${[y, y - 1].map((x) => `<option>${x}</option>`).join('')}</select></label><p class="err" id="err"></p><div class="actions"><button class="btn">Email it to ${esc(S.settings.summaryEmail || 'joshsimonsays5@gmail.com')}</button><a class="btn gray" id="ycsv" href="/api/yearlycsv?year=${y}" download>Download spreadsheet</a></div></form><p class="hint">It’s also emailed automatically every January for the year before.</p>`); $('select[name=year]').addEventListener('change', (e) => { $('#ycsv').href = '/api/yearlycsv?year=' + e.target.value; }); },
   chathelpers: () => { S.chatHelpers = !S.chatHelpers; $('#tochips').innerHTML = toChips(); },
   chatto: (b) => { const id = b.dataset.id; if (!id) S.chatTo = []; else S.chatTo = S.chatTo.includes(id) ? S.chatTo.filter((x) => x !== id) : [...S.chatTo, id]; $('#tochips').innerHTML = toChips(); },
   chatpic: () => pickPhoto(false, (d) => { S.chatPhoto = d; $('#chatprev').innerHTML = `<div class="cprev"><img src="${d}" alt="Photo to send"><button type="button" class="link" data-act="chatunpic">Remove</button></div>`; }),
@@ -1691,7 +1691,7 @@ const F = {
     closeSheet(); toast(step === 14 ? 'Repeats every other week' : 'Repeats every week'); refresh();
   },
   event: async (v, f) => { const id = f.dataset.id; await api('events' + (id ? '/' + encodeURIComponent(id) : ''), id ? 'PATCH' : 'POST', v); closeSheet(); toast((id ? 'Saved for ' : 'Added for ') + dayLabel(v.date)); refresh(); },
-  yearly: async (v) => { await api('yearly', 'POST', v); closeSheet(); toast(v.year + ' summary sent to ' + (S.settings.summaryEmail || 'simonsays@nyc.rr.com')); },
+  yearly: async (v) => { await api('yearly', 'POST', v); closeSheet(); toast(v.year + ' summary sent to ' + (S.settings.summaryEmail || 'joshsimonsays5@gmail.com')); },
   todo: async (v) => { await api('todos', 'POST', v); closeSheet(); toast('To-do added'); refresh(); },
   newuser: async (v) => { const d = await api('users', 'POST', v); credsSheet(d.user, v.password); },
   chatedit: async (v, f) => {
