@@ -746,3 +746,8 @@ html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direc
 .ckbtn svg { width: 22px; height: 22px; }
 .ckbtn:active { background: var(--link); color: #fff; }
 .ckbtn.done { border-color: transparent; background: var(--greenbg); color: var(--green); cursor: default; }
+.urow .swk { font-size: 15px; color: var(--ink2); margin: 2px 0 8px; }
+.urow .sdays { display: grid; gap: 6px; }
+.urow .sdrow { display: flex; gap: 12px; align-items: baseline; font-size: 16px; color: var(--ink); }
+.urow .sdd { flex: none; min-width: 5.6em; font-weight: 600; }
+.urow .sdt { font-variant-numeric: tabular-nums; }
