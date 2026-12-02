@@ -82,7 +82,7 @@ const KA = {
   'Enter your hours': 'შეიყვანე საათები', 'For each day you worked, enter your hours from the list. Stayed longer or left early? Enter the real number. It saves by itself.': 'ყოველი სამუშაო დღისთვის შეიყვანე საათები სიიდან. დიდხანს დარჩი ან ადრე წახვედი? შეიყვანე რეალური რიცხვი. თავისით ინახება.',
   'Enter the hours you actually worked. More or less than scheduled is fine.': 'შეიყვანე, რამდენი საათი რეალურად იმუშავე. დაგეგმილზე მეტი ან ნაკლები არაა პრობლემა.', 'Enter hours': 'შეიყვანე საათები',
   'Type the hours you actually worked. More or less than scheduled is fine.': 'ჩაწერე, რამდენი საათი რეალურად იმუშავე. დაგეგმილზე მეტი ან ნაკლები არაა პრობლემა.',
-  'Overnight: put all the hours here, on the day it started.': 'ღამის ცვლა: ყველა საათი ჩაწერე აქ, იმ დღეს, როცა დაიწყო.',
+  'Overnight: put all the hours here, on the day it started.': 'ღამის ცვლა: ყველა საათი ჩაწერე აქ, იმ დღეს, როცა დაიწყო.', 'Overnight: enter it all on this day.': 'ღამის ცვლა: ყველაფერი ამ დღეს ჩაწერე.',
   'To everyone': 'ყველას', 'Read by everyone': 'ყველამ წაიკითხა', 'Not read yet': 'ჯერ არ წაუკითხავთ', Read: 'წაკითხულია',
   'Add appointment': 'ვიზიტის დამატება', 'Only Keighly or the family can change that one.': 'ამის შეცვლა მხოლოდ ქეილის ან ოჯახს შეუძლია.',
   'Your Home page shows who works after you. Before you leave, write them a note here.': 'მთავარ გვერდზე ჩანს, ვინ მუშაობს შენ შემდეგ. წასვლამდე დაუტოვე შენიშვნა აქ.',
@@ -957,10 +957,10 @@ async function vHours(part) {
   const rows = Array.from({ length: 7 }, (_, i) => addDays(S.week, i)).map((day) => {
     const v = d.days[day] || '', on = !!sched[day];
     const sh0 = sched[day] || [], planned = round2(sh0.reduce((a, s) => a + shiftHrs(s), 0)), night = sh0.some(over);
-    const sc = on ? 'Scheduled ' + sh0.map((s) => ts(s.t_in) + '–' + ts(s.t_out) + (over(s) ? ' next day' : '')).join(', ') + ' · ' + planned + ' hrs' : 'Not scheduled';
+    const sc = on ? sh0.map((s) => ts(s.t_in) + '–' + ts(s.t_out)).join(', ') + ' · ' + planned + ' hrs' : 'Not scheduled';
     // one tap fills in the scheduled hours; they can still type more or less if they stayed longer or left early
     const asSched = on && !open && !locked && Number(v) !== planned ? `<button type="button" class="link asched" data-act="assched" data-day="${day}" data-h="${planned}">Use ${planned} hrs</button>` : '';
-    const nightTip = on && night && !locked ? `<div class="s ntip">Overnight: put all the hours here, on the day it started.</div>` : '';
+    const nightTip = on && night && !locked ? `<div class="s ntip">Overnight: enter it all on this day.</div>` : '';
     let field;
     if (locked || (!on && !open && !v)) field = `<div class="r${v ? '' : ' s'}">${v ? fmtH(v) : '—'}</div>`;
     else field = `<label class="hrs hsel"><select data-hrs="${day}"${on ? ' data-sched="1"' : ''} aria-label="Hours worked ${esc(longDate(day))}">${hrsOpts(v, on ? planned : 0, open ? 24 : 0)}</select></label><button type="button" class="hclr" data-act="clrhrs" data-day="${day}" aria-label="Clear hours" title="Clear">×</button>`;
