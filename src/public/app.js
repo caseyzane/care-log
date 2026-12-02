@@ -671,6 +671,8 @@ window.addEventListener('hashchange', () => { if (S.me && !S.gate) go(location.h
 /* ---------- shared bits ---------- */
 const hero = (title, lede, right = '', kicker = '') => `<section class="hero"><div class="hero-row"><div>${kicker ? `<p class="kicker">${kicker}</p>` : ''}<h1>${title}</h1>${lede ? `<p class="lede">${lede}</p>` : ''}</div>${right}</div></section>`;
 const weekNav = () => `<div class="week"><button data-act="wprev" aria-label="Previous week">${I.left}</button><span class="lbl">${weekLabel(S.week)}</span><button data-act="wnext" aria-label="Next week">${I.right}</button>${S.week !== mondayOf(today()) ? '<button class="now" data-act="wnow">This week</button>' : '<button class="now" data-act="wprev">Last week</button>'}</div>`;
+// Eva (helper who doesn't work shifts) only turns in expenses
+const expOnly = (u) => u.role === 'helper' && !u.works;
 const chip = (sub, ok, okText, kind) => ok ? `<span class="chip ok">${okText}</span>` : sub ? `<span class="chip wait">${kind} submitted</span>` : `<span class="chip">${kind} not submitted</span>`;
 const datebox = (d) => `<div class="datebox"><div class="d">${dayName(d).slice(0, 3)}</div><div class="n">${parse(d).getDate()}</div></div>`;
 // schedules sent before Dec 2026 were one long line ("…: Mon 12/1, 9 AM–5 PM; Tue …"): one day per line
@@ -1206,7 +1208,10 @@ async function vWeek() {
   let th = 0, tp = 0, te = 0;
   const rows = d.aides.map((a) => {
     const h = a.hours; th += h; tp += h * a.rate; te += a.expenses;
-    const s = a.status;
+    const s = a.status, xo = expOnly(a); // Eva: expenses only, no hours
+    if (xo) return `<button class="item" data-act="review" data-id="${esc(a.id)}"><span class="avatar" style="background:${colorOf(a.id)}">${esc(initials(a.name))}</span>
+      <div class="main"><div class="t">${esc(a.name)}</div><div class="s">${a.expenses ? money(a.expenses) + ' expenses' : 'No expenses this week'}</div>
+      <div class="chips left">${S.me.canPay ? (s.paid_at ? `<span class="chip ok">Paid ${money(s.paid_amount)}</span>` : (a.expenses ? `<span class="chip owe">Owed ${money(a.expenses)}</span>` : '')) : ''}${a.expenseCount || s.exp_sub ? chip(s.exp_sub, s.exp_ok, 'Reimbursed', 'Expenses') : ''}</div></div>${I.chev}</button>`;
     return `<button class="item" data-act="review" data-id="${esc(a.id)}"><span class="avatar" style="background:${colorOf(a.id)}">${esc(initials(a.name))}</span>
       <div class="main"><div class="t">${esc(a.name)}</div><div class="s">${fmtH(h)}${a.rate ? ' · ' + money(h * a.rate) : ''}${a.expenses ? ' · ' + money(a.expenses) + ' expenses' : ''}</div>
       <div class="chips left">${S.me.canPay ? (s.paid_at ? `<span class="chip ok">Paid ${money(s.paid_amount)}</span>` : (h * a.rate + a.expenses ? `<span class="chip owe">Owed ${money(h * a.rate + a.expenses)}</span>` : '')) : ''}${chip(s.hours_sub, s.hours_ok, 'Hours approved', 'Hours')}${a.expenseCount || s.exp_sub ? chip(s.exp_sub, s.exp_ok, 'Reimbursed', 'Expenses') : ''}</div></div>${I.chev}</button>`;
@@ -1510,6 +1515,8 @@ async function reviewSheet(id) {
   const pay = !S.me.canPay ? '' : st.paid_at
     ? `<div class="paybox paid"><div><div class="l">Paid with Zelle</div><div class="n">${money(st.paid_amount)}</div><div class="hint">${esc(when(st.paid_at))}${st.paid_by ? ' by ' + esc(st.paid_by.split(' ')[0]) : ''}</div></div><button class="link" data-act="unpay" data-u="${esc(id)}">Undo</button></div>`
     : `<div class="paybox"><div><div class="l">Owed for this week</div><div class="n">${money(owed)}</div><div class="hint">${money(total * u.rate)} wages${extot ? ' + ' + money(extot) + ' expenses' : ''}${!st.hours_sub ? ' · hours not submitted yet' : ''}</div></div><button class="btn" data-act="paysheet" ${owed ? '' : 'disabled'}>Pay with Zelle</button></div>`;
+  if (expOnly(u)) return sheet(`<h3>${esc(u.name)}</h3><p class="lede">Week of ${weekLabel(S.week)}</p>${pay.replace(/<div class="hint">[^<]*<\/div>/, '')}
+  <h4>Expenses</h4>${ex ? `<p class="hint">Tap a receipt to open it full size.</p><table class="table">${ex}<tr><td></td><td><b>Total</b></td><td class="r"><b>${money(extot)}</b></td></tr></table>` : '<p class="hint">No expenses this week.</p>'}<div class="actions">${eAct}</div>`, { wide: true, onClose: refresh });
   sheet(`<h3>${esc(u.name)}</h3><p class="lede">Week of ${weekLabel(S.week)}</p>${pay}
   <div class="stats"><div class="card stat"><div class="l">Hours</div><div class="n">${Math.round(total * 100) / 100}</div></div><div class="card stat"><div class="l">${u.rate ? 'Pay at ' + money(u.rate) + '/hr' : 'Pay (set a rate in Team)'}</div><div class="n">${money(total * u.rate)}</div></div></div>
   <h4>Timecard</h4><table class="table">${days}<tr><td><b>Total</b></td><td></td><td class="r"><b>${fmtH(total)}</b></td></tr></table><div class="actions">${hAct}</div>
@@ -1522,6 +1529,7 @@ async function simpleReview(id) {
   S.data.pay = { id, name: u.name, zelle: u.zelle, owed, hours: hrs, wages, expenses: extot, rate: u.rate };
   const dayRows = Object.keys(d.days).sort().map((day) => `<div class="item"><div class="main"><div class="t">${dayName(day)}, ${short(day)}</div><div class="s">${fmtH(d.days[day])} at ${money(u.rate)}/hr</div></div><div class="r">${money(d.days[day] * u.rate)}</div></div>`).join('');
   const expRows = d.expenses.map((e) => `<div class="item">${e.receipt ? `<a href="/api/receipt/${encodeURIComponent(e.id)}" target="_blank" rel="noopener"><img class="thumb" src="/api/receipt/${encodeURIComponent(e.id)}" alt="Receipt"></a>` : `<span class="thumb none">${I.receipt}</span>`}<div class="main"><div class="t">${ux(e.description)}</div><div class="s">Expense · ${short(e.date)}${e.receipt ? '' : ' · <span class="warn">no receipt</span>'}</div></div><div class="r">${money(e.amount)}</div></div>`).join('');
+  const xo = expOnly(u);
   const submitted = st.hours_sub || st.exp_sub, approved = (!st.hours_sub || st.hours_ok) && (!st.exp_sub || st.exp_ok) && submitted;
   let action;
   if (st.paid_at) action = `<div class="paybox paid"><div><div class="l">Paid with Zelle</div><div class="n">${money(st.paid_amount)}</div><div class="hint">${esc(when(st.paid_at))}</div></div><button class="link" data-act="unpay" data-u="${esc(id)}">Undo</button></div>`;
@@ -1529,8 +1537,8 @@ async function simpleReview(id) {
   else if (!approved) action = `<div class="actions"><button class="btn big wide" data-act="approveall" data-u="${esc(id)}">Approve the week</button><button class="btn gray" data-act="returnall" data-u="${esc(id)}">Send back for changes</button></div>`;
   else action = `<div class="actions"><span class="chip ok">Approved</span><button class="btn big wide" data-act="paysheet" ${owed ? '' : 'disabled'}>Pay ${money(owed)} with Zelle</button></div>`;
   sheet(`<h3>${esc(u.name)}</h3><p class="lede">Week of ${weekLabel(S.week)}</p>
-  <div class="paybox"><div><div class="l">Total for the week</div><div class="n">${money(owed)}</div><div class="hint">${fmtH(hrs)} = ${money(wages)}${extot ? ' · expenses ' + money(extot) : ''}</div></div></div>
-  ${dayRows || expRows ? `<div class="card list">${dayRows}${expRows}</div>` : '<p class="hint">Nothing logged this week.</p>'}${expRows ? '<p class="hint">Tap a receipt to see it full size.</p>' : ''}
+  <div class="paybox"><div><div class="l">${xo ? 'Expenses to pay back' : 'Total for the week'}</div><div class="n">${money(owed)}</div>${xo ? '' : `<div class="hint">${fmtH(hrs)} = ${money(wages)}${extot ? ' · expenses ' + money(extot) : ''}</div>`}</div></div>
+  ${(xo ? expRows : dayRows || expRows) ? `<div class="card list">${xo ? '' : dayRows}${expRows}</div>` : `<p class="hint">${xo ? 'No expenses this week.' : 'Nothing logged this week.'}</p>`}${expRows ? '<p class="hint">Tap a receipt to see it full size.</p>' : ''}
   ${action}`, { wide: true, onClose: refresh });
 }
 function paySheet() {
