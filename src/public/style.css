@@ -726,3 +726,6 @@ html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direc
 .wk-sent .t { font-weight: 600; margin: 8px 0 2px; }
 .wk-sent .btn { flex: none; min-width: 96px; }
 .wk-greyed .actions { display: none; }
+/* small × next to the hours box: clears them back to "Enter hours" */
+.hclr { flex: none; width: 30px; height: 30px; margin-left: 6px; border-radius: 50%; border: 0; background: var(--fill, rgba(127,127,127,.18)); color: var(--ink2); font-size: 18px; line-height: 30px; padding: 0; text-align: center; cursor: pointer; }
+.item:has(.hsel option[value='']:checked) .hclr { display: none; }

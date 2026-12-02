@@ -939,7 +939,7 @@ async function vHours(part) {
     const nightTip = on && night && !locked ? `<div class="s ntip">Overnight: put all the hours here, on the day it started.</div>` : '';
     let field;
     if (locked || (!on && !open && !v)) field = `<div class="r${v ? '' : ' s'}">${v ? fmtH(v) : '—'}</div>`;
-    else field = `<label class="hrs hsel"><select data-hrs="${day}" aria-label="Hours worked ${esc(longDate(day))}">${hrsOpts(v, on ? planned : 0, open ? 24 : 0)}</select></label>`;
+    else field = `<label class="hrs hsel"><select data-hrs="${day}" aria-label="Hours worked ${esc(longDate(day))}">${hrsOpts(v, on ? planned : 0, open ? 24 : 0)}</select></label><button type="button" class="hclr" data-act="clrhrs" data-day="${day}" aria-label="Clear hours" title="Clear">×</button>`;
     return `<div class="item${day === today() ? ' is-today' : ''}${on || open ? '' : ' off'}"><div class="main"><div class="t">${dayName(day)}${day === today() ? ' <span class="chip">Today</span>' : ''}</div><div class="s">${short(day)} · ${sc}</div>${nightTip}</div>${field}</div>`;
   }).join('');
   const rate = d.user.rate;
@@ -1501,6 +1501,7 @@ const A = {
   wnow: () => { S.week = mondayOf(today()); go(S.tab, true); },
   submitweek: async () => { document.activeElement?.blur?.(); await hoursSaving; const d = await api('week?week=' + S.week), st = d.status; if (!st.hours_sub && sumHours(d.days) > 0) await api('submit', 'POST', { week: S.week, kind: 'hours', on: true }); if (!st.exp_sub && d.expenses.length) await api('submit', 'POST', { week: S.week, kind: 'exp', on: true }); toast('Your week is sent to Josh'); refresh(); },
   submit: async (b) => { document.activeElement?.blur?.(); await hoursSaving; await api('submit', 'POST', { week: S.week, kind: b.dataset.k, on: true }); toast(b.dataset.k === 'hours' ? 'Hours sent to the family' : 'Expenses sent to the family'); refresh(); },
+  clrhrs: (b) => { const sel = document.querySelector(`[data-hrs="${b.dataset.day}"]`); if (!sel || !sel.value) return; sel.value = ''; sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); },
   editweek: async () => { const st = (await api('week?week=' + S.week)).status;
     if (st.hours_sub && !st.hours_ok) await api('submit', 'POST', { week: S.week, kind: 'hours', on: false });
     if (st.exp_sub && !st.exp_ok) await api('submit', 'POST', { week: S.week, kind: 'exp', on: false });
