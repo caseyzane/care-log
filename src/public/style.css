@@ -729,3 +729,9 @@ html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direc
 /* small × next to the hours box: clears them back to "Enter hours" */
 .hclr { flex: none; width: 30px; height: 30px; margin-left: 6px; border-radius: 50%; border: 0; background: var(--fill, rgba(127,127,127,.18)); color: var(--ink2); font-size: 18px; line-height: 30px; padding: 0; text-align: center; cursor: pointer; }
 .item:has(.hsel option[value='']:checked) .hclr { display: none; }
+/* totals right above Submit my week */
+.wk-total { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding: 16px 18px; width: 100%; box-sizing: border-box; margin-bottom: 12px; }
+.wk-total .l { font-size: 14px; color: var(--ink2); margin-bottom: 2px; }
+.wk-total .n { font-size: 34px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wk-total .n small { font-size: 18px; font-weight: 600; }
+.wk-total .r { text-align: right; }

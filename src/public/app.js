@@ -140,7 +140,7 @@ const KA = {
   'Leave a note': 'დატოვე შენიშვნა', 'Before you leave, write a note here for the next person. They see it when they start.': 'წასვლამდე აქ დაწერე შენიშვნა შემდეგი ადამიანისთვის. დაწყებისას ნახავს.',
   'Talk to the team': 'ესაუბრე გუნდს', 'Write to everyone here: the aides, Keighly and Josh. Then tap Send.': 'აქ მისწერე ყველას: აიდებს, Keighly-ს და Josh-ს. შემდეგ დააჭირე „გაგზავნა“-ს.',
   'Example': 'მაგალითი', 'Here’s a quick walkthrough.': 'აი, მოკლე გზამკვლევი.',
-  'Turn on notifications': 'შეტყობინებების ჩართვა', 'Skip for now': 'ახლა გამოტოვება', 'So your phone buzzes for new messages, schedule changes, and a reminder to enter your hours after each shift.': 'რომ ტელეფონმა შეგატყობინოს ახალ შეტყობინებებზე, განრიგის ცვლილებებზე და ყოველი ცვლის შემდეგ საათების შეყვანაზე.', 'So your phone buzzes for new messages and schedule changes.': 'რომ ტელეფონმა შეგატყობინოს ახალი წერილებისა და განრიგის ცვლილებების შესახებ.', 'Turn on': 'ჩართვა', 'Not now': 'ახლა არა', 'Notifications are on.': 'შეტყობინებები ჩართულია.', 'Notifications are off. You can turn them on later in your phone’s Settings.': 'შეტყობინებები გამორთულია. მოგვიანებით შეგიძლია ჩართო ტელეფონის პარამეტრებში.', 'Couldn’t turn on notifications. Try again in a moment.': 'შეტყობინებები ვერ ჩაირთო. ცოტა ხანში სცადე.',
+  'Turn on notifications': 'შეტყობინებების ჩართვა', 'Your pay this week': 'შენი ანაზღაურება ამ კვირაში', 'Your pay': 'შენი ანაზღაურება', 'Skip for now': 'ახლა გამოტოვება', 'So your phone buzzes for new messages, schedule changes, and a reminder to enter your hours after each shift.': 'რომ ტელეფონმა შეგატყობინოს ახალ შეტყობინებებზე, განრიგის ცვლილებებზე და ყოველი ცვლის შემდეგ საათების შეყვანაზე.', 'So your phone buzzes for new messages and schedule changes.': 'რომ ტელეფონმა შეგატყობინოს ახალი წერილებისა და განრიგის ცვლილებების შესახებ.', 'Turn on': 'ჩართვა', 'Not now': 'ახლა არა', 'Notifications are on.': 'შეტყობინებები ჩართულია.', 'Notifications are off. You can turn them on later in your phone’s Settings.': 'შეტყობინებები გამორთულია. მოგვიანებით შეგიძლია ჩართო ტელეფონის პარამეტრებში.', 'Couldn’t turn on notifications. Try again in a moment.': 'შეტყობინებები ვერ ჩაირთო. ცოტა ხანში სცადე.',
   'Week': 'კვირა', 'Month': 'თვე',
   'Edit': 'რედაქტირება', 'Edited': 'შესწორებულია', 'Edit message': 'შეტყობინების შესწორება', 'Save': 'შენახვა', 'Message updated': 'შეტყობინება განახლდა', 'You can only edit your own messages.': 'მხოლოდ შენი შეტყობინებების შესწორება შეგიძლია.',
   'Care Log was updated.': 'Care Log განახლდა.',
@@ -956,7 +956,7 @@ async function vHours(part) {
   else action = '';
   const lede = locked ? 'Your hours for the week.' : open ? 'This week is open for you: enter the hours you worked each day, up to 24.' : sd.length ? 'Enter the hours you actually worked. More or less than scheduled is fine.' : 'You’re not on the schedule this week, so there’s nothing to log.';
   return (part ? `<h2 class="sec">Hours</h2><p class="hint plede">${lede}</p>` : hero((S.me.role !== 'aide' ? 'My hours.' : 'Hours.'), lede) + weekNav()) +
-    `<div class="stats"><div class="card stat"><div class="l">Total this week</div><div class="n"><span id="htot">${round2(total)}</span> <small>hrs</small></div>${rate ? `<div class="hint" id="hpay" data-rate="${rate}">About ${money(total * rate)} at ${money(rate)}/hr</div>` : ''}</div></div>
+    `<div class="stats"><div class="card stat"><div class="l">Total this week</div><div class="n"><span id="htot">${round2(total)}</span> <small>hrs</small></div></div>${rate ? `<div class="card stat"><div class="l">Your pay this week</div><div class="n"><span id="hpay" data-rate="${rate}">${money(total * rate)}</span></div><div class="hint">${money(rate)}/hr</div></div>` : ''}</div>
     <div class="card list${locked ? ' wk-locked' : ''}">${rows}</div>${action ? `<div class="actions">${action}</div>` : ''}`;
 }
 
@@ -971,7 +971,9 @@ async function vPay0() {
   const done = !!(st.hours_sub || st.exp_sub) && (st.hours_sub || !sumHours(d.days)) && (st.exp_sub || !d.expenses.length);
   const signed = st.hours_ok || st.exp_ok || st.paid_at;
   const lockBar = done && !signed ? `<div class="card wk-sent"><div><span class="chip wait">Submitted</span><div class="t">Your week is submitted.</div><div class="hint">Tap Edit to change something, then submit again.</div></div><button class="btn big" data-act="editweek">Edit</button></div>` : '';
-  const sub = done ? '' : !st.hours_sub || needE ? `<div class="actions psub"${needH || needE ? '' : ' hidden'}><button class="btn big wide" data-act="submitweek">Submit my week</button><span class="hint">Everything saves as you go. Submit once at the end of the week so you get paid.</span></div>` : '';
+  const tot = sumHours(d.days), rate = d.user.rate;
+  const totals = `<div class="card wk-total"><div><div class="l">Total this week</div><div class="n"><span id="btot">${round2(tot)}</span> <small>hrs</small></div></div>${rate ? `<div class="r"><div class="l">Your pay</div><div class="n"><span id="bpay" data-rate="${rate}">${money(tot * rate)}</span></div></div>` : ''}</div>`;
+  const sub = done ? '' : !st.hours_sub || needE ? `<div class="actions psub"${needH || needE ? '' : ' hidden'}>${totals}<button class="btn big wide" data-act="submitweek">Submit my week</button><span class="hint">Everything saves as you go. Submit once at the end of the week so you get paid.</span></div>` : '';
   return hero(S.me.role !== 'aide' ? 'My Hours & Expenses.' : 'Hours & Expenses.', '') + weekNav() + lockBar + `<div class="${done ? 'wk-greyed' : ''}">` + h + e + '</div>' + sub;
 }
 // Eva: receipts for things she bought for Lisina; Josh pays her back
@@ -1674,7 +1676,9 @@ document.addEventListener('input', (e) => {
   if (e.target.dataset?.hrs === undefined) return;
   const tot = [...document.querySelectorAll('[data-hrs]')].reduce((a, i) => a + (Number(i.value) || 0), 0);
   const ht = $('#htot'); if (ht) ht.textContent = round2(tot);
-  const hp = $('#hpay'); if (hp) hp.textContent = 'About ' + money(tot * Number(hp.dataset.rate)) + ' at ' + money(Number(hp.dataset.rate)) + '/hr';
+  const hp = $('#hpay'); if (hp) hp.textContent = money(tot * Number(hp.dataset.rate));
+  const bt = $('#btot'); if (bt) bt.textContent = round2(tot);
+  const bp = $('#bpay'); if (bp) bp.textContent = money(tot * Number(bp.dataset.rate));
   const sb = $('#subhrs'); if (sb) sb.disabled = !tot;
 });
 document.addEventListener('change', (e) => {
