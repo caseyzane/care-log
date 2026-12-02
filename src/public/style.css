@@ -735,12 +735,15 @@ html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direc
 .wk-total .n { font-size: 34px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
 .wk-total .n small { font-size: 18px; font-weight: 600; }
 .wk-total .r { text-align: right; }
-/* hours rows: day names never break mid-word; on a narrow phone the hours box drops under the day */
+/* hours rows: the day name and the hours box on the top line, the shift details underneath */
 .item .main .t { white-space: nowrap; }
-.item:has(.hsel) { flex-wrap: wrap; row-gap: 10px; }
-.item:has(.hsel) .main { flex: 1 1 190px; min-width: 0; }
-.item:has(.hsel) .hsel { margin-left: auto; }
-.item:has(.hsel) .hsel select { width: 172px; }
+.item:has(.hsel) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 10px; row-gap: 4px; align-items: center; }
+.item:has(.hsel) .main { display: contents; }
+.item:has(.hsel) .main .t { grid-column: 1; grid-row: 1; white-space: normal; overflow-wrap: normal; word-break: normal; min-width: 0; }
+.item:has(.hsel) .hsel { grid-column: 2; grid-row: 1; }
+.item:has(.hsel) .hclr { grid-column: 3; grid-row: 1; margin-left: 0; }
+.item:has(.hsel) .main > :not(.t) { grid-column: 1 / -1; }
+.item:has(.hsel) .hsel select { width: 142px; min-height: 40px; }
 /* round check to dismiss an alert on Home */
 .ckbtn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--link); background: transparent; color: var(--link); padding: 0; cursor: pointer; }
 .ckbtn svg { width: 22px; height: 22px; }
