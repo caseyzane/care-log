@@ -404,6 +404,7 @@ export async function runGaps(env) {
   const db = env.DB; await ensureSchema(db);
   try { await hoursReminder(env, db); } catch (e) { /* never block the gap check */ }
   try { await shiftEndThanks(env, db); } catch (e) { /* never block the gap check */ }
+  try { await hoursNag(env, db); } catch (e) { /* never block the gap check */ }
   const now = nyNow(), base = now.date, mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
   const dayIdx = (d) => Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(base + 'T00:00:00Z')) / 864e5);
   const rows = await all(db.prepare('SELECT s.date, s.t_in, s.t_out, s.next_day FROM shifts s JOIN users u ON u.id = s.user_id WHERE u.active = 1 AND s.date >= ? AND s.date <= ?').bind(addDays(base, -2), addDays(base, 2)));
@@ -455,6 +456,38 @@ export async function shiftEndThanks(env, db, nowOverride) {
     if (await db.prepare('SELECT 1 FROM hours WHERE user_id = ? AND date = ?').bind(r.user_id, r.date).first()) continue; // already entered
     const t = (THANKS[r.lang] || THANKS.en)(r.name.split(' ')[0]);
     out.push({ user: r.user_id, title: t[0], body: t[1], url: '/?week=' + r.date + '#hours', tag: 'end-' + r.id });
+  }
+  if (out.length) await pushTo(db, env.SITE_URL || 'https://care-log.caseyzane.workers.dev', out);
+  return { sent: out.length };
+}
+// ---- hours still missing after a shift: a reminder every 6 hours, only 9 AM–9 PM New York time ----
+const NAG = {
+  en: (days) => ['Don’t forget your hours', `You haven’t entered your hours for ${days} yet.`],
+  ka: (days) => ['არ დაგავიწყდეს საათები', `${days} — საათები ჯერ არ შეგიყვანია.`],
+};
+const KA_DAY = ['კვ', 'ორშ', 'სამ', 'ოთხ', 'ხუთ', 'პარ', 'შაბ'], EN_DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export async function hoursNag(env, db, nowOverride) {
+  const now = nowOverride || nyNow(), mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  if (now.min < 9 * 60 || now.min >= 21 * 60) return { quiet: true };
+  const dayIdx = (d) => Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(now.date + 'T00:00:00Z')) / 864e5);
+  const rows = await all(db.prepare("SELECT s.id, s.user_id, s.date, s.t_in, s.t_out, s.next_day, u.lang FROM shifts s JOIN users u ON u.id = s.user_id WHERE u.active = 1 AND (u.role = 'aide' OR u.works = 1) AND s.date >= ? AND s.date <= ? ORDER BY s.date").bind(addDays(now.date, -7), now.date));
+  const due = {};
+  for (const r of rows) {
+    const end = dayIdx(r.date) * 1440 + mm(r.t_out) + (r.next_day || r.t_out <= r.t_in ? 1440 : 0);
+    if (end + 360 > now.min) continue; // ended less than 6 hours ago (the thank-you already reminded them)
+    if (await db.prepare('SELECT 1 FROM hours WHERE user_id = ? AND date = ?').bind(r.user_id, r.date).first()) continue;
+    if ((await weekStatus(db, r.user_id, monday(r.date))).hours_sub) continue; // week already sent in
+    (due[r.user_id] = due[r.user_id] || { lang: r.lang, dates: [] }).dates.push(r.date);
+  }
+  const out = [];
+  for (const [uid, x] of Object.entries(due)) {
+    const k = 'nag:' + uid, last = await db.prepare('SELECT at FROM gap_alerts WHERE k = ?').bind(k).first();
+    if (last && Date.now() - Date.parse(last.at) < 6 * 36e5 - 5 * 6e4) continue; // every 6 hours
+    await db.prepare('INSERT INTO gap_alerts (k, at) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET at = excluded.at').bind(k, new Date().toISOString()).run();
+    const ka = x.lang === 'ka', names = x.dates.map((d) => { const w = new Date(d + 'T00:00:00Z').getUTCDay(); return ka ? `${KA_DAY[w]} ${+d.slice(8)}.${d.slice(5, 7)}` : `${EN_DAY[w]} ${+d.slice(5, 7)}/${+d.slice(8)}`; });
+    const days = names.length > 1 ? names.slice(0, -1).join(', ') + (ka ? ' და ' : ' and ') + names[names.length - 1] : names[0];
+    const t = (NAG[x.lang] || NAG.en)(days);
+    out.push({ user: uid, title: t[0], body: t[1], url: '/?week=' + x.dates[0] + '#hours', tag: 'nag-' + uid });
   }
   if (out.length) await pushTo(db, env.SITE_URL || 'https://care-log.caseyzane.workers.dev', out);
   return { sent: out.length };
