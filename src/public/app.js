@@ -82,7 +82,7 @@ const KA = {
   'Enter your hours': 'შეიყვანე საათები', 'For each day you worked, enter your hours from the list. Stayed longer or left early? Enter the real number. It saves by itself.': 'ყოველი სამუშაო დღისთვის შეიყვანე საათები სიიდან. დიდხანს დარჩი ან ადრე წახვედი? შეიყვანე რეალური რიცხვი. თავისით ინახება.',
   'Enter the hours you actually worked. More or less than scheduled is fine.': 'შეიყვანე, რამდენი საათი რეალურად იმუშავე. დაგეგმილზე მეტი ან ნაკლები არაა პრობლემა.', 'Enter hours': 'საათები',
   'Type the hours you actually worked. More or less than scheduled is fine.': 'ჩაწერე, რამდენი საათი რეალურად იმუშავე. დაგეგმილზე მეტი ან ნაკლები არაა პრობლემა.',
-  'Overnight: put all the hours here, on the day it started.': 'ღამის ცვლა: ყველა საათი ჩაწერე აქ, იმ დღეს, როცა დაიწყო.', 'Overnight:': 'ღამის ცვლა:', 'put all the hours here, on the day it started.': 'ყველა საათი ჩაწერე აქ, იმ დღეს, როცა დაიწყო.',
+  'Overnight: put all the hours here, on the day it started.': 'ღამის ცვლა: ყველა საათი ჩაწერე აქ, იმ დღეს, როცა დაიწყო.', 'Overnight:': 'ღამის ცვლა:', 'put all hours here on the day it started.': 'ყველა საათი ჩაწერე აქ, იმ დღეს, როცა დაიწყო.',
   'To everyone': 'ყველას', 'Read by everyone': 'ყველამ წაიკითხა', 'Not read yet': 'ჯერ არ წაუკითხავთ', Read: 'წაკითხულია',
   'Add appointment': 'ვიზიტის დამატება', 'Only Keighly or the family can change that one.': 'ამის შეცვლა მხოლოდ ქეილის ან ოჯახს შეუძლია.',
   'Your Home page shows who works after you. Before you leave, write them a note here.': 'მთავარ გვერდზე ჩანს, ვინ მუშაობს შენ შემდეგ. წასვლამდე დაუტოვე შენიშვნა აქ.',
@@ -425,7 +425,7 @@ let navTok = 0;
 async function go(tab, keepScroll) {
   const tabs = tabsFor();
   if (!tabs.some((t) => t[0] === tab)) tab = tabs[0][0];
-  if (S.tab !== tab) { keepScroll = false; if (['schedule', 'calendar', 'home'].includes(tab)) { S.schedMode = ''; S.gridD = today(); S.gridW = today(); } } // the schedule always opens on today, Day view
+  if (S.tab !== tab) { keepScroll = false; if (['schedule', 'calendar', 'home'].includes(tab)) { S.schedMode = ''; S.gridD = today(); S.gridW = today(); } } // the schedule always opens on this week, Week view
   S.tab = tab;
   if (location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab);
   document.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
@@ -436,6 +436,7 @@ async function go(tab, keepScroll) {
     const [html, vb, cb] = await Promise.all([VIEWS[tab](), S.me.works && !home && !quiet ? visitBanner().catch(() => '') : '', tab === 'chat' || home || quiet ? (home || quiet ? updateBadge().then(() => '') : '') : chatBanner().catch(() => '')]);
     if (tok !== navTok) return;
     v.innerHTML = installBar() + pushBar() + ((cb || '') + vb ? `<div class="card list ubar">${(cb || '') + vb}</div>` : '') + html;
+    fitOneLine();
     if (tab === 'chat') chatToBottom(); else if (keepScroll) scrollTo(0, y); else scrollTo(0, 0);
   } catch (e) { if (tok === navTok && e.message) v.innerHTML = `<div class="empty"><b>Couldn’t load this page.</b>${esc(e.message)}</div>`; }
 }
@@ -960,11 +961,11 @@ async function vHours(part) {
     const sc = on ? 'Scheduled ' + sh0.map((s) => ts(s.t_in) + '–' + ts(s.t_out)).join(', ') + ' · ' + planned + ' hrs' : 'Not scheduled';
     // one tap fills in the scheduled hours; they can still type more or less if they stayed longer or left early
     const asSched = on && !open && !locked && Number(v) !== planned ? `<button type="button" class="link asched" data-act="assched" data-day="${day}" data-h="${planned}">Use ${planned} hrs</button>` : '';
-    const nightTip = on && night && !locked ? `<div class="s ntip"><b>Overnight:</b> <span>put all the hours here, on the day it started.</span></div>` : '';
+    const nightTip = on && night && !locked ? `<div class="s ntip fit1"><b>Overnight:</b> <span>put all hours here on the day it started.</span></div>` : '';
     let field;
     if (locked || (!on && !open && !v)) field = `<div class="r${v ? '' : ' s'}">${v ? fmtH(v) : '—'}</div>`;
     else field = `<label class="hrs hsel"><select data-hrs="${day}"${on ? ' data-sched="1"' : ''} aria-label="Hours worked ${esc(longDate(day))}">${hrsOpts(v, on ? planned : 0, open ? 24 : 0)}</select></label><button type="button" class="hclr" data-act="clrhrs" data-day="${day}" aria-label="Clear hours" title="Clear">×</button>`;
-    return `<div class="item${day === today() ? ' is-today' : ''}${on || open ? '' : ' off'}"><div class="main"><div class="t">${day === today() ? `<span class="todaypill" title="Today">${dayName(day)}</span>` : dayName(day)}</div><div class="s">${short(day)} · ${sc}</div>${nightTip}</div>${field}</div>`;
+    return `<div class="item${day === today() ? ' is-today' : ''}${on || open ? '' : ' off'}"><div class="main"><div class="t">${day === today() ? `<span class="todaypill" title="Today">${dayName(day)}</span>` : dayName(day)}</div><div class="s fit1">${short(day)} · ${sc}</div>${nightTip}</div>${field}</div>`;
   }).join('');
   const rate = d.user.rate;
   let action;
@@ -1086,7 +1087,8 @@ async function vPlan() {
   return legend(people) + `<div class="plan"><div class="pmore ptop"><button class="btn" data-act="addvisit" data-name="Ken">Ken’s coming</button><button class="btn" data-act="addvisit" data-name="Eva">Eva’s coming</button><button class="btn gray pwide" data-act="addevent">Add appointment</button></div><div class="pnav"><button class="pbtn" data-act="planw" data-n="-7" aria-label="Previous week">‹</button><h1>${esc(label)}</h1><button class="pbtn" data-act="planw" data-n="7" aria-label="Next week">›</button></div>
     ${days}${sub}</div>`;
 }
-const schedModeNow = () => { const m = S.schedMode || 'day'; return m === 'week' && !editTab() ? 'day' : m; };
+// Schedule and View schedule open on the week; Eva's Home shows the day
+const schedModeNow = () => { const m = S.schedMode || (S.tab === 'home' ? 'day' : 'grid'); return m === 'week' && !editTab() ? 'day' : m; };
 const editTab = () => S.me.canSchedule && S.me.role !== 'admin';
 const schedTog = () => { const m = schedModeNow(), b = (v, l) => `<button type="button" role="tab" data-act="schedmode" data-v="${v}" aria-selected="${m === v}">${l}</button>`;
   return `<div class="seg2 schedtog${editTab() ? ' four' : ' three'}" role="tablist" aria-label="Calendar view">${editTab() ? b('week', 'Edit') : ''}${b('day', 'Day')}${b('grid', 'Week')}${b('month', 'Month')}</div>`; };
@@ -1326,6 +1328,14 @@ function chatBody(ms) {
 // the title on Chat stays pinned just under the top bar
 const setBarH = () => { const b = $('header.bar'); if (b) document.documentElement.style.setProperty('--barh', b.getBoundingClientRect().height + 'px'); };
 addEventListener('resize', setBarH);
+// lines marked fit1 stay on one line: the text shrinks a little until it fits (never below 10px), in any language
+function fitOneLine() {
+  requestAnimationFrame(() => document.querySelectorAll('.fit1').forEach((el) => {
+    el.style.fontSize = ''; let f = parseFloat(getComputedStyle(el).fontSize);
+    while (el.scrollWidth > el.clientWidth + 1 && f > 10) { f -= 0.5; el.style.fontSize = f + 'px'; }
+  }));
+}
+addEventListener('resize', () => fitOneLine());
 function chatToBottom() {
   setBarH();
   const go = () => scrollTo(0, document.body.scrollHeight); go(); requestAnimationFrame(go);

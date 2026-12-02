@@ -773,8 +773,9 @@ h2.sec.hsec { margin-top: 4px; }
 .item.off .main, .item.off .r { opacity: .5; }
 .item:has(.hsel) .main .s { font-weight: 500; color: var(--ink); opacity: .82; }
 /* shift details under a scheduled day: always one line, in every language */
-.item:has(.hsel) .main > .s:not(.ntip) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: clamp(11.5px, 3.5vw, 15px); }
-.item:has(.hsel) .main > .ntip { font-size: clamp(12px, 3.4vw, 14px); line-height: 1.3; text-wrap: balance; }
+.item:has(.hsel) .main > .s:not(.ntip) { font-size: 15px; }
+.fit1 { white-space: nowrap; overflow: hidden; }
+.item:has(.hsel) .main > .ntip { font-size: 14px; line-height: 1.3; }
 .item:has(.hsel) .main > .ntip b { font-weight: 700; }
 /* today's day name in a blue pill, like today's date on the schedule */
 .todaypill { display: inline-block; background: var(--link); color: #fff; border-radius: 980px; padding: 1px 12px 2px; margin-left: -4px; }
