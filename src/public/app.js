@@ -1639,13 +1639,16 @@ async function weekGaps(w) {
 /* ---------- hours: once they start entering hours, a pulsing reminder points at Submit ---------- */
 let subObs = null;
 function subNudge() {
-  if (S.viewAs && S.me.role !== 'aide') return;
+  // nothing left to submit (all hours cleared): take the reminder away
+  if (!(sumHours(S.data.wk.days) > 0) && !(S.data.wk.expenses || []).length) { $('#subnudge')?.remove(); $('#subpill')?.remove(); subObs?.disconnect(); document.querySelectorAll('.pulsebtn').forEach((x) => x.classList.remove('pulsebtn')); return; }
   const ps = $('.psub[hidden]'); if (ps && sumHours(S.data.wk.days) > 0) ps.hidden = false;
   const btn = $('[data-act=submitweek]') || $('#subhrs'), view = $('#view');
   if (btn && btn.closest('[hidden]')) return;
   if (!btn || btn.disabled || !view) return;
   const msg = uiTr('Remember to click Submit');
-  if (!$('#subnudge')) btn.insertAdjacentHTML('beforebegin', `<div id="subnudge" class="subnudge" aria-hidden="true"><span>${esc(msg)}</span><svg width="34" height="34" viewBox="0 0 24 24"><path d="M12 3v15m0 0-6-6m6 6 6-6" fill="none" stroke="#ff3b30" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`);
+  $('#subnudge')?.remove(); // put it back fresh so it flashes again on every change, the × included
+  btn.classList.remove('pulsebtn'); void btn.offsetWidth;
+  btn.insertAdjacentHTML('beforebegin', `<div id="subnudge" class="subnudge" aria-hidden="true"><span>${esc(msg)}</span><svg width="34" height="34" viewBox="0 0 24 24"><path d="M12 3v15m0 0-6-6m6 6 6-6" fill="none" stroke="#ff3b30" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`);
   btn.classList.add('pulsebtn');
   if (!$('#subpill')) {
     view.insertAdjacentHTML('beforeend', `<button type="button" id="subpill" class="subpill" hidden>${esc(msg)} <span aria-hidden="true">↓</span></button>`);
