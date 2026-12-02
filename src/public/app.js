@@ -939,7 +939,7 @@ async function vHours(part) {
     const nightTip = on && night && !locked ? `<div class="s ntip">Overnight: put all the hours here, on the day it started.</div>` : '';
     let field;
     if (locked || (!on && !open && !v)) field = `<div class="r${v ? '' : ' s'}">${v ? fmtH(v) : '—'}</div>`;
-    else field = `<label class="hrs hsel"><select data-hrs="${day}" aria-label="Hours worked ${esc(longDate(day))}">${hrsOpts(v, on ? planned : 0, open ? 24 : 0)}</select></label><button type="button" class="hclr" data-act="clrhrs" data-day="${day}" aria-label="Clear hours" title="Clear">×</button>`;
+    else field = `<label class="hrs hsel"><select data-hrs="${day}"${on ? ' data-sched="1"' : ''} aria-label="Hours worked ${esc(longDate(day))}">${hrsOpts(v, on ? planned : 0, open ? 24 : 0)}</select></label><button type="button" class="hclr" data-act="clrhrs" data-day="${day}" aria-label="Clear hours" title="Clear">×</button>`;
     return `<div class="item${day === today() ? ' is-today' : ''}${on || open ? '' : ' off'}"><div class="main"><div class="t">${dayName(day)}${day === today() ? ' <span class="chip">Today</span>' : ''}</div><div class="s">${short(day)} · ${sc}</div>${nightTip}</div>${field}</div>`;
   }).join('');
   const rate = d.user.rate;
@@ -1640,7 +1640,9 @@ async function weekGaps(w) {
 let subObs = null;
 function subNudge(fresh = true) {
   // nothing left to submit (all hours cleared): take the reminder away
-  if (!(sumHours(S.data.wk.days) > 0) && !(S.data.wk.expenses || []).length) { $('#subnudge')?.remove(); $('#subpill')?.remove(); subObs?.disconnect(); document.querySelectorAll('.pulsebtn').forEach((x) => x.classList.remove('pulsebtn')); return; }
+  // the reminder only shows once every scheduled day has its hours (an open week with no shifts: once any hours are in)
+  const hs = [...document.querySelectorAll('select[data-hrs]')], sch = hs.filter((x) => x.dataset.sched), allIn = sch.length ? sch.every((x) => x.value) : hs.some((x) => x.value);
+  if ((!(sumHours(S.data.wk.days) > 0) && !(S.data.wk.expenses || []).length) || (hs.length && !allIn)) { $('#subnudge')?.remove(); $('#subpill')?.remove(); subObs?.disconnect(); document.querySelectorAll('.pulsebtn').forEach((x) => x.classList.remove('pulsebtn')); return; }
   const ps = $('.psub[hidden]'); if (ps && sumHours(S.data.wk.days) > 0) ps.hidden = false;
   const btn = $('[data-act=submitweek]') || $('#subhrs'), view = $('#view');
   if (btn && btn.closest('[hidden]')) return;
