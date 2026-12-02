@@ -54,7 +54,11 @@ const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY
   // a week opened up for someone: they can log hours (up to 24 a day) and expenses on any day of it, scheduled or not
   'CREATE TABLE IF NOT EXISTS open_weeks (user_id TEXT NOT NULL, week TEXT NOT NULL, PRIMARY KEY (user_id, week))',
   // Sofia had no proper schedule the week of Nov 23, 2026
-  "INSERT OR IGNORE INTO open_weeks (user_id, week) VALUES ('c9db001521e74fa0', '2026-11-23')"];
+  "INSERT OR IGNORE INTO open_weeks (user_id, week) VALUES ('c9db001521e74fa0', '2026-11-23')",
+  // Keighly's admin/coordination hours: a weekly number (0–6), not tied to any day
+  'ALTER TABLE weeks ADD COLUMN mgmt_hrs REAL DEFAULT 0',
+  // how someone gets paid: '' or 'zelle' = Zelle, 'sidekick' = through Sidekick (Keighly)
+  "ALTER TABLE users ADD COLUMN pay_via TEXT DEFAULT ''", "UPDATE users SET pay_via = 'sidekick' WHERE role = 'admin' AND (pay_via IS NULL OR pay_via = '')"];
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
@@ -141,7 +145,7 @@ async function pushTo(db, origin, items) {
     })));
   } catch (e) { /* a notification failing must never break the action that caused it */ }
 }
-const pub = (u) => ({ id: u.id, username: u.username, name: u.name, phone: u.phone || '', email: u.email || '', role: u.role, rate: (u.rate_cents || 0) / 100, active: !!u.active, zelle: u.zelle || '', works: u.role === 'aide' || !!u.works, lang: ['ka', 'he'].includes(u.lang) ? u.lang : 'en', color: u.color || '' });
+const pub = (u) => ({ id: u.id, username: u.username, name: u.name, phone: u.phone || '', email: u.email || '', role: u.role, rate: (u.rate_cents || 0) / 100, active: !!u.active, zelle: u.zelle || '', works: u.role === 'aide' || !!u.works, lang: ['ka', 'he'].includes(u.lang) ? u.lang : 'en', color: u.color || '', payVia: u.pay_via === 'sidekick' ? 'sidekick' : 'zelle', mgmt: u.role === 'admin' });
 // helper: a family friend like Eva. Sees the schedule, sends receipts, chats. No hours, no family powers.
 const ROLES = ['owner', 'admin', 'payer', 'aide', 'helper'];
 const payStatus = (s) => ({ paid_at: s.paid_at || null, paid_amount: s.paid_cents != null ? s.paid_cents / 100 : null, paid_by: s.paid_by || null });
@@ -320,11 +324,13 @@ async function weeklySummary(env, db, w, origin) {
   const rows = [];
   for (const u of workers) {
     const hs = hours.filter((h) => h.user_id === u.id), ex = exps.filter((e) => e.user_id === u.id), st = weeks.find((x) => x.user_id === u.id) || {};
+    const mg = u.role === 'admin' ? (st.mgmt_hrs || 0) : 0;
+    if (mg) hs.push({ date: '', hrs: mg, admin: true });
     const h = hs.reduce((a, x) => a + x.hrs, 0), wage = h * (u.rate_cents || 0) / 100, e = ex.reduce((a, x) => a + x.cents, 0) / 100;
     if (!h && !e) continue;
     th += h; tw += wage; te += e; if (st.paid_at) tp += (st.paid_cents || 0) / 100;
     const status = st.paid_at ? `Paid ${usd((st.paid_cents || 0) / 100)}` : st.hours_ok ? 'Approved, not paid yet' : st.hours_sub ? 'Submitted, needs approval' : 'Not submitted';
-    rows.push({ name: u.name, h, wage, e, status, color: u.color || '#0071e3', dayList: hs.map((x) => [day(x.date), Math.round(x.hrs * 100) / 100]), exList: ex.map((x) => [x.description || x.category || 'Expense', x.cents / 100]), days: hs.map((x) => `${day(x.date)}: ${Math.round(x.hrs * 100) / 100} hrs`).join(', '), ex: ex.map((x) => `${x.description} ${usd(x.cents / 100)}`).join(', '), rate: (u.rate_cents || 0) / 100 });
+    rows.push({ name: u.name, h, wage, e, status, color: u.color || '#0071e3', dayList: hs.map((x) => [x.admin ? 'Admin hours' : day(x.date), Math.round(x.hrs * 100) / 100]), exList: ex.map((x) => [x.description || x.category || 'Expense', x.cents / 100]), days: hs.map((x) => `${x.admin ? 'Admin hours' : day(x.date)}: ${Math.round(x.hrs * 100) / 100} hrs`).join(', '), sidekick: u.pay_via === 'sidekick', ex: ex.map((x) => `${x.description} ${usd(x.cents / 100)}`).join(', '), rate: (u.rate_cents || 0) / 100 });
   }
   const who = await setting(db, 'title');
   const r2 = (n) => Math.round(n * 100) / 100, hrsTxt = (n) => `${r2(n)} hr${r2(n) === 1 ? '' : 's'}`;
@@ -337,7 +343,7 @@ async function weeklySummary(env, db, w, origin) {
   const block = (r) => card(`<table style="border-collapse:collapse;width:100%;margin:0 0 8px"><tr>
       <td style="width:46px;vertical-align:middle">${badge(r.color, r.name)}</td>
       <td style="vertical-align:middle;font-size:18px;font-weight:600">${htmlEsc(r.name)}</td>
-      <td style="vertical-align:middle;text-align:right;white-space:nowrap"><div style="font-size:18px;font-weight:700">${usd(r.wage + r.e)}</div><div style="font-size:12px;${grey}">owed</div></td></tr></table>
+      <td style="vertical-align:middle;text-align:right;white-space:nowrap"><div style="font-size:18px;font-weight:700">${usd(r.wage + r.e)}</div><div style="font-size:12px;${grey}">${r.sidekick ? 'owed · pay via Sidekick' : 'owed'}</div></td></tr></table>
     <table style="border-collapse:collapse;width:100%">
     ${r.h ? rowsH(r.dayList.map(([d, h]) => [d, hrsTxt(h)])) + `<tr><td style="${td};${line};font-weight:600">Hours</td><td style="${tdR};${line};font-weight:600">${hrsTxt(r.h)}${r.rate ? ` × ${usd(r.rate)} = ${usd(r.wage)}` : ''}</td></tr>` : ''}
     ${r.exList.length ? `<tr><td colspan="2" style="${td};padding-top:14px;font-size:13px;font-weight:600;letter-spacing:.03em;${grey}">EXPENSES</td></tr>${rowsH(r.exList.map(([d, c]) => [d, usd(c)]))}<tr><td style="${td};${line};font-weight:600">Expenses</td><td style="${tdR};${line};font-weight:600">${usd(r.e)}</td></tr>` : ''}
@@ -355,7 +361,7 @@ async function weeklySummary(env, db, w, origin) {
   // plain-text copy in the same order
   const textLines = [intro, ''];
   for (const r of rows) {
-    textLines.push(r.name.toUpperCase(), ...(r.h ? [...r.dayList.map(([d, h]) => `  ${d}: ${hrsTxt(h)}`), `  Hours total: ${hrsTxt(r.h)}${r.rate ? ` × ${usd(r.rate)} = ${usd(r.wage)}` : ''}`] : []));
+    textLines.push(r.name.toUpperCase() + (r.sidekick ? ' (pay through Sidekick)' : ''), ...(r.h ? [...r.dayList.map(([d, h]) => `  ${d}: ${hrsTxt(h)}`), `  Hours total: ${hrsTxt(r.h)}${r.rate ? ` × ${usd(r.rate)} = ${usd(r.wage)}` : ''}`] : []));
     if (r.exList.length) textLines.push('  Expenses:', ...r.exList.map(([d, c]) => `    ${d}: ${usd(c)}`), `  Expenses total: ${usd(r.e)}`);
     textLines.push(`  Owed to ${r.name.split(' ')[0]}: ${usd(r.wage + r.e)}`, '');
   }
@@ -370,9 +376,11 @@ async function yearlyReport(db, y) {
   const hrs = await all(db.prepare('SELECT user_id, SUM(hrs) AS h, COUNT(*) AS d FROM hours WHERE date >= ? AND date <= ? GROUP BY user_id').bind(from, to));
   const exp = await all(db.prepare('SELECT user_id, SUM(cents) AS c FROM expenses WHERE date >= ? AND date <= ? GROUP BY user_id').bind(from, to));
   const paid = await all(db.prepare('SELECT user_id, SUM(paid_cents) AS c, COUNT(*) AS n FROM weeks WHERE paid_at IS NOT NULL AND week >= ? AND week <= ? GROUP BY user_id').bind(addDays(from, -6), to));
+  const mgmt = await all(db.prepare('SELECT user_id, SUM(mgmt_hrs) AS h FROM weeks WHERE week >= ? AND week <= ? GROUP BY user_id').bind(from, to)).catch(() => []);
   const rows = users.map((u) => {
     const h = hrs.find((x) => x.user_id === u.id) || {}, e = (exp.find((x) => x.user_id === u.id) || {}).c || 0, pd = paid.find((x) => x.user_id === u.id) || {};
-    const hours = Math.round((h.h || 0) * 100) / 100, wages = hours * (u.rate_cents || 0) / 100;
+    const mg = u.role === 'admin' ? ((mgmt.find((x) => x.user_id === u.id) || {}).h || 0) : 0;
+    const hours = Math.round(((h.h || 0) + mg) * 100) / 100, wages = hours * (u.rate_cents || 0) / 100;
     return { name: u.name, phone: u.phone || '', email: u.email || '', zelle: u.zelle || '', rate: (u.rate_cents || 0) / 100, days: h.d || 0, hours, wages, expenses: e / 100, paid: (pd.c || 0) / 100, paidWeeks: pd.n || 0 };
   }).filter((r) => r.hours || r.expenses || r.paid);
   const t = rows.reduce((a, r) => ({ hours: a.hours + r.hours, wages: a.wages + r.wages, expenses: a.expenses + r.expenses, paid: a.paid + r.paid }), { hours: 0, wages: 0, expenses: 0, paid: 0 });
@@ -725,7 +733,8 @@ async function route(req, db, p, url, env, ctx) {
       if (b.role !== undefined && b.role !== u.role) { need(isOwner, 'Only Casey can change roles.'); if (u.role === 'owner' || !ROLES.includes(b.role) || b.role === 'owner') bad('That role can’t be changed.'); role = b.role; }
       const email = b.email !== undefined ? text(b.email, 200) : (u.email || '');
       let works = u.works || 0; if (b.works !== undefined) { need(isOwner, 'Only Casey can change that.'); works = b.works ? 1 : 0; }
-      await db.prepare('UPDATE users SET name = ?, phone = ?, rate_cents = ?, active = ?, zelle = ?, role = ?, email = ?, works = ? WHERE id = ?').bind(name, phone, rate, active, zelle, role, email, works, u.id).run();
+      const payVia = b.payVia !== undefined ? (b.payVia === 'sidekick' ? 'sidekick' : 'zelle') : (u.pay_via || '');
+      await db.prepare('UPDATE users SET name = ?, phone = ?, rate_cents = ?, active = ?, zelle = ?, role = ?, email = ?, works = ?, pay_via = ? WHERE id = ?').bind(name, phone, rate, active, zelle, role, email, works, payVia, u.id).run();
       if (b.password) {
         const pw = String(b.password); if (pw.length < 8) bad('Passwords need at least 8 characters.');
         const salt = rand(16);
@@ -782,7 +791,7 @@ async function route(req, db, p, url, env, ctx) {
       const shifts = await all(db.prepare('SELECT * FROM shifts WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date, t_in').bind(uid, w, addDays(w, 6)));
       const s = await weekStatus(db, uid, w);
       const open = await isOpenWeek(db, uid, w);
-      return json({ week: w, user: see(u), days, expenses, shifts, open, status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } });
+      return json({ week: w, user: see(u), days, mgmt: u.role === 'admin' ? (s.mgmt_hrs || 0) : 0, expenses, shifts, open, status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } });
     }
     case 'PUT hours': {
       const uid = who(b.user_id);
@@ -799,6 +808,17 @@ async function route(req, db, p, url, env, ctx) {
       if (hrs && !open && uid === me.id && R === 'aide' && (hrs < planned - 4 || hrs > planned + 4)) bad(`Enter between ${Math.max(0.5, planned - 4)} and ${planned + 4} hours for this shift. For anything else, ask Keighly.`);
       if (!hrs) await db.prepare('DELETE FROM hours WHERE user_id = ? AND date = ?').bind(uid, b.date).run();
       else await db.prepare('INSERT INTO hours (user_id, date, hrs) VALUES (?, ?, ?) ON CONFLICT (user_id, date) DO UPDATE SET hrs = excluded.hrs').bind(uid, b.date, hrs).run();
+      return json({ ok: true, hrs });
+    }
+    case 'PUT mgmt': { // Keighly's admin hours for the week: 0 to 6, half-hour steps
+      const uid = who(b.user_id), w = isDate(b.week) ? monday(b.week) : bad('Pick a week.');
+      const u = await db.prepare('SELECT role FROM users WHERE id = ?').bind(uid).first();
+      if (!u || u.role !== 'admin') bad('Admin hours are only for Keighly.');
+      if ((await weekStatus(db, uid, w)).hours_sub && uid === me.id) fail(409, 'This week’s hours are already submitted. Tap “Edit” first.');
+      const hrs = Math.round((Number(b.hrs) || 0) * 2) / 2;
+      if (!(hrs >= 0 && hrs <= 6)) bad('Pick up to 6 hours.');
+      await db.prepare('INSERT OR IGNORE INTO weeks (user_id, week) VALUES (?, ?)').bind(uid, w).run();
+      await db.prepare('UPDATE weeks SET mgmt_hrs = ? WHERE user_id = ? AND week = ?').bind(hrs, uid, w).run();
       return json({ ok: true, hrs });
     }
 
@@ -849,9 +869,10 @@ async function route(req, db, p, url, env, ctx) {
         let subject, lines;
         if (b.kind === 'hours') {
           const t = (await db.prepare('SELECT SUM(hrs) AS h, COUNT(*) AS n FROM hours WHERE user_id = ? AND date >= ? AND date <= ?').bind(me.id, w, addDays(w, 6)).first());
-          const h = Math.round((t.h || 0) * 100) / 100, pay = h * (me.rate_cents || 0) / 100;
+          const mg = me.role === 'admin' ? (s.mgmt_hrs || 0) : 0;
+          const h = Math.round(((t.h || 0) + mg) * 100) / 100, pay = h * (me.rate_cents || 0) / 100;
           subject = `${me.name} submitted ${h} hours (${fmtWeek(w)})`;
-          lines = [`${me.name} submitted their hours for the week of ${fmtWeek(w)}.`, `${h} hours over ${t.n} day${t.n === 1 ? '' : 's'}${me.rate_cents ? ` · ${usd(pay)} at ${usd(me.rate_cents / 100)}/hr` : ''}.`, 'Open the care log to approve them or send them back.'];
+          lines = [`${me.name} submitted their hours for the week of ${fmtWeek(w)}.`, `${t.n ? `${Math.round((t.h || 0) * 100) / 100} hours over ${t.n} day${t.n === 1 ? '' : 's'}` : 'No shift hours'}${mg ? ` + ${mg} admin hours` : ''}${me.rate_cents ? ` · ${usd(pay)} at ${usd(me.rate_cents / 100)}/hr` : ''}.`, ...(me.pay_via === 'sidekick' ? ['Pay this through Sidekick, not Zelle.'] : []), 'Open the care log to approve them or send them back.'];
         } else {
           const t = await db.prepare('SELECT SUM(e.cents) AS c, COUNT(*) AS n, SUM(r.expense_id IS NOT NULL) AS rc FROM expenses e LEFT JOIN receipts r ON r.expense_id = e.id WHERE e.user_id = ? AND e.week = ?').bind(me.id, w).first();
           subject = `${me.name} submitted ${usd((t.c || 0) / 100)} in expenses (${fmtWeek(w)})`;
@@ -882,7 +903,8 @@ async function route(req, db, p, url, env, ctx) {
         week: w,
         aides: aides.map((a) => {
           const s = st.find((x) => x.user_id === a.id) || {}, e = ex.find((x) => x.user_id === a.id);
-          return { ...pub(a), hours: days.filter((d) => d.user_id === a.id).reduce((s, d) => s + d.hrs, 0),
+          const mg = a.role === 'admin' ? (s.mgmt_hrs || 0) : 0;
+          return { ...pub(a), hours: days.filter((d) => d.user_id === a.id).reduce((s, d) => s + d.hrs, 0) + mg, mgmtHrs: mg,
             expenses: (e?.c || 0) / 100, expenseCount: e?.n || 0,
             status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } };
         }),
