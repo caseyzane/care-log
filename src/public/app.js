@@ -974,8 +974,8 @@ async function vHours(part) {
   else if (sd.length) action = part ? '' : `<button class="btn big" data-act="submit" data-k="hours" id="subhrs" ${total ? '' : 'disabled'}>Submit hours</button><span class="hint">Your hours save as you type. Submit once at the end of the week.</span>`;
   else action = '';
   const lede = locked ? 'Your hours for the week.' : open ? 'This week is open for you: enter the hours you worked each day, up to 24.' : sd.length ? 'Enter the hours you actually worked. More or less than scheduled is fine.' : 'You’re not on the schedule this week, so there’s nothing to log.';
-  return (part ? `<h2 class="sec">Hours</h2><p class="hint plede">${lede}</p>` : hero((S.me.role !== 'aide' ? 'My hours.' : 'Hours.'), lede) + weekNav()) +
-    `<div class="stats"><div class="card stat"><div class="l">Total this week</div><div class="n"><span id="htot">${round2(total)}</span> <small>hrs</small></div></div>${rate ? `<div class="card stat"><div class="l">Your pay this week</div><div class="n"><span id="hpay" data-rate="${rate}">${money(total * rate)}</span></div><div class="hint">${money(rate)}/hr</div></div>` : ''}</div>
+  return (part ? `<h2 class="sec first hsec">Hours</h2><p class="hint plede">${lede}</p>` : hero((S.me.role !== 'aide' ? 'My hours.' : 'Hours.'), lede) + weekNav()) +
+    `<div class="stats hstats"><div class="card stat"><div class="l">Total this week</div><div class="n"><span id="htot">${round2(total)}</span> <small>hrs</small></div></div>${rate ? `<div class="card stat"><div class="l">Your pay this week</div><div class="n"><span id="hpay" data-rate="${rate}">${money(total * rate)}</span></div><div class="hint">${money(rate)}/hr</div></div>` : ''}</div>
     <div class="card list${locked ? ' wk-locked' : ''}">${rows}</div>${action ? `<div class="actions">${action}</div>` : ''}`;
 }
 

@@ -751,3 +751,11 @@ html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direc
 .urow .sdrow { display: flex; gap: 12px; align-items: baseline; font-size: 16px; color: var(--ink); }
 .urow .sdd { flex: none; min-width: 5.6em; font-weight: 600; }
 .urow .sdt { font-variant-numeric: tabular-nums; }
+/* Hours & Expenses: less space above Hours, compact totals side by side so the days are higher up */
+h2.sec.hsec { margin-top: 4px; }
+.hstats { grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.hstats .stat { padding: 12px 14px; }
+.hstats .stat .l { font-size: 13px; }
+.hstats .stat .n { font-size: 26px; }
+.hstats .stat .n small { font-size: 15px; }
+.hstats .stat .hint { font-size: 12px; margin-top: 0; }
