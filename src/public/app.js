@@ -430,6 +430,7 @@ async function go(tab, keepScroll) {
   if (!tabs.some((t) => t[0] === tab)) tab = tabs[0][0];
   if (S.tab !== tab) { keepScroll = false; if (['schedule', 'calendar', 'home'].includes(tab)) { S.schedMode = ''; S.gridD = today(); S.gridW = today(); } } // the schedule always opens on this week, Week view
   S.tab = tab;
+  checkSoon();
   if (location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab);
   document.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
   const v = $('#view'), tok = ++navTok, y = scrollY;
@@ -588,8 +589,14 @@ async function checkUpdate() {
     location.reload();
   } catch (e) { /* offline: try again later */ } finally { updChecking = false; }
 }
-document.addEventListener('visibilitychange', checkUpdate);
-setInterval(checkUpdate, 60000);
+// checked often: when the app comes to the front (iPhones don't always say so, hence focus/pageshow too),
+// on every tab change, and every 30 seconds; if someone is mid-message it waits and tries again
+var updLast = 0;
+function checkSoon() { if (Date.now() - updLast > 10000) { updLast = Date.now(); checkUpdate(); } }
+document.addEventListener('visibilitychange', checkSoon);
+addEventListener('focus', checkSoon); addEventListener('pageshow', checkSoon);
+document.addEventListener('focusout', () => setTimeout(checkSoon, 400));
+setInterval(checkUpdate, 30000);
 try { if (sessionStorage.getItem('cl_updated')) { sessionStorage.removeItem('cl_updated'); setTimeout(() => toast('Care Log was updated.'), 1200); } } catch (e) { /* private mode */ }
 /* Photos open in a viewer inside the app. A home screen app has no back button, so leaving
    the app to show a picture would strand people on it. */
