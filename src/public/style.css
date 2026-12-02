@@ -796,3 +796,8 @@ h2.sec.hsec { margin-top: 4px; }
 html.typing .tabbar { display: none !important; }
 @media (max-width: 760px) { html.typing .composer { bottom: env(safe-area-inset-bottom, 0px); } }
 .msg .wt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the name/time lines may run wider than the bubble, so they never cut off or wrap; the bubble itself stays at 82% */
+.msg { max-width: 100%; }
+.msg .b { max-width: 82%; }
+.msg .pic { max-width: 82%; }
+.msg .wt, .msg .who { overflow: visible; text-overflow: clip; }
