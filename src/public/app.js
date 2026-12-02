@@ -1293,7 +1293,8 @@ function toChips() {
   return toChips0();
 }
 function toChips0() {
-  const people = (S.data.chatPeople || []).filter((u) => u.id !== S.me.id && u.role !== 'owner'); // Casey oversees; nobody writes to him directly
+  const rank = (u) => (u.role === 'payer' ? 0 : u.role === 'admin' ? 1 : u.role === 'helper' ? 3 : 2); // Everyone, then Josh and Keighly, then the aides, Eva last
+  const people = (S.data.chatPeople || []).filter((u) => u.id !== S.me.id && u.role !== 'owner').sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)); // Casey oversees; nobody writes to him directly
   return `<div class="tochips" role="group" aria-label="Send to"><span class="tl">To</span><button type="button" class="tc${S.chatTo.length ? '' : ' on'}" data-act="chatto" data-id="">Everyone</button>${people.map((u) => `<button type="button" class="tc${S.chatTo.includes(u.id) ? ' on' : ''}" data-act="chatto" data-id="${esc(u.id)}">${esc(u.name.split(' ')[0])}</button>`).join('')}</div>`;
 }
 // Home: two plain cards, who's next and add a note
