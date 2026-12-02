@@ -662,6 +662,8 @@ const hero = (title, lede, right = '', kicker = '') => `<section class="hero"><d
 const weekNav = () => `<div class="week"><button data-act="wprev" aria-label="Previous week">${I.left}</button><span class="lbl">${weekLabel(S.week)}</span><button data-act="wnext" aria-label="Next week">${I.right}</button>${S.week !== mondayOf(today()) ? '<button class="now" data-act="wnow">This week</button>' : '<button class="now" data-act="wprev">Last week</button>'}</div>`;
 const chip = (sub, ok, okText, kind) => ok ? `<span class="chip ok">${okText}</span>` : sub ? `<span class="chip wait">${kind} submitted</span>` : `<span class="chip">${kind} not submitted</span>`;
 const datebox = (d) => `<div class="datebox"><div class="d">${dayName(d).slice(0, 3)}</div><div class="n">${parse(d).getDate()}</div></div>`;
+// schedules sent before Dec 2026 were one long line ("…: Mon 12/1, 9 AM–5 PM; Tue …"): one day per line
+const schedLines = (b) => (String(b).includes('\n') ? b : String(b).replace(/: /, ':\n').replace(/; /g, '\n').replace(/^(.*\n)?(\S+ [\d./]+), /gm, '$1$2: '));
 const weekDays = (w) => [...Array(7)].map((_, i) => addDays(w, i));
 const schedDates = (wk) => [...new Set((wk.shifts || []).map((s) => s.date))].sort();
 const todoRow = (t, admin) => {
@@ -686,7 +688,7 @@ const uRow = (title, sub, act, attrs, extra = '') => `<${attrs ? 'button' : 'div
 async function visitBanner(todayOnly = false) {
   const [d, wk, ho, ev] = await Promise.all([api('visits?from=' + today()), api('week?week=' + mondayOf(today())), api('handoffs'), api('events?from=' + today() + '&to=' + today())]);
   const who = esc(S.title || 'She');
-  const handoffs = ho.handoffs.map((n) => uRow(n.tag === 'Schedule' ? 'Your schedule is ready' : `${esc(n.name.split(' ')[0])} left you a note`, `<span class="hb">${ux(n.body)}</span>`, 'Got it', ` data-act="seenhandoff" data-id="${esc(n.id)}"`, notePic(n))).join('');
+  const handoffs = ho.handoffs.map((n) => uRow(n.tag === 'Schedule' ? 'Your schedule is ready' : `${esc(n.name.split(' ')[0])} left you a note`, `<span class="hb">${ux(n.tag === 'Schedule' ? schedLines(n.body) : n.body)}</span>`, 'Got it', ` data-act="seenhandoff" data-id="${esc(n.id)}"`, notePic(n))).join('');
   const appts = ev.events.map((e) => uRow(`${who} has ${ux(e.title)}${e.time ? ' at ' + ts(e.time) : ' today'}`, ux([e.place, e.note].filter(Boolean).join(' · ')), '', '')).join('');
   const dow = new Date().getDay(), payday = dow === 5 || dow === 6 || dow === 0;
   const friday = payday && schedDates(wk).length && !wk.status.hours_sub && S.tab !== 'hours'

@@ -1121,10 +1121,10 @@ async function route(req, db, p, url, env, ctx) {
       for (const u of people) {
         const mine = rows.filter((r) => r.user_id === u.user_id);
         const body = u.lang === 'ka'
-          ? `შენი განრიგი (${md(w)}–${md(addDays(w, 6))}): ` + mine.map((r) => `${KD[dd(r.date)]} ${md(r.date)}, ${t24(r.t_in)}–${t24(r.t_out)}${r.next_day ? ' (მეორე დღეს)' : ''}`).join('; ')
-          : `Your schedule for the week of ${wk}: ` + mine.map((r) => `${EN[dd(r.date)]} ${+r.date.slice(5, 7)}/${+r.date.slice(8)}, ${t12(r.t_in)}–${t12(r.t_out)}${r.next_day ? ' next day' : ''}`).join('; ');
+          ? `შენი განრიგი (${md(w)}–${md(addDays(w, 6))}):\n` + mine.map((r) => `${KD[dd(r.date)]} ${md(r.date)}: ${t24(r.t_in)}–${t24(r.t_out)}${r.next_day ? ' (მეორე დღეს)' : ''}`).join('\n')
+          : `Your schedule for the week of ${wk}:\n` + mine.map((r) => `${EN[dd(r.date)]} ${+r.date.slice(5, 7)}/${+r.date.slice(8)}: ${t12(r.t_in)} – ${t12(r.t_out)}${r.next_day ? ' next day' : ''}`).join('\n');
         st.push(db.prepare('INSERT INTO notes (id, user_id, at, tag, body, to_user, photo) VALUES (?, ?, ?, ?, ?, ?, 0)').bind(rand(8), me.id, now, 'Schedule', body, u.user_id));
-        const message = body + (u.lang === 'ka' ? ` (${from})` : ` (from ${from})`);
+        const message = body + (u.lang === 'ka' ? `\n(${from})` : `\n(from ${from})`);
         const texted = !!(env.TWILIO_SID && u.phone && (await sendText(env, u.phone, message)).ok);
         aides.push({ id: u.user_id, name: u.name, phone: u.phone || '', texted, message });
       }
