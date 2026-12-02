@@ -735,3 +735,14 @@ html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direc
 .wk-total .n { font-size: 34px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
 .wk-total .n small { font-size: 18px; font-weight: 600; }
 .wk-total .r { text-align: right; }
+/* hours rows: day names never break mid-word; on a narrow phone the hours box drops under the day */
+.item .main .t { white-space: nowrap; }
+.item:has(.hsel) { flex-wrap: wrap; row-gap: 10px; }
+.item:has(.hsel) .main { flex: 1 1 190px; min-width: 0; }
+.item:has(.hsel) .hsel { margin-left: auto; }
+.item:has(.hsel) .hsel select { width: 172px; }
+/* round check to dismiss an alert on Home */
+.ckbtn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--link); background: transparent; color: var(--link); padding: 0; cursor: pointer; }
+.ckbtn svg { width: 22px; height: 22px; }
+.ckbtn:active { background: var(--link); color: #fff; }
+.ckbtn.done { border-color: transparent; background: var(--greenbg); color: var(--green); cursor: default; }

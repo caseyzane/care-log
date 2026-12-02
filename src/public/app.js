@@ -684,7 +684,14 @@ const hrsOpts = (v, planned, top) => { const cur = Number(v) || 0; let o = `<opt
 const shiftHrs = (s) => (hm(s.t_out) - hm(s.t_in) + (over(s) ? 1440 : 0)) / 60;
 const nextTag = (s) => (over(s) && s.t_out >= s.t_in ? ' next day' : '');
 /* one look for every update: a sentence, a short line under it, and one thing to tap */
-const uRow = (title, sub, act, attrs, extra = '') => `<${attrs ? 'button' : 'div'} class="item urow"${attrs || ''}><div class="main"><div class="t">${title}</div>${sub ? `<div class="s">${sub}</div>` : ''}${extra}</div>${act ? `<span class="link more">${act}</span>` : ''}</${attrs ? 'button' : 'div'}>`;
+// alerts to acknowledge get a round check button on the right instead of "Got it": tap it to take the alert down
+const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const uRow = (title, sub, act, attrs, extra = '') => {
+  const body = `<div class="main"><div class="t">${title}</div>${sub ? `<div class="s">${sub}</div>` : ''}${extra}</div>`;
+  if (act === 'Got it' && attrs) return `<div class="item urow">${body}<button type="button" class="ckbtn"${attrs} aria-label="Got it" title="Got it">${TICK}</button></div>`;
+  if (act === 'Seen') return `<div class="item urow">${body}<span class="ckbtn done" aria-label="Seen" title="Seen">${TICK}</span></div>`;
+  return `<${attrs ? 'button' : 'div'} class="item urow"${attrs || ''}>${body}${act ? `<span class="link more">${act}</span>` : ''}</${attrs ? 'button' : 'div'}>`;
+};
 async function visitBanner(todayOnly = false) {
   const [d, wk, ho, ev] = await Promise.all([api('visits?from=' + today()), api('week?week=' + mondayOf(today())), api('handoffs'), api('events?from=' + today() + '&to=' + today())]);
   const who = esc(S.title || 'She');
