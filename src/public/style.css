@@ -783,3 +783,13 @@ h2.sec.hsec { margin-top: 4px; }
 .chatmore { align-self: center; border: 0; background: var(--fill); color: var(--link); border-radius: 980px; padding: 8px 16px; font-size: 14px; font-weight: 600; cursor: pointer; margin-bottom: 4px; }
 .hero.chathero { position: sticky; top: var(--barh, 56px); z-index: 15; background: var(--bg); margin: 0 0 12px; padding: 8px 0 10px; }
 .subpill.chatback { background: var(--link); animation: none; font-size: 15px; }
+/* above each message: sender → recipients on one line, then the time (and read status) */
+.msg .who { font-size: 13px; color: var(--ink2); margin: 0 12px 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msg .who .wn { color: var(--ink); font-weight: 600; }
+.msg .who .arr { opacity: .6; margin: 0 2px; }
+.msg .who .wto { color: var(--ink2); font-weight: 500; }
+.msg.direct .who .wto { color: var(--blue); font-weight: 600; }
+.msg .who .priv { color: var(--ink2); font-weight: 400; }
+.msg .wt { font-size: 11.5px; color: var(--ink3, var(--ink2)); margin: 0 12px 4px; }
+.msg.mine .wt { text-align: right; }
+.msg .wt .rcpt { font-size: inherit; color: inherit; margin: 0; }

@@ -1275,9 +1275,8 @@ function rcptText(m) {
   const who = ids.length ? rs.filter((u) => ids.includes(u.id)) : rs.filter((u) => u.id !== m.user_id && u.role !== 'owner' && (u.role !== 'helper' || m.helpers));
   if (!who.length) return '';
   const first = (u) => u.name.split(' ')[0], read = who.filter((u) => u.last_at && u.last_at >= m.at);
-  const to = ids.length ? 'To ' + who.map(first).join(', ') : 'To everyone';
   const rd = read.length === who.length ? (who.length > 1 ? 'Read by everyone' : 'Read') : read.length ? 'Read by ' + read.map(first).join(', ') : 'Not read yet';
-  return `${esc(to)} · <span class="${read.length === who.length ? 'all' : ''}">${esc(rd)}</span>`;
+  return `<span class="${read.length === who.length ? 'all' : ''}">${esc(rd)}</span>`;
 }
 const showRcpt = (m) => m.user_id === S.me.id || S.me.role === 'owner';
 function refreshRcpts() { document.querySelectorAll('.rcpt[data-rid]').forEach((el) => { const m = S.chatMsgs[el.dataset.rid]; if (m) { const h = rcptText(m); if (el.__h !== h) { el.__h = h; el.innerHTML = h; } } }); }
@@ -1285,8 +1284,9 @@ const bubble = (m) => {
   const hs = m.helpers && S.me.role !== 'helper' && !(m.to && m.to.length) ? helpers().filter((u) => u.id !== m.user_id).map((u) => u.name.split(' ')[0]) : [];
   const peek = m.toIds && m.toIds.length && m.user_id !== S.me.id && !m.toIds.includes(S.me.id); // Josh/Casey reading a private chat they're not in
   const mine = m.user_id === S.me.id, to = m.to && m.to.length ? `<span class="to">to ${esc(m.to.map((x) => x.split(' ')[0]).join(', '))}${peek ? ' · private' : ''}</span>` : hs.length ? `<span class="to">with ${esc(hs.join(' & '))}</span>` : '';
+  const toLbl = m.to && m.to.length ? esc(m.to.map((x) => x.split(' ')[0]).join(', ')) + (peek ? ' <span class="priv">· private</span>' : '') : 'Everyone' + (hs.length ? ' & ' + esc(hs.join(' & ')) : '');
   S.chatMsgs[m.id] = m;
-  return `<div class="msg${mine ? ' mine' : ''}${to ? ' direct' : ''}" data-mid="${esc(m.id)}"><div class="who">${mine ? '' : esc(m.name) + (to ? ' ' + to : '') + ' · '}<span class="wt">${esc(when(m.at))}</span></div>${m.photo ? `<a class="pic" href="${esc(chatImg(m.id))}" target="_blank" rel="noopener"><img src="${esc(chatImg(m.id))}" alt="Photo from ${esc(m.name)}" loading="lazy"></a>` : ''}${m.body ? `<div class="b">${ux(m.body)}</div>` : ''}${m.edited || (mine && !S.viewAs) ? `<div class="at">${[m.edited ? '<span>Edited</span>' : '', mine && !S.viewAs ? `<button type="button" class="link medit" data-act="chatedit" data-id="${esc(m.id)}">Edit</button>` : ''].filter(Boolean).join(' · ')}</div>` : ''}${showRcpt(m) ? `<div class="rcpt" data-rid="${esc(m.id)}">${rcptText(m)}</div>` : ''}</div>`;
+  return `<div class="msg${mine ? ' mine' : ''}${to ? ' direct' : ''}" data-mid="${esc(m.id)}"><div class="who"><span class="wn">${mine ? 'You' : esc(m.name.split(' ')[0])}</span> <span class="arr">→</span> <span class="wto">${toLbl}</span></div><div class="wt">${esc(when(m.at))}${showRcpt(m) ? ` · <span class="rcpt" data-rid="${esc(m.id)}">${rcptText(m)}</span>` : ''}</div>${m.photo ? `<a class="pic" href="${esc(chatImg(m.id))}" target="_blank" rel="noopener"><img src="${esc(chatImg(m.id))}" alt="Photo from ${esc(m.name)}" loading="lazy"></a>` : ''}${m.body ? `<div class="b">${ux(m.body)}</div>` : ''}${m.edited || (mine && !S.viewAs) ? `<div class="at">${[m.edited ? '<span>Edited</span>' : '', mine && !S.viewAs ? `<button type="button" class="link medit" data-act="chatedit" data-id="${esc(m.id)}">Edit</button>` : ''].filter(Boolean).join(' · ')}</div>` : ''}</div>`;
 };
 const helpers = () => (S.people || []).filter((u) => u.role === 'helper');
 function toChips() {
