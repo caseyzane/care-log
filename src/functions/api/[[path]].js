@@ -57,7 +57,7 @@ const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY
   "INSERT OR IGNORE INTO open_weeks (user_id, week) VALUES ('c9db001521e74fa0', '2026-11-23')",
   // Keighly's admin/coordination hours: a weekly number (0–6), not tied to any day
   'ALTER TABLE weeks ADD COLUMN mgmt_hrs REAL DEFAULT 0',
-  // how someone gets paid: '' or 'zelle' = Zelle, 'sidekick' = through Sidekick (Keighly)
+  // how someone's shift hours get paid: '' or 'zelle' = Zelle, 'sidekick' = through Sidekick (Keighly; her admin hours and expenses still go by Zelle)
   "ALTER TABLE users ADD COLUMN pay_via TEXT DEFAULT ''", "UPDATE users SET pay_via = 'sidekick' WHERE role = 'admin' AND (pay_via IS NULL OR pay_via = '')"];
 async function ensureSchema(db) {
   if (schemaReady) return;
@@ -343,7 +343,7 @@ async function weeklySummary(env, db, w, origin) {
   const block = (r) => card(`<table style="border-collapse:collapse;width:100%;margin:0 0 8px"><tr>
       <td style="width:46px;vertical-align:middle">${badge(r.color, r.name)}</td>
       <td style="vertical-align:middle;font-size:18px;font-weight:600">${htmlEsc(r.name)}</td>
-      <td style="vertical-align:middle;text-align:right;white-space:nowrap"><div style="font-size:18px;font-weight:700">${usd(r.wage + r.e)}</div><div style="font-size:12px;${grey}">${r.sidekick ? 'owed · pay via Sidekick' : 'owed'}</div></td></tr></table>
+      <td style="vertical-align:middle;text-align:right;white-space:nowrap"><div style="font-size:18px;font-weight:700">${usd(r.wage + r.e)}</div><div style="font-size:12px;${grey}">${r.sidekick ? 'owed · shifts via Sidekick, admin + expenses via Zelle' : 'owed'}</div></td></tr></table>
     <table style="border-collapse:collapse;width:100%">
     ${r.h ? rowsH(r.dayList.map(([d, h]) => [d, hrsTxt(h)])) + `<tr><td style="${td};${line};font-weight:600">Hours</td><td style="${tdR};${line};font-weight:600">${hrsTxt(r.h)}${r.rate ? ` × ${usd(r.rate)} = ${usd(r.wage)}` : ''}</td></tr>` : ''}
     ${r.exList.length ? `<tr><td colspan="2" style="${td};padding-top:14px;font-size:13px;font-weight:600;letter-spacing:.03em;${grey}">EXPENSES</td></tr>${rowsH(r.exList.map(([d, c]) => [d, usd(c)]))}<tr><td style="${td};${line};font-weight:600">Expenses</td><td style="${tdR};${line};font-weight:600">${usd(r.e)}</td></tr>` : ''}
@@ -361,7 +361,7 @@ async function weeklySummary(env, db, w, origin) {
   // plain-text copy in the same order
   const textLines = [intro, ''];
   for (const r of rows) {
-    textLines.push(r.name.toUpperCase() + (r.sidekick ? ' (pay through Sidekick)' : ''), ...(r.h ? [...r.dayList.map(([d, h]) => `  ${d}: ${hrsTxt(h)}`), `  Hours total: ${hrsTxt(r.h)}${r.rate ? ` × ${usd(r.rate)} = ${usd(r.wage)}` : ''}`] : []));
+    textLines.push(r.name.toUpperCase() + (r.sidekick ? ' (shifts through Sidekick, admin hours + expenses with Zelle)' : ''), ...(r.h ? [...r.dayList.map(([d, h]) => `  ${d}: ${hrsTxt(h)}`), `  Hours total: ${hrsTxt(r.h)}${r.rate ? ` × ${usd(r.rate)} = ${usd(r.wage)}` : ''}`] : []));
     if (r.exList.length) textLines.push('  Expenses:', ...r.exList.map(([d, c]) => `    ${d}: ${usd(c)}`), `  Expenses total: ${usd(r.e)}`);
     textLines.push(`  Owed to ${r.name.split(' ')[0]}: ${usd(r.wage + r.e)}`, '');
   }
@@ -872,7 +872,7 @@ async function route(req, db, p, url, env, ctx) {
           const mg = me.role === 'admin' ? (s.mgmt_hrs || 0) : 0;
           const h = Math.round(((t.h || 0) + mg) * 100) / 100, pay = h * (me.rate_cents || 0) / 100;
           subject = `${me.name} submitted ${h} hours (${fmtWeek(w)})`;
-          lines = [`${me.name} submitted their hours for the week of ${fmtWeek(w)}.`, `${t.n ? `${Math.round((t.h || 0) * 100) / 100} hours over ${t.n} day${t.n === 1 ? '' : 's'}` : 'No shift hours'}${mg ? ` + ${mg} admin hours` : ''}${me.rate_cents ? ` · ${usd(pay)} at ${usd(me.rate_cents / 100)}/hr` : ''}.`, ...(me.pay_via === 'sidekick' ? ['Pay this through Sidekick, not Zelle.'] : []), 'Open the care log to approve them or send them back.'];
+          lines = [`${me.name} submitted their hours for the week of ${fmtWeek(w)}.`, `${t.n ? `${Math.round((t.h || 0) * 100) / 100} hours over ${t.n} day${t.n === 1 ? '' : 's'}` : 'No shift hours'}${mg ? ` + ${mg} admin hours` : ''}${me.rate_cents ? ` · ${usd(pay)} at ${usd(me.rate_cents / 100)}/hr` : ''}.`, ...(me.pay_via === 'sidekick' ? [`Pay ${usd(Math.round((t.h || 0) * (me.rate_cents || 0)) / 100)} for shifts through Sidekick and ${usd(mg * (me.rate_cents || 0) / 100)} for admin hours with Zelle.`] : []), 'Open the care log to approve them or send them back.'];
         } else {
           const t = await db.prepare('SELECT SUM(e.cents) AS c, COUNT(*) AS n, SUM(r.expense_id IS NOT NULL) AS rc FROM expenses e LEFT JOIN receipts r ON r.expense_id = e.id WHERE e.user_id = ? AND e.week = ?').bind(me.id, w).first();
           subject = `${me.name} submitted ${usd((t.c || 0) / 100)} in expenses (${fmtWeek(w)})`;
