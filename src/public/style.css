@@ -762,3 +762,10 @@ h2.sec.hsec { margin-top: 4px; }
 .hstats .stat .n { font-size: 26px; }
 .hstats .stat .n small { font-size: 15px; }
 .hstats .stat .hint { font-size: 12px; margin-top: 0; }
+/* days off: one compact line, so the scheduled days stand out */
+.item.off { padding-top: 7px; padding-bottom: 7px; }
+.item.off .main { display: flex; align-items: baseline; gap: 8px; }
+.item.off .t { font-size: 14px; }
+.item.off .s { font-size: 12px; }
+.item.off .r { font-size: 13px; color: var(--ink3, var(--ink2)); }
+.item:has(.hsel) .main .t { font-size: 18px; }
