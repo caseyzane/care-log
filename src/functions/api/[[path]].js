@@ -403,6 +403,7 @@ function nyNow() { // the care team works in New York time
 export async function runGaps(env) {
   const db = env.DB; await ensureSchema(db);
   try { await hoursReminder(env, db); } catch (e) { /* never block the gap check */ }
+  try { await shiftEndThanks(env, db); } catch (e) { /* never block the gap check */ }
   const now = nyNow(), base = now.date, mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
   const dayIdx = (d) => Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(base + 'T00:00:00Z')) / 864e5);
   const rows = await all(db.prepare('SELECT s.date, s.t_in, s.t_out, s.next_day FROM shifts s JOIN users u ON u.id = s.user_id WHERE u.active = 1 AND s.date >= ? AND s.date <= ?').bind(addDays(base, -2), addDays(base, 2)));
@@ -435,6 +436,29 @@ const REMIND = {
   ka: ['დროა გაგზავნო შენი საათები', 'გახსენი აპი და დააჭირე „ჩემი კვირის გაგზავნა“, რომ ჯოშმა გადაგიხადოს.'],
   he: ['הגיע הזמן לשלוח את השעות', 'פתחו את האפליקציה ולחצו „שליחת השבוע שלי“ כדי שג׳וש ישלם לכם.'],
 };
+// ---- when a shift ends: thank the person and remind them to enter their hours (once per shift) ----
+const THANKS = {
+  en: (n) => [`Thanks for your help, ${n}!`, 'Remember to enter your hours :)'],
+  ka: (n) => [`მადლობა დახმარებისთვის, ${n}!`, 'არ დაგავიწყდეს საათების შეყვანა :)'],
+};
+export async function shiftEndThanks(env, db, nowOverride) {
+  const now = nowOverride || nyNow(), mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  const dayIdx = (d) => Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(now.date + 'T00:00:00Z')) / 864e5);
+  const rows = await all(db.prepare("SELECT s.id, s.user_id, s.date, s.t_in, s.t_out, s.next_day, u.name, u.lang FROM shifts s JOIN users u ON u.id = s.user_id WHERE u.active = 1 AND (u.role = 'aide' OR u.works = 1) AND s.date >= ? AND s.date <= ?").bind(addDays(now.date, -3), now.date));
+  const out = [];
+  for (const r of rows) {
+    const end = dayIdx(r.date) * 1440 + mm(r.t_out) + (r.next_day || r.t_out <= r.t_in ? 1440 : 0);
+    if (end > now.min || end < now.min - 90) continue; // ended in the last hour and a half
+    const k = 'end:' + r.id;
+    if (await db.prepare('SELECT 1 FROM gap_alerts WHERE k = ?').bind(k).first()) continue;
+    await db.prepare('INSERT INTO gap_alerts (k, at) VALUES (?, ?)').bind(k, new Date().toISOString()).run();
+    if (await db.prepare('SELECT 1 FROM hours WHERE user_id = ? AND date = ?').bind(r.user_id, r.date).first()) continue; // already entered
+    const t = (THANKS[r.lang] || THANKS.en)(r.name.split(' ')[0]);
+    out.push({ user: r.user_id, title: t[0], body: t[1], url: '/?week=' + r.date + '#hours', tag: 'end-' + r.id });
+  }
+  if (out.length) await pushTo(db, env.SITE_URL || 'https://care-log.caseyzane.workers.dev', out);
+  return { sent: out.length };
+}
 export async function hoursReminder(env, db, force) {
   const now = nyNow(), dow = new Date(now.date + 'T12:00:00Z').getUTCDay();
   if (!force && (dow !== 5 || Math.floor(now.min / 60) !== 17)) return { skipped: true };

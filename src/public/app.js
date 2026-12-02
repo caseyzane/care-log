@@ -140,7 +140,7 @@ const KA = {
   'Leave a note': 'დატოვე შენიშვნა', 'Before you leave, write a note here for the next person. They see it when they start.': 'წასვლამდე აქ დაწერე შენიშვნა შემდეგი ადამიანისთვის. დაწყებისას ნახავს.',
   'Talk to the team': 'ესაუბრე გუნდს', 'Write to everyone here: the aides, Keighly and Josh. Then tap Send.': 'აქ მისწერე ყველას: აიდებს, Keighly-ს და Josh-ს. შემდეგ დააჭირე „გაგზავნა“-ს.',
   'Example': 'მაგალითი', 'Here’s a quick walkthrough.': 'აი, მოკლე გზამკვლევი.',
-  'Turn on notifications': 'შეტყობინებების ჩართვა', 'So your phone buzzes for new messages and schedule changes.': 'რომ ტელეფონმა შეგატყობინოს ახალი წერილებისა და განრიგის ცვლილებების შესახებ.', 'Turn on': 'ჩართვა', 'Not now': 'ახლა არა', 'Notifications are on.': 'შეტყობინებები ჩართულია.', 'Notifications are off. You can turn them on later in your phone’s Settings.': 'შეტყობინებები გამორთულია. მოგვიანებით შეგიძლია ჩართო ტელეფონის პარამეტრებში.', 'Couldn’t turn on notifications. Try again in a moment.': 'შეტყობინებები ვერ ჩაირთო. ცოტა ხანში სცადე.',
+  'Turn on notifications': 'შეტყობინებების ჩართვა', 'Skip for now': 'ახლა გამოტოვება', 'So your phone buzzes for new messages, schedule changes, and a reminder to enter your hours after each shift.': 'რომ ტელეფონმა შეგატყობინოს ახალ შეტყობინებებზე, განრიგის ცვლილებებზე და ყოველი ცვლის შემდეგ საათების შეყვანაზე.', 'So your phone buzzes for new messages and schedule changes.': 'რომ ტელეფონმა შეგატყობინოს ახალი წერილებისა და განრიგის ცვლილებების შესახებ.', 'Turn on': 'ჩართვა', 'Not now': 'ახლა არა', 'Notifications are on.': 'შეტყობინებები ჩართულია.', 'Notifications are off. You can turn them on later in your phone’s Settings.': 'შეტყობინებები გამორთულია. მოგვიანებით შეგიძლია ჩართო ტელეფონის პარამეტრებში.', 'Couldn’t turn on notifications. Try again in a moment.': 'შეტყობინებები ვერ ჩაირთო. ცოტა ხანში სცადე.',
   'Week': 'კვირა', 'Month': 'თვე',
   'Edit': 'რედაქტირება', 'Edited': 'შესწორებულია', 'Edit message': 'შეტყობინების შესწორება', 'Save': 'შენახვა', 'Message updated': 'შეტყობინება განახლდა', 'You can only edit your own messages.': 'მხოლოდ შენი შეტყობინებების შესწორება შეგიძლია.',
   'Care Log was updated.': 'Care Log განახლდა.',
@@ -247,7 +247,7 @@ const HE = {
   'Log an expense': 'רישום הוצאה', 'No receipt? Type in what you paid and what it was for.': 'אין קבלה? הקלידי כמה שילמת ועל מה.', Amount: 'סכום',
   Save: 'שמירה', Cancel: 'ביטול', Close: 'סגירה', Delete: 'מחיקה', Done: 'סיום', Edit: 'עריכה', Edited: 'נערך', 'Edit message': 'עריכת הודעה', 'Message updated': 'ההודעה עודכנה',
   Everyone: 'כולם', Home: 'בית', 'Next 7 days': '7 הימים הבאים', 'The 7 days after': '7 הימים שאחר כך', 'Last 7 days': '7 הימים האחרונים', 'Tap View More, then “Add to Home Screen”': 'הקישי על „עוד” ואז על „הוספה למסך הבית”', 'View More is the round ⌄ button at the bottom right of the menu.': '„עוד” הוא הכפתור העגול ⌄ בפינה הימנית התחתונה של התפריט.', '3. Tap View More': '3. הקישי על „עוד”', '4. Tap “Add to Home Screen”': '4. הקישי על „הוספה למסך הבית”', '5. Tap Add': '5. הקישי על „הוספה”', '6. Done! Open Care Log': '6. מוכן! פתחי את Care Log', 'Example, just watch': 'דוגמה, רק לצפות', '1. Tap ☰': '1. הקישי על ☰', '2. Tap Share': '2. הקישי על „שיתוף”', '3. Tap “Add to Home Screen”': '3. הקישי על „הוספה למסך הבית”', '4. Tap Add': '4. הקישי על „הוספה”', '5. Done! Open Care Log': '5. מוכן! פתחי את Care Log', 'My web address is at the top': 'שורת הכתובת שלי למעלה', 'My web address is at the bottom': 'שורת הכתובת שלי למטה', 'At the top of the screen, at the left end of the bar with the web address. (On some iPhones it looks like •••.)': 'בראש המסך, בקצה השמאלי של שורת הכתובת. (בחלק מהאייפונים זה נראה כך: •••.)', 'Tap ☰ here': 'הקישי כאן על ☰', 'Open this page in Safari': 'פתחי את הדף בספארי', 'Copy link': 'העתקת קישור', 'Copied. Now open Safari and paste it.': 'הועתק. עכשיו פתחי את ספארי והדביקי.', 'Tap the ☰ button in the web address bar': 'הקישי על כפתור ☰ בשורת הכתובת', 'At the bottom of the screen, at the left end of the bar with the web address. (On some iPhones it looks like •••.)': 'בתחתית המסך, בקצה השמאלי של שורת הכתובת. (בחלק מהאייפונים זה נראה כך: •••.)', 'Tap Share': 'הקישי על „שיתוף”', 'It’s at the top of the menu that opens.': 'זה בראש התפריט שנפתח.', 'Leave “Open as Web App” on, then tap Add': 'השאירי את „פתיחה כאפליקציית רשת” מופעל והקישי על „הוספה”', 'Add is at the top right.': '„הוספה” נמצא למעלה מימין.', 'Scroll down the list. If it isn’t there, tap View More.': 'גללי למטה ברשימה. אם זה לא שם, הקישי על „עוד”.', 'Don’t see these buttons? This page may be open inside another app. Open it in Safari instead.': 'לא רואה את הכפתורים? ייתכן שהדף פתוח בתוך אפליקציה אחרת. פתחי אותו בספארי.', Open: 'פתיחה', 'Chat.': 'צ׳אט.', 'My schedule': 'הלוח שלי', To: 'אל', Send: 'שליחה', 'Sign out': 'יציאה', 'Pinch or double-tap to zoom': 'צביטה או הקשה כפולה להגדלה', 'Care Log was updated.': 'האפליקציה עודכנה.',
-  'Turn on notifications': 'הפעלת התראות', 'So your phone buzzes for new messages and schedule changes.': 'כדי שהטלפון יודיע לך על הודעות חדשות ועל שינויים בלוח הזמנים.',
+  'Turn on notifications': 'הפעלת התראות', 'Skip for now': 'דילוג בינתיים', 'So your phone buzzes for new messages and schedule changes.': 'כדי שהטלפון יצלצל כשיש הודעות חדשות או שינויים בלוח הזמנים.', 'So your phone buzzes for new messages and schedule changes.': 'כדי שהטלפון יודיע לך על הודעות חדשות ועל שינויים בלוח הזמנים.',
   'Turn on': 'הפעלה', 'Not now': 'לא עכשיו', 'Notifications are on.': 'ההתראות פועלות.',
   'First, put Care Log on your phone.': 'קודם כול, הוסיפי את Care Log לטלפון.', 'It takes a moment. After that it opens like any other app.': 'זה לוקח רגע. אחר כך היא נפתחת כמו כל אפליקציה.',
   'Tap the Share button': 'הקישי על כפתור השיתוף', 'At the bottom of the screen. If you don’t see it, tap ••• first.': 'בתחתית המסך. אם לא רואים אותו, הקישי קודם על •••.',
@@ -459,12 +459,12 @@ async function pushSubscribe() {
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8((await api('pushkey')).key) });
   await api('pushsub', 'POST', sub.toJSON());
 }
-async function pushOn() {
+async function pushOn(inTour) {
   let perm = 'denied';
   try { perm = await Notification.requestPermission(); } catch (e) { /* older phones */ }
-  if (perm !== 'granted') { toast('Notifications are off. You can turn them on later in your phone’s Settings.'); refresh(); return; }
+  if (perm !== 'granted') { toast('Notifications are off. You can turn them on later in your phone’s Settings.'); if (!inTour) refresh(); return; }
   try { await pushSubscribe(); await api('pushtest', 'POST'); toast('Notifications are on.'); } catch (e) { toast('Couldn’t turn on notifications. Try again in a moment.'); }
-  refresh();
+  if (!inTour) refresh();
 }
 // keep this phone's notification address current (it can change)
 const pushSync = () => { if (canPush() && Notification.permission === 'granted') pushSubscribe().catch(() => {}); };
@@ -704,6 +704,7 @@ async function handoffForm() {
   <p class="err" id="err"></p><div class="actions"><button class="btn big wide">Send to ${esc(nx.name.split(' ')[0])}</button></div></form>`);
 }
 const G = {
+  notify: [I.chat, 'Turn on notifications', ''],
   shifts: [I.today, 'Start at Home', 'Your shift, notes left for you and your to-dos are here. Tap Got it on alerts so the family knows you saw them.'],
   hours: [I.clock, 'Enter your hours', 'For each day you worked, enter your hours from the list. Stayed longer or left early? Enter the real number. It saves by itself.'],
   receipts: [I.camera, 'Add a receipt', 'Bought something for Lisina? Tap here and take a photo of the receipt. The amount fills in for you.'],
@@ -749,8 +750,10 @@ const TOUR = {
   schedule: ['schedule', '.plan select[data-pl]:not([disabled]),#view .card', '', 1], summary: ['week', ''],
 };
 function guideSteps() {
+  if (S.gsteps) return S.gsteps; // fixed for the whole tour, so turning notifications on doesn't shift the steps
   const r = S.me.role, w = ['handoff', 'hours', 'receipts', 'friday'];
-  return ['intro', ...guideSteps0(r, w)];
+  const ask = r !== 'owner' && canPush() && Notification.permission === 'default';
+  return (S.gsteps = ['intro', ...(ask ? ['notify'] : []), ...guideSteps0(r, w)]);
 }
 function guideSteps0(r, w) {
   if (r === 'aide') return ['shifts', ...w, 'mysched', 'chat'];
@@ -768,7 +771,7 @@ function cleanTour() {
   document.querySelectorAll('.tdemoin').forEach((e) => e.remove());
   document.querySelectorAll('.tourtgt,.tourhide,.ttabhi').forEach((e) => e.classList.remove('tourtgt', 'tourhide', 'ttabhi'));
 }
-function endTour() { cleanTour(); S.tourI = null; $('#tour')?.remove(); document.documentElement.classList.remove('touring'); }
+function endTour() { cleanTour(); S.tourI = null; S.gsteps = null; $('#tour')?.remove(); document.documentElement.classList.remove('touring'); }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // smooth, visible scroll so people see where things are on the page
 const glide = (y) => new Promise((res) => {
@@ -791,15 +794,17 @@ async function showGuide(i = 0) {
   const tab = tab0;
   if (tab === 'hours') S.hoursMode = 'hours';
   if (tab === 'home') S.schedMode = 'day';
-  const [, title, body] = k === 'intro' ? [0, `Hi ${S.me.name.split(' ')[0]}, welcome to ${S.title || 'Lisina'}’s care app.`, 'Here’s a quick walkthrough.'] : G[k];
+  const [, title, body0] = k === 'intro' ? [0, `Hi ${S.me.name.split(' ')[0]}, welcome to ${S.title || 'Lisina'}’s care app.`, 'Here’s a quick walkthrough.'] : G[k];
+  const body = k === 'notify' ? (S.me.role === 'helper' ? 'So your phone buzzes for new messages and schedule changes.' : 'So your phone buzzes for new messages, schedule changes, and a reminder to enter your hours after each shift.') : body0;
   const live = () => S.tourI === i;
   document.documentElement.classList.add('touring');
   $('#tour')?.remove();
   document.body.insertAdjacentHTML('beforeend', `<div id="tour"><div class="tblock"></div><div class="thole none"></div>
     <div class="tcard" role="dialog" aria-label="${esc(title)}"><div class="trow">${k === 'intro' ? `<span class="tlogo">${I.heart}</span>` : `<p class="gstep">Step ${i} of ${steps.length - 1}</p>`}${langTog()}</div>
     <h3>${title}</h3><p>${body}</p>
-    <div class="actions">${i ? `<button class="btn tback" data-act="gnext" data-i="${i - 1}">Back</button>` : ''}<button class="btn wide tnext" data-act="gnext" data-i="${i + 1}">${last ? 'Get started' : 'Next'}</button></div>
-    ${last ? '' : `<button class="link gskip" data-act="gnext" data-i="${steps.length}">Skip the tour</button>`}</div><div class="ttap" hidden>${HAND}</div><div class="ttype" hidden><span></span><i></i></div></div>`);
+    ${k === 'notify' ? `<div class="actions"><button class="btn wide tnext" data-act="gpush" data-i="${i + 1}">Turn on notifications</button></div><button class="link gskip" data-act="gnext" data-i="${i + 1}">Skip for now</button>`
+    : `<div class="actions">${i ? `<button class="btn tback" data-act="gnext" data-i="${i - 1}">Back</button>` : ''}<button class="btn wide tnext" data-act="gnext" data-i="${i + 1}">${last ? 'Get started' : 'Next'}</button></div>`}
+    ${last || k === 'notify' ? '' : `<button class="link gskip" data-act="gnext" data-i="${steps.length}">Skip the tour</button>`}</div><div class="ttap" hidden>${HAND}</div><div class="ttype" hidden><span></span><i></i></div></div>`);
   const T = $('#tour'), tc = $('.tcard', T), hole = $('.thole', T), fing = $('.ttap', T);
   // keep the card clear of the tab bar at the bottom and the title bar at the top
   const tb = $('.tabbar'), tbTop = tb && seen(tb) ? tb.getBoundingClientRect().top : innerHeight, hdr = $('header.bar')?.getBoundingClientRect().bottom || 0;
@@ -1579,6 +1584,7 @@ const A = {
   pview: async (b) => { S.viewAs = b.dataset.id || ''; const m = await api('me'); S.me = m.user; if (S.viewAs) S.me.lang = 'en'; setSettings(m); S.data = {}; setDir(); shell(); go(''); scrollTo(0, 0); },
   noinstall: () => { lsSet('cl_noinstall', String(Date.now())); $('.installbar')?.remove(); },
   gnext: (b) => showGuide(+b.dataset.i),
+  gpush: async (b) => { await pushOn(true); showGuide(+b.dataset.i); },
   handoff: () => { S.notePhoto = ''; handoffForm().catch((e) => toast(e.message)); },
   notepic: () => pickPhoto(false, (d) => { S.notePhoto = d; const p = $('#nprev'); if (p) p.innerHTML = `<div class="cprev"><img src="${d}" alt="Photo to add"><button type="button" class="link" data-act="noteunpic">Remove</button></div>`; }),
   noteunpic: () => { S.notePhoto = ''; const p = $('#nprev'); if (p) p.innerHTML = ''; },
@@ -1753,6 +1759,8 @@ ${langPills(curLang(), 'setlang')}`);
 }
 (async () => {
   try {
+    const qwk = new URLSearchParams(location.search).get('week');
+    if (qwk && /^\d{4}-\d{2}-\d{2}$/.test(qwk)) { S.week = mondayOf(qwk); history.replaceState(null, '', '/' + location.hash); }
     const qk = new URLSearchParams(location.search).get('k');
     if (qk) {
       history.replaceState(null, '', '/' + location.hash);
