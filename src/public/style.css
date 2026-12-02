@@ -807,3 +807,8 @@ html.typing .tabbar { display: none !important; }
 .msg .who { margin-bottom: 0; }
 .msg .wt { margin-bottom: 5px; }
 .msg .at { margin-top: 2px; }
+/* space between messages works inside the folded "earlier messages" block too */
+.chat { gap: 0; }
+.chat .msg { margin-bottom: 26px; }
+.chat .msg:last-child { margin-bottom: 0; }
+.chat .chatmore { margin-bottom: 18px; }
