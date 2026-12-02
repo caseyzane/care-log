@@ -140,7 +140,7 @@ const KA = {
   'Leave a note': 'დატოვე შენიშვნა', 'Before you leave, write a note here for the next person. They see it when they start.': 'წასვლამდე აქ დაწერე შენიშვნა შემდეგი ადამიანისთვის. დაწყებისას ნახავს.',
   'Talk to the team': 'ესაუბრე გუნდს', 'Write to everyone here: the aides, Keighly and Josh. Then tap Send.': 'აქ მისწერე ყველას: აიდებს, Keighly-ს და Josh-ს. შემდეგ დააჭირე „გაგზავნა“-ს.',
   'Example': 'მაგალითი', 'Here’s a quick walkthrough.': 'აი, მოკლე გზამკვლევი.',
-  'Turn on notifications': 'შეტყობინებების ჩართვა', 'Your pay this week': 'შენი ანაზღაურება ამ კვირაში', 'Your pay': 'შენი ანაზღაურება', 'Skip for now': 'ახლა გამოტოვება', 'So your phone buzzes for new messages, schedule changes, and a reminder to enter your hours after each shift.': 'რომ ტელეფონმა შეგატყობინოს ახალ შეტყობინებებზე, განრიგის ცვლილებებზე და ყოველი ცვლის შემდეგ საათების შეყვანაზე.', 'So your phone buzzes for new messages and schedule changes.': 'რომ ტელეფონმა შეგატყობინოს ახალი წერილებისა და განრიგის ცვლილებების შესახებ.', 'Turn on': 'ჩართვა', 'Not now': 'ახლა არა', 'Notifications are on.': 'შეტყობინებები ჩართულია.', 'Notifications are off. You can turn them on later in your phone’s Settings.': 'შეტყობინებები გამორთულია. მოგვიანებით შეგიძლია ჩართო ტელეფონის პარამეტრებში.', 'Couldn’t turn on notifications. Try again in a moment.': 'შეტყობინებები ვერ ჩაირთო. ცოტა ხანში სცადე.',
+  'Turn on notifications': 'შეტყობინებების ჩართვა', 'Earlier messages': 'ძველი შეტყობინებები', 'Your pay this week': 'შენი ანაზღაურება ამ კვირაში', 'Your pay': 'შენი ანაზღაურება', 'Skip for now': 'ახლა გამოტოვება', 'So your phone buzzes for new messages, schedule changes, and a reminder to enter your hours after each shift.': 'რომ ტელეფონმა შეგატყობინოს ახალ შეტყობინებებზე, განრიგის ცვლილებებზე და ყოველი ცვლის შემდეგ საათების შეყვანაზე.', 'So your phone buzzes for new messages and schedule changes.': 'რომ ტელეფონმა შეგატყობინოს ახალი წერილებისა და განრიგის ცვლილებების შესახებ.', 'Turn on': 'ჩართვა', 'Not now': 'ახლა არა', 'Notifications are on.': 'შეტყობინებები ჩართულია.', 'Notifications are off. You can turn them on later in your phone’s Settings.': 'შეტყობინებები გამორთულია. მოგვიანებით შეგიძლია ჩართო ტელეფონის პარამეტრებში.', 'Couldn’t turn on notifications. Try again in a moment.': 'შეტყობინებები ვერ ჩაირთო. ცოტა ხანში სცადე.',
   'Week': 'კვირა', 'Month': 'თვე',
   'Edit': 'რედაქტირება', 'Edited': 'შესწორებულია', 'Edit message': 'შეტყობინების შესწორება', 'Save': 'შენახვა', 'Message updated': 'შეტყობინება განახლდა', 'You can only edit your own messages.': 'მხოლოდ შენი შეტყობინებების შესწორება შეგიძლია.',
   'Care Log was updated.': 'Care Log განახლდა.',
@@ -436,7 +436,7 @@ async function go(tab, keepScroll) {
     const [html, vb, cb] = await Promise.all([VIEWS[tab](), S.me.works && !home && !quiet ? visitBanner().catch(() => '') : '', tab === 'chat' || home || quiet ? (home || quiet ? updateBadge().then(() => '') : '') : chatBanner().catch(() => '')]);
     if (tok !== navTok) return;
     v.innerHTML = installBar() + pushBar() + ((cb || '') + vb ? `<div class="card list ubar">${(cb || '') + vb}</div>` : '') + html;
-    if (tab === 'chat') scrollTo(0, 0); else if (keepScroll) scrollTo(0, y); else scrollTo(0, 0);
+    if (tab === 'chat') chatToBottom(); else if (keepScroll) scrollTo(0, y); else scrollTo(0, 0);
   } catch (e) { if (tok === navTok && e.message) v.innerHTML = `<div class="empty"><b>Couldn’t load this page.</b>${esc(e.message)}</div>`; }
 }
 const refresh = () => go(S.tab, true);
@@ -1315,6 +1315,18 @@ const duringMine = (shifts, date, time) => shifts.some((s) => {
   if (s.date === date) return !time || (time >= s.t_in && (ov || time < s.t_out));
   return ov && addDays(s.date, 1) === date && (!time || time < s.t_out);
 });
+// messages from the last 24 hours show; older ones fold away above them (always at least the last 5)
+function chatBody(ms) {
+  const cut = new Date(Date.now() - 864e5).toISOString();
+  let k = ms.findIndex((m) => m.at >= cut); if (k < 0) k = ms.length; k = Math.min(k, Math.max(0, ms.length - 5));
+  const old = ms.slice(0, k), recent = ms.slice(k);
+  return (old.length ? `<button type="button" class="chatmore" data-act="chatmore">↑ <span>Earlier messages</span> (${old.length})</button><div id="chatold" hidden>${old.map(bubble).join('')}</div>` : '') + recent.map(bubble).join('');
+}
+function chatToBottom() {
+  const go = () => scrollTo(0, document.body.scrollHeight); go(); requestAnimationFrame(go);
+  // photos load after the page is drawn: keep the newest message in view while they do
+  const t0 = Date.now(); $('#chatlog')?.querySelectorAll('img').forEach((im) => { if (!im.complete) im.addEventListener('load', () => { if (Date.now() - t0 < 4000) go(); }, { once: true }); });
+}
 async function vChat() {
   const [d, pp] = await Promise.all([api('chat'), api('people')]);
   const noteBox = ''; // the hand-off note lives on Home only
@@ -1323,7 +1335,7 @@ async function vChat() {
   chatEd = d.messages.reduce((a, m) => (m.edited > a ? m.edited : a), chatLast);
   markRead();
   return noteBox + (noteBox ? '<h2 class="sec">Team chat</h2>' : hero('Chat.', '')) +
-    `<div class="chat card" id="chatlog">${d.messages.length ? d.messages.map(bubble).join('') : '<p class="empty" id="chatempty">No messages yet. Say hello to the team.</p>'}</div>
+    `<div class="chat card" id="chatlog">${d.messages.length ? chatBody(d.messages) : '<p class="empty" id="chatempty">No messages yet. Say hello to the team.</p>'}</div>
     <form class="composer${S.viewAs ? ' preview' : ''}" data-form="chat">${S.viewAs ? `<p class="hint pvhint">This is how ${esc(S.me.name.split(' ')[0])}’s message box looks. Switch back to Me to write.</p>` : ''}<div id="tochips">${toChips()}</div><div id="chatprev"></div>
     <div class="crow"><button type="button" class="camb" data-act="chatpic" aria-label="Add a photo">${I.camera}</button><textarea name="body" rows="1" maxlength="2000" placeholder="Message" aria-label="Message"${S.viewAs ? ' disabled' : ''}></textarea><button class="btn" aria-label="Send"${S.viewAs ? ' disabled' : ''}>Send</button></div></form>`;
 }
@@ -1604,6 +1616,7 @@ const A = {
   gateadd: () => gateAdd(),
   pview: async (b) => { S.viewAs = b.dataset.id || ''; const m = await api('me'); S.me = m.user; if (S.viewAs) S.me.lang = 'en'; setSettings(m); S.data = {}; setDir(); shell(); go(''); scrollTo(0, 0); },
   noinstall: () => { lsSet('cl_noinstall', String(Date.now())); $('.installbar')?.remove(); },
+  chatmore: (b) => { const o = $('#chatold'); if (!o) return; const h0 = document.body.scrollHeight, y0 = scrollY; o.hidden = false; b.remove(); scrollTo(0, y0 + document.body.scrollHeight - h0); },
   gnext: (b) => showGuide(+b.dataset.i),
   gpush: async (b) => { await pushOn(true); showGuide(+b.dataset.i); },
   handoff: () => { S.notePhoto = ''; handoffForm().catch((e) => toast(e.message)); },

@@ -774,3 +774,4 @@ h2.sec.hsec { margin-top: 4px; }
 .item:has(.hsel) .main .s { font-weight: 500; color: var(--ink); opacity: .82; }
 /* shift details under a scheduled day: always one line, in every language */
 .item:has(.hsel) .main > .s { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: clamp(12px, 3.6vw, 15px); }
+.chatmore { align-self: center; border: 0; background: var(--fill); color: var(--link); border-radius: 980px; padding: 8px 16px; font-size: 14px; font-weight: 600; cursor: pointer; margin-bottom: 4px; }
