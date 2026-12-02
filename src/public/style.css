@@ -794,10 +794,16 @@ h2.sec.hsec { margin-top: 4px; }
 .msg.mine .wt { text-align: right; }
 .msg .wt .rcpt { font-size: inherit; color: inherit; margin: 0; }
 html.typing .tabbar { display: none !important; }
-@media (max-width: 760px) { html.typing .composer { bottom: env(safe-area-inset-bottom, 0px); } }
+/* keyboard up: the message box sits right on the keyboard, nothing reserved underneath */
+@media (max-width: 760px) { html.typing .composer { bottom: 0; padding-bottom: 8px; } html.typing main { padding-bottom: 0; } }
 .msg .wt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* the name/time lines may run wider than the bubble, so they never cut off or wrap; the bubble itself stays at 82% */
 .msg { max-width: 100%; }
 .msg .b { max-width: 82%; }
 .msg .pic { max-width: 82%; }
 .msg .wt, .msg .who { overflow: visible; text-overflow: clip; }
+/* more room between messages; each name/time line hugs its own bubble */
+.chat { gap: 20px; }
+.msg .who { margin-bottom: 0; }
+.msg .wt { margin-bottom: 5px; }
+.msg .at { margin-top: 2px; }
