@@ -793,3 +793,6 @@ h2.sec.hsec { margin-top: 4px; }
 .msg .wt { font-size: 11.5px; color: var(--ink3, var(--ink2)); margin: 0 12px 4px; }
 .msg.mine .wt { text-align: right; }
 .msg .wt .rcpt { font-size: inherit; color: inherit; margin: 0; }
+html.typing .tabbar { display: none !important; }
+@media (max-width: 760px) { html.typing .composer { bottom: env(safe-area-inset-bottom, 0px); } }
+.msg .wt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

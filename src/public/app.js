@@ -22,6 +22,9 @@ const sumHours = (days) => Object.values(days || {}).reduce((a, h) => a + (Numbe
 const round2 = (h) => Math.round(h * 100) / 100;
 const fmtH = (h) => { const v = round2(h); return v + (v === 1 ? ' hr' : ' hrs'); };
 const money = (n) => (Number(n) || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+// chat headers: "Today 3:14 PM", "Yesterday 9 AM", "Mon, Nov 30 · 12:21 PM"
+const whenShort = (iso) => { const d = new Date(iso); if (isNaN(d)) return ''; const day = ymd(d), t = t12(pad(d.getHours()) + ':' + pad(d.getMinutes()));
+  return day === today() ? 'Today ' + t : day === addDays(today(), -1) ? 'Yesterday ' + t : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ' · ' + t; };
 const when = (iso) => { const d = new Date(iso); if (isNaN(d)) return ''; return relDay(ymd(d)) + ' at ' + t12(pad(d.getHours()) + ':' + pad(d.getMinutes())); };
 const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const COLORS = ['#0071e3', '#34a853', '#ff9500', '#af52de', '#ff2d55', '#30b0c7', '#5856d6', '#a2845e'];
@@ -1284,9 +1287,9 @@ const bubble = (m) => {
   const hs = m.helpers && S.me.role !== 'helper' && !(m.to && m.to.length) ? helpers().filter((u) => u.id !== m.user_id).map((u) => u.name.split(' ')[0]) : [];
   const peek = m.toIds && m.toIds.length && m.user_id !== S.me.id && !m.toIds.includes(S.me.id); // Josh/Casey reading a private chat they're not in
   const mine = m.user_id === S.me.id, to = m.to && m.to.length ? `<span class="to">to ${esc(m.to.map((x) => x.split(' ')[0]).join(', '))}${peek ? ' · private' : ''}</span>` : hs.length ? `<span class="to">with ${esc(hs.join(' & '))}</span>` : '';
-  const toLbl = m.to && m.to.length ? esc(m.to.map((x) => x.split(' ')[0]).join(', ')) + (peek ? ' <span class="priv">· private</span>' : '') : 'Everyone' + (hs.length ? ' & ' + esc(hs.join(' & ')) : '');
+  const toLbl = m.to && m.to.length ? esc([...new Set(m.to.map((x) => x.split(' ')[0]))].join(', ')) + (peek ? ' <span class="priv">· private</span>' : '') : 'Everyone' + (hs.length ? ' & ' + esc(hs.join(' & ')) : '');
   S.chatMsgs[m.id] = m;
-  return `<div class="msg${mine ? ' mine' : ''}${to ? ' direct' : ''}" data-mid="${esc(m.id)}"><div class="who"><span class="wn">${mine ? 'You' : esc(m.name.split(' ')[0])}</span> <span class="arr">→</span> <span class="wto">${toLbl}</span></div><div class="wt">${esc(when(m.at))}${showRcpt(m) ? ` · <span class="rcpt" data-rid="${esc(m.id)}">${rcptText(m)}</span>` : ''}</div>${m.photo ? `<a class="pic" href="${esc(chatImg(m.id))}" target="_blank" rel="noopener"><img src="${esc(chatImg(m.id))}" alt="Photo from ${esc(m.name)}" loading="lazy"></a>` : ''}${m.body ? `<div class="b">${ux(m.body)}</div>` : ''}${m.edited || (mine && !S.viewAs) ? `<div class="at">${[m.edited ? '<span>Edited</span>' : '', mine && !S.viewAs ? `<button type="button" class="link medit" data-act="chatedit" data-id="${esc(m.id)}">Edit</button>` : ''].filter(Boolean).join(' · ')}</div>` : ''}</div>`;
+  return `<div class="msg${mine ? ' mine' : ''}${to ? ' direct' : ''}" data-mid="${esc(m.id)}"><div class="who"><span class="wn">${mine ? 'You' : esc(m.name.split(' ')[0])}</span> <span class="arr">→</span> <span class="wto">${toLbl}</span></div><div class="wt">${esc(whenShort(m.at))}${showRcpt(m) ? ` · <span class="rcpt" data-rid="${esc(m.id)}">${rcptText(m)}</span>` : ''}</div>${m.photo ? `<a class="pic" href="${esc(chatImg(m.id))}" target="_blank" rel="noopener"><img src="${esc(chatImg(m.id))}" alt="Photo from ${esc(m.name)}" loading="lazy"></a>` : ''}${m.body ? `<div class="b">${ux(m.body)}</div>` : ''}${m.edited || (mine && !S.viewAs) ? `<div class="at">${[m.edited ? '<span>Edited</span>' : '', mine && !S.viewAs ? `<button type="button" class="link medit" data-act="chatedit" data-id="${esc(m.id)}">Edit</button>` : ''].filter(Boolean).join(' · ')}</div>` : ''}</div>`;
 };
 const helpers = () => (S.people || []).filter((u) => u.role === 'helper');
 function toChips() {
@@ -1356,6 +1359,9 @@ addEventListener('scroll', () => {
   if (!chatNearBottom()) S.chatAway = true; else if (S.chatAway) return chatFold(false);
   chatBackPill();
 }, { passive: true });
+// while the message box (or any text box) has the keyboard up, the tab bar hides so it can't be tapped by mistake
+document.addEventListener('focusin', (e) => { if (e.target.matches?.('textarea, input:not([type=checkbox]):not([type=radio]):not([type=file])')) document.documentElement.classList.add('typing'); });
+document.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!a || !a.matches?.('textarea, input:not([type=checkbox]):not([type=radio]):not([type=file])')) document.documentElement.classList.remove('typing'); }, 120));
 function chatToBottom() {
   setBarH();
   const go = () => scrollTo(0, document.body.scrollHeight); go(); requestAnimationFrame(go);
