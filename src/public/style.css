@@ -737,7 +737,7 @@ html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direc
 .wk-total .r { text-align: right; }
 /* hours rows: the day name and the hours box on the top line, the shift details underneath */
 .item .main .t { white-space: nowrap; }
-.item:has(.hsel) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 10px; row-gap: 4px; align-items: center; }
+.item:has(.hsel) { display: grid; grid-template-columns: minmax(min-content, 1fr) auto auto; column-gap: 10px; row-gap: 4px; align-items: center; }
 .item:has(.hsel) .main { display: contents; }
 .item:has(.hsel) .main .t { grid-column: 1; grid-row: 1; white-space: normal; overflow-wrap: normal; word-break: normal; min-width: 0; }
 .item:has(.hsel) .hsel { grid-column: 2; grid-row: 1; }

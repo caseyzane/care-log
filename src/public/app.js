@@ -80,7 +80,7 @@ const KA = {
   'Scroll down the list. If it isn’t there, tap View More.': 'ჩამოსქროლე სია. თუ იქ არ არის, დააჭირე View More-ს.', 'At the bottom of the screen (the square with the arrow). If you don’t see it, tap ••• first.': 'ეკრანის ქვედა ნაწილში (კვადრატი ისრით). თუ ვერ ხედავ, ჯერ დააჭირე •••-ს.',
   'Don’t see these buttons? This page may be open inside another app. Open it in Safari instead.': 'ვერ ხედავ ამ ღილაკებს? შესაძლოა გვერდი სხვა აპლიკაციაშია გახსნილი. გახსენი Safari-ში.',
   'Enter your hours': 'შეიყვანე საათები', 'For each day you worked, enter your hours from the list. Stayed longer or left early? Enter the real number. It saves by itself.': 'ყოველი სამუშაო დღისთვის შეიყვანე საათები სიიდან. დიდხანს დარჩი ან ადრე წახვედი? შეიყვანე რეალური რიცხვი. თავისით ინახება.',
-  'Enter the hours you actually worked. More or less than scheduled is fine.': 'შეიყვანე, რამდენი საათი რეალურად იმუშავე. დაგეგმილზე მეტი ან ნაკლები არაა პრობლემა.', 'Enter hours': 'შეიყვანე საათები',
+  'Enter the hours you actually worked. More or less than scheduled is fine.': 'შეიყვანე, რამდენი საათი რეალურად იმუშავე. დაგეგმილზე მეტი ან ნაკლები არაა პრობლემა.', 'Enter hours': 'საათები',
   'Type the hours you actually worked. More or less than scheduled is fine.': 'ჩაწერე, რამდენი საათი რეალურად იმუშავე. დაგეგმილზე მეტი ან ნაკლები არაა პრობლემა.',
   'Overnight: put all the hours here, on the day it started.': 'ღამის ცვლა: ყველა საათი ჩაწერე აქ, იმ დღეს, როცა დაიწყო.', 'Overnight: enter it all on this day.': 'ღამის ცვლა: ყველაფერი ამ დღეს ჩაწერე.',
   'To everyone': 'ყველას', 'Read by everyone': 'ყველამ წაიკითხა', 'Not read yet': 'ჯერ არ წაუკითხავთ', Read: 'წაკითხულია',
@@ -689,7 +689,7 @@ const hm = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m 
 const hrsOpts = (v, planned, top) => { const cur = Number(v) || 0; let o = `<option value=""${cur ? '' : ' selected'}>Enter hours</option>`;
   // 4 hours less to 4 hours more than the scheduled shift
   const lo = top ? 0.5 : planned ? Math.max(0.5, planned - 4) : 0.5, hi = top || (planned ? Math.min(48, planned + 4) : 12);
-  for (let h = lo; h <= hi; h += 0.5) o += `<option value="${h}"${h === cur ? ' selected' : ''}>${h} hrs${h === planned ? ' (scheduled)' : ''}</option>`;
+  for (let h = lo; h <= hi; h += 0.5) o += `<option value="${h}"${h === cur ? ' selected' : ''}>${h} hrs${h === planned ? (curLang() === 'en' ? ' (scheduled)' : ' ✓') : ''}</option>`;
   if (cur && (cur * 2 !== Math.round(cur * 2) || cur < lo || cur > hi)) o += `<option value="${cur}" selected>${cur} hrs</option>`; return o; };
 const shiftHrs = (s) => (hm(s.t_out) - hm(s.t_in) + (over(s) ? 1440 : 0)) / 60;
 const nextTag = (s) => (over(s) && s.t_out >= s.t_in ? ' next day' : '');
