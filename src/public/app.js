@@ -1653,7 +1653,7 @@ const A = {
   pview: async (b) => { S.viewAs = b.dataset.id || ''; const m = await api('me'); S.me = m.user; if (S.viewAs) S.me.lang = 'en'; setSettings(m); S.data = {}; setDir(); shell(); go(''); scrollTo(0, 0); },
   noinstall: () => { lsSet('cl_noinstall', String(Date.now())); $('.installbar')?.remove(); },
   chatmore: (b) => { const o = $('#chatold'); if (!o) return; const h0 = document.body.scrollHeight, y0 = scrollY; o.hidden = false; b.hidden = true; S.chatAway = false; scrollTo(0, y0 + document.body.scrollHeight - h0); chatBackPill(); },
-  chatback: () => chatFold(true),
+  chatback: () => { S.chatAway = true; $('#chatback')?.setAttribute('hidden', ''); scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }, // glides down; the earlier messages fold away once it reaches the bottom
   gnext: (b) => showGuide(+b.dataset.i),
   gpush: async (b) => { await pushOn(true); showGuide(+b.dataset.i); },
   handoff: () => { S.notePhoto = ''; handoffForm().catch((e) => toast(e.message)); },
