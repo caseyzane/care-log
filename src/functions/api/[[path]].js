@@ -737,9 +737,9 @@ async function route(req, db, p, url, env, ctx) {
       const hrs = raw === '' ? 0 : Math.round(Number(raw) * 100) / 100;
       if (!(hrs >= 0 && hrs <= 48)) bad('Hours for one shift must be between 0 and 48.'); // overnight and double shifts are logged on the day they start
       const open = await isOpenWeek(db, uid, monday(b.date));
-      if (open && hrs > 24) bad('Pick up to 24 hours for one day.');
+      if (open && hrs > 24) bad('Enter up to 24 hours for one day.');
       if (hrs && !scheduled && !open && uid === me.id) fail(409, 'You can only log hours on days you’re scheduled. Ask Keighly to add the shift.');
-      if (hrs && !open && uid === me.id && R === 'aide' && (hrs < planned - 4 || hrs > planned + 4)) bad(`Pick between ${Math.max(0.5, planned - 4)} and ${planned + 4} hours for this shift. For anything else, ask Keighly.`);
+      if (hrs && !open && uid === me.id && R === 'aide' && (hrs < planned - 4 || hrs > planned + 4)) bad(`Enter between ${Math.max(0.5, planned - 4)} and ${planned + 4} hours for this shift. For anything else, ask Keighly.`);
       if (!hrs) await db.prepare('DELETE FROM hours WHERE user_id = ? AND date = ?').bind(uid, b.date).run();
       else await db.prepare('INSERT INTO hours (user_id, date, hrs) VALUES (?, ?, ?) ON CONFLICT (user_id, date) DO UPDATE SET hrs = excluded.hrs').bind(uid, b.date, hrs).run();
       return json({ ok: true, hrs });

@@ -79,8 +79,8 @@ const KA = {
   'Tap Share': 'დააჭირე „გაზიარებას“ (Share)', 'It’s at the top of the menu that opens.': 'ის გახსნილი მენიუს ზედა ნაწილშია.', 'Leave “Open as Web App” on, then tap Add': 'დატოვე „Open as Web App“ ჩართული და დააჭირე Add-ს', 'Add is at the top right.': 'Add ზედა მარჯვენა კუთხეშია.',
   'Scroll down the list. If it isn’t there, tap View More.': 'ჩამოსქროლე სია. თუ იქ არ არის, დააჭირე View More-ს.', 'At the bottom of the screen (the square with the arrow). If you don’t see it, tap ••• first.': 'ეკრანის ქვედა ნაწილში (კვადრატი ისრით). თუ ვერ ხედავ, ჯერ დააჭირე •••-ს.',
   'Don’t see these buttons? This page may be open inside another app. Open it in Safari instead.': 'ვერ ხედავ ამ ღილაკებს? შესაძლოა გვერდი სხვა აპლიკაციაშია გახსნილი. გახსენი Safari-ში.',
-  'Pick your hours': 'აირჩიე საათები', 'For each day you worked, pick the hours from the list. Stayed longer or left early? Pick the real number. It saves by itself.': 'ყოველი სამუშაო დღისთვის აირჩიე საათები სიიდან. დიდხანს დარჩი ან ადრე წახვედი? აირჩიე რეალური რიცხვი. თავისით ინახება.',
-  'Pick the hours you actually worked. More or less than scheduled is fine.': 'აირჩიე, რამდენი საათი რეალურად იმუშავე. დაგეგმილზე მეტი ან ნაკლები არაა პრობლემა.', 'Pick hours': 'აირჩიე საათები',
+  'Enter your hours': 'შეიყვანე საათები', 'For each day you worked, enter your hours from the list. Stayed longer or left early? Enter the real number. It saves by itself.': 'ყოველი სამუშაო დღისთვის შეიყვანე საათები სიიდან. დიდხანს დარჩი ან ადრე წახვედი? შეიყვანე რეალური რიცხვი. თავისით ინახება.',
+  'Enter the hours you actually worked. More or less than scheduled is fine.': 'შეიყვანე, რამდენი საათი რეალურად იმუშავე. დაგეგმილზე მეტი ან ნაკლები არაა პრობლემა.', 'Enter hours': 'შეიყვანე საათები',
   'Type the hours you actually worked. More or less than scheduled is fine.': 'ჩაწერე, რამდენი საათი რეალურად იმუშავე. დაგეგმილზე მეტი ან ნაკლები არაა პრობლემა.',
   'Overnight: put all the hours here, on the day it started.': 'ღამის ცვლა: ყველა საათი ჩაწერე აქ, იმ დღეს, როცა დაიწყო.',
   'To everyone': 'ყველას', 'Read by everyone': 'ყველამ წაიკითხა', 'Not read yet': 'ჯერ არ წაუკითხავთ', Read: 'წაკითხულია',
@@ -108,7 +108,7 @@ const KA = {
   'Your hours for the week.': 'შენი ამ კვირის საათები.', 'You’re not on the schedule this week, so there’s nothing to log.': 'ამ კვირაში განრიგში არ ხარ, ამიტომ ჩასაწერი არაფერია.',
   'Total this week': 'სულ ამ კვირაში', 'hrs': 'სთ', 'Not scheduled': 'არ არის დაგეგმილი', 'Approved': 'დამტკიცებულია', 'The family approved this week.': 'ოჯახმა ეს კვირა დაამტკიცა.',
   'Submitted': 'გაგზავნილია', 'Make changes': 'შეცვლა', 'Edit': 'რედაქტირება', 'Your week is submitted.': 'შენი კვირა გაგზავნილია.', 'Tap Edit to change something, then submit again.': 'შესაცვლელად დააჭირე „რედაქტირებას“, მერე ისევ გაგზავნე.',
-  'This week is open for you: pick the hours you worked each day, up to 24.': 'ეს კვირა შენთვის ღიაა: აირჩიე, რამდენი საათი იმუშავე ყოველ დღეს, მაქსიმუმ 24.', 'Pick up to 24 hours for one day.': 'ერთ დღეზე აირჩიე მაქსიმუმ 24 საათი.', 'You can make changes now. Submit again when you’re done.': 'ახლა შეგიძლია შეცვალო. როცა მორჩები, ისევ გაგზავნე.', 'Submit my week': 'ჩემი კვირის გაგზავნა',
+  'This week is open for you: enter the hours you worked each day, up to 24.': 'ეს კვირა შენთვის ღიაა: შეიყვანე, რამდენი საათი იმუშავე ყოველ დღეს, მაქსიმუმ 24.', 'Enter up to 24 hours for one day.': 'ერთ დღეზე შეიყვანე მაქსიმუმ 24 საათი.', 'You can make changes now. Submit again when you’re done.': 'ახლა შეგიძლია შეცვალო. როცა მორჩები, ისევ გაგზავნე.', 'Submit my week': 'ჩემი კვირის გაგზავნა',
   'Everything saves as you go. Submit once at the end of the week so you get paid.': 'ყველაფერი თავისით ინახება. კვირის ბოლოს ერთხელ გაგზავნე, რომ ხელფასი მიიღო.',
   'Anything you paid for out of pocket.': 'ყველაფერი, რაც საკუთარი ფულით გადაიხადე.', 'Add a receipt': 'ქვითრის დამატება', 'Snap a photo and the amount fills in': 'გადაუღე ფოტო და თანხა თავისით ჩაიწერება',
   'No receipt? Log it by hand': 'ქვითარი არ გაქვს? ჩაწერე ხელით', 'Type in what you paid and what it was for': 'ჩაწერე, რამდენი გადაიხადე და რისთვის',
@@ -674,7 +674,7 @@ const ts = (t) => t12(t).replace(':00', '');
 const over = (s) => !!s.next_day || s.t_out <= s.t_in;
 const hm = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0); };
 // hours dropdown: half-hour steps up to 48 (overnight and double shifts); the scheduled amount is marked
-const hrsOpts = (v, planned, top) => { const cur = Number(v) || 0; let o = `<option value=""${cur ? '' : ' selected'}>Pick hours</option>`;
+const hrsOpts = (v, planned, top) => { const cur = Number(v) || 0; let o = `<option value=""${cur ? '' : ' selected'}>Enter hours</option>`;
   // 4 hours less to 4 hours more than the scheduled shift
   const lo = top ? 0.5 : planned ? Math.max(0.5, planned - 4) : 0.5, hi = top || (planned ? Math.min(48, planned + 4) : 12);
   for (let h = lo; h <= hi; h += 0.5) o += `<option value="${h}"${h === cur ? ' selected' : ''}>${h} hrs${h === planned ? ' (scheduled)' : ''}</option>`;
@@ -705,7 +705,7 @@ async function handoffForm() {
 }
 const G = {
   shifts: [I.today, 'Start at Home', 'Your shift, notes left for you and your to-dos are here. Tap Got it on alerts so the family knows you saw them.'],
-  hours: [I.clock, 'Pick your hours', 'For each day you worked, pick the hours from the list. Stayed longer or left early? Pick the real number. It saves by itself.'],
+  hours: [I.clock, 'Enter your hours', 'For each day you worked, enter your hours from the list. Stayed longer or left early? Enter the real number. It saves by itself.'],
   receipts: [I.camera, 'Add a receipt', 'Bought something for Lisina? Tap here and take a photo of the receipt. The amount fills in for you.'],
   friday: [I.check, 'Submit on Friday', 'Every Friday, tap Submit my week. Josh checks it and pays you with Zelle.'],
   handoff: [I.notes, 'Who’s next', 'Your Home page shows who works after you. Before you leave, write them a note here.'],
@@ -949,7 +949,7 @@ async function vHours(part) {
   else if (locked) action = `<span class="chip wait">Submitted</span><span class="hint">Sent ${esc(when(st.hours_sub))}.</span><button class="btn gray" data-act="editweek">Edit</button>`;
   else if (sd.length) action = part ? '' : `<button class="btn big" data-act="submit" data-k="hours" id="subhrs" ${total ? '' : 'disabled'}>Submit hours</button><span class="hint">Your hours save as you type. Submit once at the end of the week.</span>`;
   else action = '';
-  const lede = locked ? 'Your hours for the week.' : open ? 'This week is open for you: pick the hours you worked each day, up to 24.' : sd.length ? 'Pick the hours you actually worked. More or less than scheduled is fine.' : 'You’re not on the schedule this week, so there’s nothing to log.';
+  const lede = locked ? 'Your hours for the week.' : open ? 'This week is open for you: enter the hours you worked each day, up to 24.' : sd.length ? 'Enter the hours you actually worked. More or less than scheduled is fine.' : 'You’re not on the schedule this week, so there’s nothing to log.';
   return (part ? `<h2 class="sec">Hours</h2><p class="hint plede">${lede}</p>` : hero((S.me.role !== 'aide' ? 'My hours.' : 'Hours.'), lede) + weekNav()) +
     `<div class="stats"><div class="card stat"><div class="l">Total this week</div><div class="n"><span id="htot">${round2(total)}</span> <small>hrs</small></div>${rate ? `<div class="hint" id="hpay" data-rate="${rate}">About ${money(total * rate)} at ${money(rate)}/hr</div>` : ''}</div></div>
     <div class="card list${locked ? ' wk-locked' : ''}">${rows}</div>${action ? `<div class="actions">${action}</div>` : ''}`;
