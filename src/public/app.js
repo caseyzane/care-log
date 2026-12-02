@@ -1369,6 +1369,9 @@ addEventListener('scroll', () => {
 // while the message box (or any text box) has the keyboard up, the tab bar hides so it can't be tapped by mistake
 document.addEventListener('focusin', (e) => { if (e.target.matches?.('textarea, input:not([type=checkbox]):not([type=radio]):not([type=file])')) document.documentElement.classList.add('typing'); });
 document.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!a || !a.matches?.('textarea, input:not([type=checkbox]):not([type=radio]):not([type=file])')) document.documentElement.classList.remove('typing'); }, 120));
+// picking who to send to doesn't close the keyboard: the message box keeps focus (only the ✓ / tapping away closes it)
+const keepTyping = (e) => { const ta = document.activeElement; if (ta && ta.matches('form.composer textarea') && e.target.closest?.('#tochips .tc')) { e.preventDefault(); S.chatTyping = true; } };
+document.addEventListener('mousedown', keepTyping, true); document.addEventListener('pointerdown', keepTyping, true); document.addEventListener('touchstart', (e) => { const ta = document.activeElement; S.chatTyping = !!(ta && ta.matches('form.composer textarea') && e.target.closest?.('#tochips .tc')); }, { capture: true, passive: true });
 function chatToBottom() {
   setBarH();
   const go = () => scrollTo(0, document.body.scrollHeight); go(); requestAnimationFrame(go);
@@ -1635,7 +1638,7 @@ const A = {
   delevent: async (b) => { await api('events/' + encodeURIComponent(b.dataset.id), 'DELETE'); closeSheet(); toast('Removed from her schedule'); refresh(); },
   yearly: () => { const y = new Date().getFullYear(); sheet(`<h3>Year-end summary</h3><p class="lede">Each worker’s hours and wages for the year, with expense reimbursements kept separate because they aren’t wages. Ready to send to the accountant.</p><form data-form="yearly"><label class="field"><span>Year</span><select name="year">${[y, y - 1].map((x) => `<option>${x}</option>`).join('')}</select></label><p class="err" id="err"></p><div class="actions"><button class="btn">Email it to ${esc(S.settings.summaryEmail || 'joshsimonsays5@gmail.com')}</button><a class="btn gray" id="ycsv" href="/api/yearlycsv?year=${y}" download>Download spreadsheet</a></div></form><p class="hint">It’s also emailed automatically every January for the year before.</p>`); $('select[name=year]').addEventListener('change', (e) => { $('#ycsv').href = '/api/yearlycsv?year=' + e.target.value; }); },
   chathelpers: () => { S.chatHelpers = !S.chatHelpers; $('#tochips').innerHTML = toChips(); },
-  chatto: (b) => { const id = b.dataset.id; if (!id) S.chatTo = []; else S.chatTo = S.chatTo.includes(id) ? S.chatTo.filter((x) => x !== id) : [...S.chatTo, id]; $('#tochips').innerHTML = toChips(); },
+  chatto: (b) => { const id = b.dataset.id; if (!id) S.chatTo = []; else S.chatTo = S.chatTo.includes(id) ? S.chatTo.filter((x) => x !== id) : [...S.chatTo, id]; $('#tochips').innerHTML = toChips(); if (S.chatTyping) $('form.composer textarea')?.focus(); },
   chatpic: () => pickPhoto(false, (d) => { S.chatPhoto = d; $('#chatprev').innerHTML = `<div class="cprev"><img src="${d}" alt="Photo to send"><button type="button" class="link" data-act="chatunpic">Remove</button></div>`; }),
   chatunpic: () => { S.chatPhoto = ''; $('#chatprev').innerHTML = ''; },
   summary: async () => { const r = await api('summary', 'POST', { week: S.week }); toast('Summary for ' + weekLabel(S.week) + ' sent to ' + r.to); },
