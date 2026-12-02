@@ -780,3 +780,4 @@ h2.sec.hsec { margin-top: 4px; }
 .todaypill { display: inline-block; background: var(--link); color: #fff; border-radius: 980px; padding: 1px 12px 2px; margin-left: -4px; }
 .item.off .todaypill { background: transparent; color: var(--link); border: 1.5px solid var(--link); padding: 0 10px 1px; }
 .chatmore { align-self: center; border: 0; background: var(--fill); color: var(--link); border-radius: 980px; padding: 8px 16px; font-size: 14px; font-weight: 600; cursor: pointer; margin-bottom: 4px; }
+.hero.chathero { position: sticky; top: var(--barh, 56px); z-index: 15; background: var(--bg); margin: 0 0 12px; padding: 8px 0 10px; }

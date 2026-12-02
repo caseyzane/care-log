@@ -1322,7 +1322,11 @@ function chatBody(ms) {
   const old = ms.slice(0, k), recent = ms.slice(k);
   return (old.length ? `<button type="button" class="chatmore" data-act="chatmore">↑ <span>Earlier messages</span> (${old.length})</button><div id="chatold" hidden>${old.map(bubble).join('')}</div>` : '') + recent.map(bubble).join('');
 }
+// the title on Chat stays pinned just under the top bar
+const setBarH = () => { const b = $('header.bar'); if (b) document.documentElement.style.setProperty('--barh', b.getBoundingClientRect().height + 'px'); };
+addEventListener('resize', setBarH);
 function chatToBottom() {
+  setBarH();
   const go = () => scrollTo(0, document.body.scrollHeight); go(); requestAnimationFrame(go);
   // photos load after the page is drawn: keep the newest message in view while they do
   const t0 = Date.now(); $('#chatlog')?.querySelectorAll('img').forEach((im) => { if (!im.complete) im.addEventListener('load', () => { if (Date.now() - t0 < 4000) go(); }, { once: true }); });
@@ -1334,7 +1338,8 @@ async function vChat() {
   chatLast = d.messages.length ? d.messages[d.messages.length - 1].at : '';
   chatEd = d.messages.reduce((a, m) => (m.edited > a ? m.edited : a), chatLast);
   markRead();
-  return noteBox + (noteBox ? '<h2 class="sec">Team chat</h2>' : hero('Chat.', '')) +
+  setBarH();
+  return noteBox + (noteBox ? '<h2 class="sec">Team chat</h2>' : hero('Chat.', '').replace('class="hero"', 'class="hero chathero"')) +
     `<div class="chat card" id="chatlog">${d.messages.length ? chatBody(d.messages) : '<p class="empty" id="chatempty">No messages yet. Say hello to the team.</p>'}</div>
     <form class="composer${S.viewAs ? ' preview' : ''}" data-form="chat">${S.viewAs ? `<p class="hint pvhint">This is how ${esc(S.me.name.split(' ')[0])}’s message box looks. Switch back to Me to write.</p>` : ''}<div id="tochips">${toChips()}</div><div id="chatprev"></div>
     <div class="crow"><button type="button" class="camb" data-act="chatpic" aria-label="Add a photo">${I.camera}</button><textarea name="body" rows="1" maxlength="2000" placeholder="Message" aria-label="Message"${S.viewAs ? ' disabled' : ''}></textarea><button class="btn" aria-label="Send"${S.viewAs ? ' disabled' : ''}>Send</button></div></form>`;
