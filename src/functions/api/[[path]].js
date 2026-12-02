@@ -50,7 +50,11 @@ const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY
   "CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT DEFAULT 'Appointment', date TEXT NOT NULL, time TEXT DEFAULT '', place TEXT DEFAULT '', note TEXT DEFAULT '', created TEXT, created_by TEXT)", 'ALTER TABLE users ADD COLUMN guided INTEGER DEFAULT 0',
   "ALTER TABLE users ADD COLUMN lang TEXT DEFAULT 'en'", "ALTER TABLE invites ADD COLUMN lang TEXT DEFAULT 'en'",
   'CREATE TABLE IF NOT EXISTS tr_cache (k TEXT PRIMARY KEY, out TEXT NOT NULL, at TEXT)', "ALTER TABLE invites ADD COLUMN role TEXT DEFAULT 'aide'", "ALTER TABLE chat ADD COLUMN edited TEXT DEFAULT ''", 'ALTER TABLE chat ADD COLUMN inc_helpers INTEGER DEFAULT 0'
-, 'ALTER TABLE shifts ADD COLUMN next_day INTEGER DEFAULT 0', "ALTER TABLE shifts ADD COLUMN series TEXT DEFAULT ''", "ALTER TABLE users ADD COLUMN app_at TEXT DEFAULT ''", "ALTER TABLE users ADD COLUMN seen_at TEXT DEFAULT ''", 'CREATE TABLE IF NOT EXISTS gap_alerts (k TEXT PRIMARY KEY, at TEXT)'];
+, 'ALTER TABLE shifts ADD COLUMN next_day INTEGER DEFAULT 0', "ALTER TABLE shifts ADD COLUMN series TEXT DEFAULT ''", "ALTER TABLE users ADD COLUMN app_at TEXT DEFAULT ''", "ALTER TABLE users ADD COLUMN seen_at TEXT DEFAULT ''", 'CREATE TABLE IF NOT EXISTS gap_alerts (k TEXT PRIMARY KEY, at TEXT)',
+  // a week opened up for someone: they can log hours (up to 24 a day) and expenses on any day of it, scheduled or not
+  'CREATE TABLE IF NOT EXISTS open_weeks (user_id TEXT NOT NULL, week TEXT NOT NULL, PRIMARY KEY (user_id, week))',
+  // Sofia had no proper schedule the week of Nov 23, 2026
+  "INSERT OR IGNORE INTO open_weeks (user_id, week) VALUES ('c9db001521e74fa0', '2026-11-23')"];
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
@@ -156,6 +160,7 @@ async function createUser(db, b, role) {
     .bind(id, username, name, text(b.phone, 30), role, salt, await pbkdf2(pw, salt), rate, new Date().toISOString(), text(b.zelle, 100)).run();
   return db.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
 }
+const isOpenWeek = async (db, uid, w) => !!(await db.prepare('SELECT 1 FROM open_weeks WHERE user_id = ? AND week = ?').bind(uid, w).first().catch(() => null));
 const weekStatus = async (db, uid, w) => (await db.prepare('SELECT * FROM weeks WHERE user_id = ? AND week = ?').bind(uid, w).first()) || {};
 async function setWeek(db, uid, w, fields) {
   await db.prepare('INSERT OR IGNORE INTO weeks (user_id, week) VALUES (?, ?)').bind(uid, w).run();
@@ -719,7 +724,8 @@ async function route(req, db, p, url, env, ctx) {
         .map((e) => ({ id: e.id, date: e.date, amount: e.cents / 100, category: e.category, description: e.description, receipt: !!e.has_receipt }));
       const shifts = await all(db.prepare('SELECT * FROM shifts WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date, t_in').bind(uid, w, addDays(w, 6)));
       const s = await weekStatus(db, uid, w);
-      return json({ week: w, user: see(u), days, expenses, shifts, status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } });
+      const open = await isOpenWeek(db, uid, w);
+      return json({ week: w, user: see(u), days, expenses, shifts, open, status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } });
     }
     case 'PUT hours': {
       const uid = who(b.user_id);
@@ -730,8 +736,10 @@ async function route(req, db, p, url, env, ctx) {
       const raw = String(b.hrs ?? '').trim();
       const hrs = raw === '' ? 0 : Math.round(Number(raw) * 100) / 100;
       if (!(hrs >= 0 && hrs <= 48)) bad('Hours for one shift must be between 0 and 48.'); // overnight and double shifts are logged on the day they start
-      if (hrs && !scheduled && uid === me.id) fail(409, 'You can only log hours on days you’re scheduled. Ask Keighly to add the shift.');
-      if (hrs && uid === me.id && R === 'aide' && (hrs < planned - 4 || hrs > planned + 4)) bad(`Pick between ${Math.max(0.5, planned - 4)} and ${planned + 4} hours for this shift. For anything else, ask Keighly.`);
+      const open = await isOpenWeek(db, uid, monday(b.date));
+      if (open && hrs > 24) bad('Pick up to 24 hours for one day.');
+      if (hrs && !scheduled && !open && uid === me.id) fail(409, 'You can only log hours on days you’re scheduled. Ask Keighly to add the shift.');
+      if (hrs && !open && uid === me.id && R === 'aide' && (hrs < planned - 4 || hrs > planned + 4)) bad(`Pick between ${Math.max(0.5, planned - 4)} and ${planned + 4} hours for this shift. For anything else, ask Keighly.`);
       if (!hrs) await db.prepare('DELETE FROM hours WHERE user_id = ? AND date = ?').bind(uid, b.date).run();
       else await db.prepare('INSERT INTO hours (user_id, date, hrs) VALUES (?, ?, ?) ON CONFLICT (user_id, date) DO UPDATE SET hrs = excluded.hrs').bind(uid, b.date, hrs).run();
       return json({ ok: true, hrs });
@@ -756,7 +764,7 @@ async function route(req, db, p, url, env, ctx) {
       if (!isDate(b.date)) bad('Pick a date.');
       const w = monday(b.date);
       if ((await weekStatus(db, uid, w)).exp_sub && uid === me.id) fail(409, 'This week’s expenses are already submitted. Tap “Make changes” first.');
-      if (uid === me.id && !isHelper && !(await db.prepare('SELECT 1 FROM shifts WHERE user_id = ? AND date = ?').bind(uid, b.date).first())) fail(409, 'You can only add expenses on days you’re scheduled.');
+      if (uid === me.id && !isHelper && !(await isOpenWeek(db, uid, w)) && !(await db.prepare('SELECT 1 FROM shifts WHERE user_id = ? AND date = ?').bind(uid, b.date).first())) fail(409, 'You can only add expenses on days you’re scheduled.');
       const cents = Math.round(Number(b.amount) * 100);
       if (!(cents > 0 && cents <= 10000000)) bad('Enter the amount.');
       const desc = text(b.description, 200) || text(b.category, 40) || 'Expense';

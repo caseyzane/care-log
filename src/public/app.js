@@ -107,7 +107,8 @@ const KA = {
   'Type how many hours you worked on each scheduled day, like 8 or 7.5.': 'ჩაწერე, რამდენი საათი იმუშავე თითოეულ დაგეგმილ დღეს, მაგალითად 8 ან 7.5.',
   'Your hours for the week.': 'შენი ამ კვირის საათები.', 'You’re not on the schedule this week, so there’s nothing to log.': 'ამ კვირაში განრიგში არ ხარ, ამიტომ ჩასაწერი არაფერია.',
   'Total this week': 'სულ ამ კვირაში', 'hrs': 'სთ', 'Not scheduled': 'არ არის დაგეგმილი', 'Approved': 'დამტკიცებულია', 'The family approved this week.': 'ოჯახმა ეს კვირა დაამტკიცა.',
-  'Submitted': 'გაგზავნილია', 'Make changes': 'შეცვლა', 'Submit my week': 'ჩემი კვირის გაგზავნა',
+  'Submitted': 'გაგზავნილია', 'Make changes': 'შეცვლა', 'Edit': 'რედაქტირება', 'Your week is submitted.': 'შენი კვირა გაგზავნილია.', 'Tap Edit to change something, then submit again.': 'შესაცვლელად დააჭირე „რედაქტირებას“, მერე ისევ გაგზავნე.',
+  'This week is open for you: pick the hours you worked each day, up to 24.': 'ეს კვირა შენთვის ღიაა: აირჩიე, რამდენი საათი იმუშავე ყოველ დღეს, მაქსიმუმ 24.', 'Pick up to 24 hours for one day.': 'ერთ დღეზე აირჩიე მაქსიმუმ 24 საათი.', 'You can make changes now. Submit again when you’re done.': 'ახლა შეგიძლია შეცვალო. როცა მორჩები, ისევ გაგზავნე.', 'Submit my week': 'ჩემი კვირის გაგზავნა',
   'Everything saves as you go. Submit once at the end of the week so you get paid.': 'ყველაფერი თავისით ინახება. კვირის ბოლოს ერთხელ გაგზავნე, რომ ხელფასი მიიღო.',
   'Anything you paid for out of pocket.': 'ყველაფერი, რაც საკუთარი ფულით გადაიხადე.', 'Add a receipt': 'ქვითრის დამატება', 'Snap a photo and the amount fills in': 'გადაუღე ფოტო და თანხა თავისით ჩაიწერება',
   'No receipt? Log it by hand': 'ქვითარი არ გაქვს? ჩაწერე ხელით', 'Type in what you paid and what it was for': 'ჩაწერე, რამდენი გადაიხადე და რისთვის',
@@ -658,9 +659,10 @@ window.addEventListener('hashchange', () => { if (S.me && !S.gate) go(location.h
 
 /* ---------- shared bits ---------- */
 const hero = (title, lede, right = '', kicker = '') => `<section class="hero"><div class="hero-row"><div>${kicker ? `<p class="kicker">${kicker}</p>` : ''}<h1>${title}</h1>${lede ? `<p class="lede">${lede}</p>` : ''}</div>${right}</div></section>`;
-const weekNav = () => `<div class="week"><button data-act="wprev" aria-label="Previous week">${I.left}</button><span class="lbl">${weekLabel(S.week)}</span><button data-act="wnext" aria-label="Next week">${I.right}</button>${S.week !== mondayOf(today()) ? '<button class="now" data-act="wnow">This week</button>' : ''}</div>`;
+const weekNav = () => `<div class="week"><button data-act="wprev" aria-label="Previous week">${I.left}</button><span class="lbl">${weekLabel(S.week)}</span><button data-act="wnext" aria-label="Next week">${I.right}</button>${S.week !== mondayOf(today()) ? '<button class="now" data-act="wnow">This week</button>' : '<button class="now" data-act="wprev">Last week</button>'}</div>`;
 const chip = (sub, ok, okText, kind) => ok ? `<span class="chip ok">${okText}</span>` : sub ? `<span class="chip wait">${kind} submitted</span>` : `<span class="chip">${kind} not submitted</span>`;
 const datebox = (d) => `<div class="datebox"><div class="d">${dayName(d).slice(0, 3)}</div><div class="n">${parse(d).getDate()}</div></div>`;
+const weekDays = (w) => [...Array(7)].map((_, i) => addDays(w, i));
 const schedDates = (wk) => [...new Set((wk.shifts || []).map((s) => s.date))].sort();
 const todoRow = (t, admin) => {
   const done = !!t.done_at, meta = [t.kind === 'purchase' ? 'To buy' : '', admin ? (t.assigned_name || 'Everyone') : '', t.due ? 'by ' + short(t.due) : '', done ? 'Done' + (t.done_name ? ' by ' + t.done_name.split(' ')[0] : '') : ''].filter(Boolean).join(' · ');
@@ -672,9 +674,9 @@ const ts = (t) => t12(t).replace(':00', '');
 const over = (s) => !!s.next_day || s.t_out <= s.t_in;
 const hm = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0); };
 // hours dropdown: half-hour steps up to 48 (overnight and double shifts); the scheduled amount is marked
-const hrsOpts = (v, planned) => { const cur = Number(v) || 0; let o = `<option value=""${cur ? '' : ' selected'}>Pick hours</option>`;
+const hrsOpts = (v, planned, top) => { const cur = Number(v) || 0; let o = `<option value=""${cur ? '' : ' selected'}>Pick hours</option>`;
   // 4 hours less to 4 hours more than the scheduled shift
-  const lo = planned ? Math.max(0.5, planned - 4) : 0.5, hi = planned ? Math.min(48, planned + 4) : 12;
+  const lo = top ? 0.5 : planned ? Math.max(0.5, planned - 4) : 0.5, hi = top || (planned ? Math.min(48, planned + 4) : 12);
   for (let h = lo; h <= hi; h += 0.5) o += `<option value="${h}"${h === cur ? ' selected' : ''}>${h} hrs${h === planned ? ' (scheduled)' : ''}</option>`;
   if (cur && (cur * 2 !== Math.round(cur * 2) || cur < lo || cur > hi)) o += `<option value="${cur}" selected>${cur} hrs</option>`; return o; };
 const shiftHrs = (s) => (hm(s.t_out) - hm(s.t_in) + (over(s) ? 1440 : 0)) / 60;
@@ -926,31 +928,31 @@ async function vShifts() {
 async function vHours(part) {
   const d = await api('week?week=' + S.week);
   S.data.wk = d;
-  const st = d.status, locked = !!st.hours_sub, total = sumHours(d.days), sd = schedDates(d);
+  const st = d.status, locked = !!st.hours_sub, total = sumHours(d.days), open = !!d.open, sd = open ? weekDays(S.week) : schedDates(d);
   const sched = {}; d.shifts.forEach((s) => (sched[s.date] = sched[s.date] || []).push(s));
   const rows = Array.from({ length: 7 }, (_, i) => addDays(S.week, i)).map((day) => {
     const v = d.days[day] || '', on = !!sched[day];
     const sh0 = sched[day] || [], planned = round2(sh0.reduce((a, s) => a + shiftHrs(s), 0)), night = sh0.some(over);
     const sc = on ? 'Scheduled ' + sh0.map((s) => ts(s.t_in) + '–' + ts(s.t_out) + (over(s) ? ' next day' : '')).join(', ') + ' · ' + planned + ' hrs' : 'Not scheduled';
     // one tap fills in the scheduled hours; they can still type more or less if they stayed longer or left early
-    const asSched = on && !locked && Number(v) !== planned ? `<button type="button" class="link asched" data-act="assched" data-day="${day}" data-h="${planned}">Use ${planned} hrs</button>` : '';
+    const asSched = on && !open && !locked && Number(v) !== planned ? `<button type="button" class="link asched" data-act="assched" data-day="${day}" data-h="${planned}">Use ${planned} hrs</button>` : '';
     const nightTip = on && night && !locked ? `<div class="s ntip">Overnight: put all the hours here, on the day it started.</div>` : '';
     let field;
-    if (locked || (!on && !v)) field = `<div class="r${v ? '' : ' s'}">${v ? fmtH(v) : '—'}</div>`;
-    else field = `<label class="hrs hsel"><select data-hrs="${day}" aria-label="Hours worked ${esc(longDate(day))}">${hrsOpts(v, on ? planned : 0)}</select></label>`;
-    return `<div class="item${day === today() ? ' is-today' : ''}${on ? '' : ' off'}"><div class="main"><div class="t">${dayName(day)}${day === today() ? ' <span class="chip">Today</span>' : ''}</div><div class="s">${short(day)} · ${sc}</div>${nightTip}</div>${field}</div>`;
+    if (locked || (!on && !open && !v)) field = `<div class="r${v ? '' : ' s'}">${v ? fmtH(v) : '—'}</div>`;
+    else field = `<label class="hrs hsel"><select data-hrs="${day}" aria-label="Hours worked ${esc(longDate(day))}">${hrsOpts(v, on ? planned : 0, open ? 24 : 0)}</select></label>`;
+    return `<div class="item${day === today() ? ' is-today' : ''}${on || open ? '' : ' off'}"><div class="main"><div class="t">${dayName(day)}${day === today() ? ' <span class="chip">Today</span>' : ''}</div><div class="s">${short(day)} · ${sc}</div>${nightTip}</div>${field}</div>`;
   }).join('');
   const rate = d.user.rate;
   let action;
   if (st.paid_at) action = `<span class="chip ok">Paid ${money(st.paid_amount)}</span><span class="hint">Sent with Zelle ${esc(when(st.paid_at))}.</span>`;
   else if (st.hours_ok) action = `<span class="chip ok">Approved</span><span class="hint">The family approved this week.</span>`;
-  else if (locked) action = `<span class="chip wait">Submitted</span><span class="hint">Sent ${esc(when(st.hours_sub))}.</span><button class="link" data-act="unsubmit" data-k="hours">Make changes</button>`;
+  else if (locked) action = `<span class="chip wait">Submitted</span><span class="hint">Sent ${esc(when(st.hours_sub))}.</span><button class="btn gray" data-act="editweek">Edit</button>`;
   else if (sd.length) action = part ? '' : `<button class="btn big" data-act="submit" data-k="hours" id="subhrs" ${total ? '' : 'disabled'}>Submit hours</button><span class="hint">Your hours save as you type. Submit once at the end of the week.</span>`;
   else action = '';
-  const lede = locked ? 'Your hours for the week.' : sd.length ? 'Pick the hours you actually worked. More or less than scheduled is fine.' : 'You’re not on the schedule this week, so there’s nothing to log.';
+  const lede = locked ? 'Your hours for the week.' : open ? 'This week is open for you: pick the hours you worked each day, up to 24.' : sd.length ? 'Pick the hours you actually worked. More or less than scheduled is fine.' : 'You’re not on the schedule this week, so there’s nothing to log.';
   return (part ? `<h2 class="sec">Hours</h2><p class="hint plede">${lede}</p>` : hero((S.me.role !== 'aide' ? 'My hours.' : 'Hours.'), lede) + weekNav()) +
     `<div class="stats"><div class="card stat"><div class="l">Total this week</div><div class="n"><span id="htot">${round2(total)}</span> <small>hrs</small></div>${rate ? `<div class="hint" id="hpay" data-rate="${rate}">About ${money(total * rate)} at ${money(rate)}/hr</div>` : ''}</div></div>
-    <div class="card list">${rows}</div><div class="actions">${action}</div>`;
+    <div class="card list${locked ? ' wk-locked' : ''}">${rows}</div>${action ? `<div class="actions">${action}</div>` : ''}`;
 }
 
 const viewOnly = () => S.me.role === 'aide' || S.me.role === 'helper';
@@ -961,8 +963,11 @@ async function vPay() {
 async function vPay0() {
   const h = await vHours(true), e = await vExpenses(true), d = S.data.wk, st = d.status;
   const needH = !st.hours_sub && sumHours(d.days) > 0, needE = !st.exp_sub && d.expenses.length > 0;
-  const sub = !st.hours_sub || needE ? `<div class="actions psub"${needH || needE ? '' : ' hidden'}><button class="btn big wide" data-act="submitweek">Submit my week</button><span class="hint">Everything saves as you go. Submit once at the end of the week so you get paid.</span></div>` : '';
-  return hero(S.me.role !== 'aide' ? 'My Hours & Expenses.' : 'Hours & Expenses.', '') + weekNav() + h + e + sub;
+  const done = !!(st.hours_sub || st.exp_sub) && (st.hours_sub || !sumHours(d.days)) && (st.exp_sub || !d.expenses.length);
+  const signed = st.hours_ok || st.exp_ok || st.paid_at;
+  const lockBar = done && !signed ? `<div class="card wk-sent"><div><span class="chip wait">Submitted</span><div class="t">Your week is submitted.</div><div class="hint">Tap Edit to change something, then submit again.</div></div><button class="btn big" data-act="editweek">Edit</button></div>` : '';
+  const sub = done ? '' : !st.hours_sub || needE ? `<div class="actions psub"${needH || needE ? '' : ' hidden'}><button class="btn big wide" data-act="submitweek">Submit my week</button><span class="hint">Everything saves as you go. Submit once at the end of the week so you get paid.</span></div>` : '';
+  return hero(S.me.role !== 'aide' ? 'My Hours & Expenses.' : 'Hours & Expenses.', '') + weekNav() + lockBar + `<div class="${done ? 'wk-greyed' : ''}">` + h + e + '</div>' + sub;
 }
 // Eva: receipts for things she bought for Lisina; Josh pays her back
 async function vHelperHome() { // Eva: receipts up top (short), then the schedule
@@ -984,18 +989,18 @@ async function vReceipts(part) {
 async function vExpenses(part) {
   const d = await api('week?week=' + S.week);
   S.data.wk = d;
-  const st = d.status, locked = !!st.exp_sub, total = d.expenses.reduce((a, e) => a + e.amount, 0), sd = schedDates(d);
+  const st = d.status, locked = !!st.exp_sub, total = d.expenses.reduce((a, e) => a + e.amount, 0), sd = d.open ? weekDays(S.week) : schedDates(d);
   const rows = d.expenses.map((e) => `<button class="item" data-act="viewexp" data-id="${esc(e.id)}">${e.receipt ? `<img class="thumb" src="/api/receipt/${encodeURIComponent(e.id)}" alt="" loading="lazy">` : `<span class="thumb none">${I.receipt}</span>`}<div class="main"><div class="t">${ux(e.description)}</div><div class="s">${esc(e.category)} · ${dayName(e.date).slice(0, 3)}, ${short(e.date)}${e.receipt ? '' : ' · <span class="warn">No receipt</span>'}</div></div><div class="r">${money(e.amount)}</div>${I.chev}</button>`).join('');
   let action;
   if (st.exp_ok) action = `<span class="chip ok">Reimbursed</span><span class="hint">The family paid you back for this week.</span>`;
-  else if (locked) action = `<span class="chip wait">Submitted</span><span class="hint">Sent ${esc(when(st.exp_sub))}.</span><button class="link" data-act="unsubmit" data-k="exp">Make changes</button>`;
+  else if (locked) action = `<span class="chip wait">Submitted</span><span class="hint">Sent ${esc(when(st.exp_sub))}.</span><button class="btn gray" data-act="editweek">Edit</button>`;
   else action = d.expenses.length && !part ? `<button class="btn big" data-act="submit" data-k="exp">Submit expenses</button><span class="hint">Submit once at the end of the week.</span>` : '';
   const add = locked ? '' : sd.length ? `<button class="addbig" data-act="addexp">${I.camera}<span><b>Add a receipt</b><small>Snap a photo and the amount fills in</small></span></button><button class="addbig manual" data-act="addexpmanual">${I.receipt}<span><b>No receipt? Log it by hand</b><small>Type in what you paid and what it was for</small></span></button>`
     : `<div class="card empty"><b>You’re not scheduled this week.</b>You can add expenses for days you’re on the schedule.</div>`;
   return (part ? `<h2 class="sec">Expenses</h2><p class="hint plede">Anything you paid for out of pocket.</p>` : hero((S.me.role !== 'aide' ? 'My expenses.' : 'Expenses.'), 'Anything you paid for out of pocket on your scheduled days.') + weekNav()) + add +
     `<div class="stats"><div class="card stat"><div class="l">To be paid back</div><div class="n">${money(total)}</div></div></div>` +
-    (rows ? `<div class="card list">${rows}</div>` : (sd.length ? emptyCard('Nothing logged this week.', locked ? '' : 'Tap Add a receipt when you buy something for her.') : '')) +
-    `<div class="actions">${action}</div>`;
+    (rows ? `<div class="card list${locked ? ' wk-locked' : ''}">${rows}</div>` : (sd.length ? emptyCard('Nothing logged this week.', locked ? '' : 'Tap Add a receipt when you buy something for her.') : '')) +
+    (action ? `<div class="actions">${action}</div>` : '');
 }
 
 /* ---------- to-dos (family) ---------- */
@@ -1382,7 +1387,7 @@ async function scanReceipt(dataUrl) {
 }
 const photoButtons = (extra = '') => `<button type="button" class="btn big wide" data-act="${extra ? 'addphoto' : 'pickphoto'}" data-capture="1"${extra}>${I.camera}Take photo</button><button type="button" class="link" data-act="${extra ? 'addphoto' : 'pickphoto'}"${extra}>Choose from photos</button>`;
 function expForm(prefill = '', manual = false) {
-  const t = today(), sd = S.me.role === 'helper' ? [...Array(7)].map((_, i) => addDays(S.week, i)).filter((x) => x <= t || x === S.week) : schedDates(S.data.wk), def = sd.includes(t) ? t : (sd.filter((x) => x <= t).pop() || sd[0]);
+  const t = today(), sd = S.me.role === 'helper' || S.data.wk.open ? [...Array(7)].map((_, i) => addDays(S.week, i)).filter((x) => x <= t || x === S.week) : schedDates(S.data.wk), def = sd.includes(t) ? t : (sd.filter((x) => x <= t).pop() || sd[0]);
   sheet(`<h3>${manual ? 'Log an expense' : 'Add a receipt'}</h3><p class="lede">${manual ? 'No receipt? Type in what you paid and what it was for.' : 'Week of ' + weekLabel(S.week)}</p>
   <form data-form="exp"${manual ? ' data-nophoto="1"' : ''}>
     <div class="photo"${manual ? ' hidden' : ''}><div id="photoEmpty" class="photo-empty">${photoButtons()}</div>
@@ -1496,6 +1501,10 @@ const A = {
   wnow: () => { S.week = mondayOf(today()); go(S.tab, true); },
   submitweek: async () => { document.activeElement?.blur?.(); await hoursSaving; const d = await api('week?week=' + S.week), st = d.status; if (!st.hours_sub && sumHours(d.days) > 0) await api('submit', 'POST', { week: S.week, kind: 'hours', on: true }); if (!st.exp_sub && d.expenses.length) await api('submit', 'POST', { week: S.week, kind: 'exp', on: true }); toast('Your week is sent to Josh'); refresh(); },
   submit: async (b) => { document.activeElement?.blur?.(); await hoursSaving; await api('submit', 'POST', { week: S.week, kind: b.dataset.k, on: true }); toast(b.dataset.k === 'hours' ? 'Hours sent to the family' : 'Expenses sent to the family'); refresh(); },
+  editweek: async () => { const st = (await api('week?week=' + S.week)).status;
+    if (st.hours_sub && !st.hours_ok) await api('submit', 'POST', { week: S.week, kind: 'hours', on: false });
+    if (st.exp_sub && !st.exp_ok) await api('submit', 'POST', { week: S.week, kind: 'exp', on: false });
+    toast('You can make changes now. Submit again when you’re done.'); refresh(); },
   unsubmit: async (b) => { await api('submit', 'POST', { week: S.week, kind: b.dataset.k, on: false }); refresh(); },
   addexp: () => expForm(''),
   addexpmanual: () => expForm('', true),

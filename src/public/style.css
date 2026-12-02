@@ -716,3 +716,10 @@ html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direc
 /* Casey's See as: the other person's message box, shown but not usable */
 .composer.preview .pvhint { margin: 0 0 6px; }
 .composer.preview textarea, .composer.preview .camb { opacity: .5; }
+
+/* a submitted week: greyed out until they tap Edit */
+.wk-greyed, .wk-locked { opacity: .45; filter: grayscale(1); pointer-events: none; }
+.wk-sent { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 16px 18px; margin: 0 0 18px; }
+.wk-sent .t { font-weight: 600; margin: 8px 0 2px; }
+.wk-sent .btn { flex: none; min-width: 96px; }
+.wk-greyed .actions { display: none; }
