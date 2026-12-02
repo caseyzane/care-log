@@ -1352,7 +1352,7 @@ function chatFold(scroll) {
   if (scroll) chatToBottom(); else scrollTo(0, document.body.scrollHeight);
 }
 addEventListener('scroll', () => {
-  if (S.tab !== 'chat' || !$('#chatold') || $('#chatold').hidden) return;
+  if (S.chatGlide || S.tab !== 'chat' || !$('#chatold') || $('#chatold').hidden) return;
   if (!chatNearBottom()) S.chatAway = true; else if (S.chatAway) return chatFold(false);
   chatBackPill();
 }, { passive: true });
@@ -1653,7 +1653,7 @@ const A = {
   pview: async (b) => { S.viewAs = b.dataset.id || ''; const m = await api('me'); S.me = m.user; if (S.viewAs) S.me.lang = 'en'; setSettings(m); S.data = {}; setDir(); shell(); go(''); scrollTo(0, 0); },
   noinstall: () => { lsSet('cl_noinstall', String(Date.now())); $('.installbar')?.remove(); },
   chatmore: (b) => { const o = $('#chatold'); if (!o) return; const h0 = document.body.scrollHeight, y0 = scrollY; o.hidden = false; b.hidden = true; S.chatAway = false; scrollTo(0, y0 + document.body.scrollHeight - h0); chatBackPill(); },
-  chatback: () => { S.chatAway = true; $('#chatback')?.setAttribute('hidden', ''); scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }, // glides down; the earlier messages fold away once it reaches the bottom
+  chatback: async () => { S.chatGlide = true; $('#chatback')?.remove(); await Promise.race([glide(document.body.scrollHeight), wait(1600)]); S.chatGlide = false; chatFold(false); }, // glides down, then the earlier messages fold away
   gnext: (b) => showGuide(+b.dataset.i),
   gpush: async (b) => { await pushOn(true); showGuide(+b.dataset.i); },
   handoff: () => { S.notePhoto = ''; handoffForm().catch((e) => toast(e.message)); },
