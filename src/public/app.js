@@ -1817,6 +1817,10 @@ function subNudge(fresh = true) {
   subObs = new IntersectionObserver(([e]) => { const p = $('#subpill'); if (p) p.hidden = e.isIntersecting; });
   subObs.observe(btn);
 }
+/* ---------- chat: the message box grows as you type, so you can read it back before sending ---------- */
+const growBox = (t) => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, Math.round(innerHeight * 0.4)) + 'px'; t.style.overflowY = t.scrollHeight + 2 > innerHeight * 0.4 ? 'auto' : 'hidden'; };
+document.addEventListener('input', (e) => { if (e.target.matches?.('.composer textarea')) growBox(e.target); });
+document.addEventListener('reset', (e) => { const t = e.target.querySelector?.('.composer textarea, textarea'); if (t && e.target.closest?.('.composer, [data-form=chat]')) setTimeout(() => growBox(t)); }, true);
 /* ---------- hours: save as you type ---------- */
 let hoursSaving = Promise.resolve();
 document.addEventListener('input', (e) => {

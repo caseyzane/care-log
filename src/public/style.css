@@ -275,7 +275,7 @@ input[type=time], input[type=date] { min-width: 0; }
 .msg.mine .b { background: var(--blue); color: #fff; }
 .msg .at { font-size: 11px; color: var(--ink3); margin: 3px 12px 0; }
 .composer { position: sticky; bottom: 0; display: flex; gap: 10px; align-items: flex-end; padding: 12px 0 14px; background: var(--bg); }
-.composer textarea { min-height: 48px; max-height: 160px; border-radius: 24px; padding: 12px 18px; resize: none; }
+.composer textarea { min-height: 48px; max-height: 40vh; line-height: 1.35; border-radius: 24px; padding: 12px 18px; resize: none; }
 .composer .btn { flex: none; min-height: 48px; }
 @media (max-width: 760px) { .composer { bottom: calc(62px + env(safe-area-inset-bottom)); } }
 
