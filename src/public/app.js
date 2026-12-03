@@ -26,6 +26,11 @@ const viaLabel = (u) => (u && u.payVia === 'sidekick' ? 'Sidekick + Zelle' : 'Ze
 const LATE = (w, day) => day >= addDays(w, 4); // Friday to Sunday stay open after the week is submitted
 const billParts = (b) => [b.inHrs || b.inExp ? `${b.inHrs ? fmtH(b.inHrs) : ''}${b.inHrs && b.inExp ? ' + ' : ''}${b.inExp ? money(b.inExp) + ' expenses' : ''} carried over from last week` : '',
   b.ownHrs ? `${fmtH(b.ownHrs)} Monday to Friday 12 PM` : '', b.mgmt ? `${fmtH(b.mgmt)} admin` : '', b.ownExp ? `${money(b.ownExp)} expenses` : ''].filter(Boolean).join(' + ') || 'Nothing yet';
+// Friday: how much of the day's hours fall after 12 PM (by the scheduled shift times), same math as the server
+const friPm = (hrs, shifts) => { hrs = Number(hrs) || 0; if (!hrs) return 0; let before = 0, all = 0;
+  for (const x of shifts || []) { const a = hm(x.t_in), b = hm(x.t_out) + (over(x) ? 1440 : 0); all += b - a; before += Math.max(0, Math.min(b, 720) - a); }
+  return all ? round2(hrs - Math.round(hrs * before / all * 100) / 100) : 0; };
+const npCount = (h) => (h ? `<span class="npc">${esc(fmtH(h))}</span>` : '');
 const spans = (parts) => parts.filter(Boolean).map((p) => `<span>${esc(p)}</span>`).join('<span> + </span>');
 const billCard = (d) => { const b = d.bill; if (!b || expOnly(d.user)) return ''; const m = (x) => (b.rate ? money(x) : '');
   const inn = [b.inHrs ? `${fmtH(b.inHrs)} carried over from last week` : '', b.inExp ? `${money(b.inExp)} weekend expenses` : '', b.ownHrs ? `${fmtH(b.ownHrs)} Monday to Friday 12 PM` : '', b.mgmt ? `${fmtH(b.mgmt)} admin` : '', b.ownExp ? `${money(b.ownExp)} expenses` : ''];
@@ -1002,7 +1007,7 @@ async function vHours(part) {
     const v = d.days[day] || '', on = !!sched[day], locked = st.hours_sub && i < 4; // Fri–Sun stay open: they're next week's pay
     const sh0 = sched[day] || [], planned = round2(sh0.reduce((a, s) => a + shiftHrs(s), 0)), night = sh0.some(over);
     const sc = on ? 'Scheduled ' + sh0.map((s) => ts(s.t_in) + '–' + ts(s.t_out)).join(', ') + ' · ' + planned + ' hrs' : 'Not scheduled';
-    const np = i === 4 ? '<div class="nextpay">After 12 PM → next week’s pay</div>' : i > 4 ? '<div class="nextpay">→ Next week’s pay</div>' : '';
+    const np = i === 4 ? `<div class="nextpay"><span>After 12 PM → next week’s pay</span><span id="fripm">${npCount(friPm(v, sh0))}</span></div>` : i > 4 ? '<div class="nextpay">→ Next week’s pay</div>' : '';
     // one tap fills in the scheduled hours; they can still type more or less if they stayed longer or left early
     const asSched = on && !open && !locked && Number(v) !== planned ? `<button type="button" class="link asched" data-act="assched" data-day="${day}" data-h="${planned}">Use ${planned} hrs</button>` : '';
     const nightTip = on && night && !locked ? `<div class="s ntip fit1"><b>Overnight:</b> <span>put all hours here on the day it started.</span></div>` : '';
@@ -1820,6 +1825,8 @@ document.addEventListener('input', (e) => {
   const ht = $('#htot'); if (ht) ht.textContent = round2(tot);
   const bt = $('#btot'); if (bt) bt.textContent = round2(tot);
   const sb = $('#subhrs'); if (sb) sb.disabled = !tot;
+  const fd = addDays(S.week, 4), fp = $('#fripm');
+  if (fp && e.target.dataset.hrs === fd) fp.innerHTML = npCount(friPm(e.target.value, (S.data.wk.shifts || []).filter((x) => x.date === fd)));
 });
 document.addEventListener('change', (e) => {
   const t = e.target; if (t.dataset?.hrs === undefined) return;

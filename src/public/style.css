@@ -819,3 +819,4 @@ html.typing .tabbar { display: none !important; }
 .wk-sentwrap .actions { display: none; }
 .nextpay { font-size: 12px; font-weight: 600; color: var(--orange, #ff9f0a); margin-top: 2px; white-space: nowrap; }
 .item.off .nextpay { display: none; }
+.nextpay .npc { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 9px; background: rgba(255, 159, 10, .18); font-variant-numeric: tabular-nums; }
