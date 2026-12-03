@@ -26,9 +26,16 @@ const viaLabel = (u) => (u && u.payVia === 'sidekick' ? 'Sidekick + Zelle' : 'Ze
 const LATE = (w, day) => day >= addDays(w, 4); // Friday to Sunday stay open after the week is submitted
 const billParts = (b) => [b.inHrs || b.inExp ? `${b.inHrs ? fmtH(b.inHrs) : ''}${b.inHrs && b.inExp ? ' + ' : ''}${b.inExp ? money(b.inExp) + ' expenses' : ''} carried over from last week` : '',
   b.ownHrs ? `${fmtH(b.ownHrs)} Monday to Friday 12 PM` : '', b.mgmt ? `${fmtH(b.mgmt)} admin` : '', b.ownExp ? `${money(b.ownExp)} expenses` : ''].filter(Boolean).join(' + ') || 'Nothing yet';
+const spans = (parts) => parts.filter(Boolean).map((p) => `<span>${esc(p)}</span>`).join('<span> + </span>');
 const billCard = (d) => { const b = d.bill; if (!b || expOnly(d.user)) return ''; const m = (x) => (b.rate ? money(x) : '');
-  return `<div class="card list billcard" id="billcard"><div class="item"><div class="main"><div class="t">${d.status.paid_at ? 'Paid this Friday' : 'Paid this Friday'}</div><div class="s">${esc(billParts(b))}</div></div><div class="r"><b>${b.rate ? money(b.owed) : fmtH(b.hours)}</b></div></div>
-  <div class="item"><div class="main"><div class="t">Carries over to next week</div><div class="s">${b.outHrs || b.outExp ? esc([b.outHrs ? fmtH(b.outHrs) + (b.friPm ? ` (Friday after 12 PM${b.outHrs > b.friPm ? ', Saturday, Sunday' : ''})` : ' (Saturday, Sunday)') : '', b.outExp ? money(b.outExp) + ' weekend expenses' : ''].filter(Boolean).join(' + ')) : 'Hours after Friday 12 PM, Saturday and Sunday get paid next Friday.'}</div></div><div class="r">${b.outHrs || b.outExp ? m(b.outWages + b.outExp) : ''}</div></div></div>`; };
+  const inn = [b.inHrs ? `${fmtH(b.inHrs)} carried over from last week` : '', b.inExp ? `${money(b.inExp)} weekend expenses` : '', b.ownHrs ? `${fmtH(b.ownHrs)} Monday to Friday 12 PM` : '', b.mgmt ? `${fmtH(b.mgmt)} admin` : '', b.ownExp ? `${money(b.ownExp)} expenses` : ''];
+  const out = [b.outHrs ? `${fmtH(b.outHrs)} from Friday 12 PM to Sunday` : '', b.outExp ? `${money(b.outExp)} weekend expenses` : ''];
+  return `<div class="card list billcard" id="billcard"><div class="item"><div class="main"><div class="t">Paid this Friday</div><div class="s">${inn.some(Boolean) ? spans(inn) : '<span>Nothing yet</span>'}</div></div><div class="r"><b>${b.rate ? money(b.owed) : fmtH(b.hours)}</b></div></div>
+  <div class="item"><div class="main"><div class="t">Carries over to next week</div><div class="s">${out.some(Boolean) ? spans(out) : '<span>Hours after Friday 12 PM, Saturday and Sunday get paid next Friday.</span>'}</div></div><div class="r">${b.outHrs || b.outExp ? m(b.outWages + b.outExp) : ''}</div></div></div>`; };
+// one-time notice about pay periods, until they tap Got it
+const payNote = (tab) => { if (!S.me || S.me.role === 'helper' || S.viewAs || lsGet('cl_paynote1')) return ''; const aide = S.me.role === 'aide';
+  if (!(aide ? ['shifts', 'hours'] : ['shifts', 'week', 'hours']).includes(tab)) return '';
+  return `<div class="card pushbar paynote"><div class="main"><b>How pay works now</b><span>${aide ? 'Keep entering your hours every day and submit on Friday. Friday’s pay covers your hours up to Friday 12 PM. Anything after that, plus Saturday and Sunday, rolls into the next Friday’s pay. Your Hours tab shows what’s paid this Friday and what carries over.' : 'Each Friday’s pay now runs from the previous Friday at 12 PM to this Friday at 12 PM. Hours after Friday noon, plus Saturday and Sunday, roll into the next week automatically. The amounts owed already include it.'}</span></div><div class="actions"><button class="btn" data-act="paynoteok">Got it</button></div></div>`; };
 async function refreshBill() { try { const d = await api('week?week=' + S.week); S.data.wk.bill = d.bill; const c = $('#billcard'); if (c) c.outerHTML = billCard(d); const bp = $('#bpay'); if (bp && d.bill) bp.textContent = money(d.bill.owed); } catch (e) { /* the totals refresh on the next visit */ } }
 // Keighly: shift hours are paid through Sidekick; admin hours and expenses are paid with Zelle
 const r2c = (n) => Math.round(n * 100) / 100;
@@ -154,6 +161,13 @@ const KA = {
   'Type your hours': 'ჩაწერე საათები', 'Tap the box for each day you worked and type the hours, like 8. It saves by itself.': 'დააჭირე ველს ყოველ დღეს, როცა იმუშავე, და ჩაწერე საათები, მაგალითად 8. თავისით ინახება.',
   'Your shift, notes left for you and your to-dos are here. Tap Got it on alerts so the family knows you saw them.': 'აქ არის შენი ცვლა, შენთვის დატოვებული შენიშვნები და დავალებები. შეტყობინებებზე დააჭირე „გასაგებია“-ს, რომ ოჯახმა იცოდეს, რომ ნახე.',
   'Add a receipt': 'ქვითრის დამატება', 'Bought something for Lisina? Tap here and take a photo of the receipt. The amount fills in for you.': 'ლისინასთვის რამე იყიდე? დააჭირე აქ და გადაუღე ქვითარს ფოტო. თანხა თავისით ჩაიწერება.',
+  'Every Friday, tap Submit my week. Friday’s pay covers your hours up to Friday 12 PM. Anything after that, plus Saturday and Sunday, is paid the next Friday.': 'ყოველ პარასკევს დააჭირე „ჩემი კვირის გაგზავნა“-ს. პარასკევის ანაზღაურება მოიცავს შენს საათებს პარასკევის 12 საათამდე. ამის შემდეგ, ასევე შაბათისა და კვირის საათები, მომდევნო პარასკევს გადაიხდება.',
+  'How pay works now': 'როგორ ხდება ანაზღაურება ახლა', 'Keep entering your hours every day and submit on Friday. Friday’s pay covers your hours up to Friday 12 PM. Anything after that, plus Saturday and Sunday, rolls into the next Friday’s pay. Your Hours tab shows what’s paid this Friday and what carries over.': 'განაგრძე საათების ყოველდღე ჩაწერა და პარასკევს გაგზავნე. პარასკევის ანაზღაურება მოიცავს შენს საათებს პარასკევის 12 საათამდე. ამის შემდეგ, ასევე შაბათისა და კვირის საათები, გადადის მომდევნო პარასკევის ანაზღაურებაში. „საათების“ გვერდზე ჩანს, რა გადაიხდება ამ პარასკევს და რა გადადის.',
+  'Paid this Friday': 'გადაიხდება ამ პარასკევს', 'Carries over to next week': 'გადადის მომდევნო კვირაზე', 'Nothing yet': 'ჯერ არაფერი', 'Your rate': 'შენი განაკვეთი', 'per hour': 'საათში',
+  'Hours after Friday 12 PM, Saturday and Sunday get paid next Friday.': 'პარასკევის 12 საათის შემდეგ, შაბათისა და კვირის საათები მომდევნო პარასკევს გადაიხდება.',
+  'After 12 PM → next week’s pay': '12 საათის შემდეგ → მომდევნო კვირის ანაზღაურება', '→ Next week’s pay': '→ მომდევნო კვირის ანაზღაურება',
+  'Add a weekend receipt': 'შაბათ-კვირის ქვითრის დამატება', 'Saturday and Sunday receipts are paid back next Friday': 'შაბათ-კვირის ქვითრები მომდევნო პარასკევს ანაზღაურდება',
+  'You can still add hours for Friday, Saturday and Sunday. They’re paid next Friday. To change anything else, tap Edit.': 'პარასკევის, შაბათისა და კვირის საათების დამატება ისევ შეგიძლია. ისინი მომდევნო პარასკევს გადაიხდება. სხვა ცვლილებისთვის დააჭირე „რედაქტირებას“.',
   'Submit on Friday': 'პარასკევს გაგზავნე', 'Every Friday, tap Submit my week. Josh checks it and pays you with Zelle.': 'ყოველ პარასკევს დააჭირე „ჩემი კვირის გაგზავნა“-ს. Josh შეამოწმებს და Zelle-ით გადაგიხდის.',
   'Leave a note': 'დატოვე შენიშვნა', 'Before you leave, write a note here for the next person. They see it when they start.': 'წასვლამდე აქ დაწერე შენიშვნა შემდეგი ადამიანისთვის. დაწყებისას ნახავს.',
   'Talk to the team': 'ესაუბრე გუნდს', 'Write to everyone here: the aides, Keighly and Josh. Then tap Send.': 'აქ მისწერე ყველას: აიდებს, Keighly-ს და Josh-ს. შემდეგ დააჭირე „გაგზავნა“-ს.',
@@ -206,6 +220,8 @@ const KA = {
   'Hours for a day must be between 0 and 24.': 'დღის საათები უნდა იყოს 0-დან 24-მდე.',
 };
 const KA_P = [
+  [/^(.+) carried over from last week$/, 'წინა კვირიდან გადმოსული: $1'], [/^(.+) Monday to Friday 12 PM$/, 'ორშაბათიდან პარასკევის 12 საათამდე: $1'],
+  [/^(.+) from Friday 12 PM to Sunday$/, 'პარასკევის 12 საათიდან კვირამდე: $1'], [/^(.+) weekend expenses$/, 'შაბათ-კვირის ხარჯები: $1'],
   [/^Use (.+) hrs$/, 'ჩაწერე $1 სთ'],
   [/^Read by (.+)$/, 'წაიკითხა: $1'], [/^To (.+)$/, 'ვის: $1'],
   [/^(Good morning|Good afternoon|Good evening), (.+)\.$/, (m, g, n) => KA[g] + ', ' + n + '.'],
@@ -454,7 +470,7 @@ async function go(tab, keepScroll) {
     const home = tab === 'shifts', quiet = (tab === 'schedule' && S.me.canSchedule) || tab === 'chat' || tab === 'hours';
     const [html, vb, cb] = await Promise.all([VIEWS[tab](), S.me.works && !home && !quiet ? visitBanner().catch(() => '') : '', tab === 'chat' || home || quiet ? (home || quiet ? updateBadge().then(() => '') : '') : chatBanner().catch(() => '')]);
     if (tok !== navTok) return;
-    v.innerHTML = installBar() + pushBar() + ((cb || '') + vb ? `<div class="card list ubar">${(cb || '') + vb}</div>` : '') + html;
+    v.innerHTML = installBar() + pushBar() + payNote(tab) + ((cb || '') + vb ? `<div class="card list ubar">${(cb || '') + vb}</div>` : '') + html;
     fitOneLine();
     if (tab === 'chat') chatToBottom(); else if (keepScroll) scrollTo(0, y); else scrollTo(0, 0);
   } catch (e) { if (tok === navTok && e.message) v.innerHTML = `<div class="empty"><b>Couldn’t load this page.</b>${esc(e.message)}</div>`; }
@@ -755,7 +771,7 @@ const G = {
   shifts: [I.today, 'Start at Home', 'Your shift, notes left for you and your to-dos are here. Tap Got it on alerts so the family knows you saw them.'],
   hours: [I.clock, 'Enter your hours', 'For each day you worked, enter your hours from the list. Stayed longer or left early? Enter the real number. It saves by itself.'],
   receipts: [I.camera, 'Add a receipt', 'Bought something for Lisina? Tap here and take a photo of the receipt. The amount fills in for you.'],
-  friday: [I.check, 'Submit on Friday', 'Every Friday, tap Submit my week. Josh checks it and pays you with Zelle.'],
+  friday: [I.check, 'Submit on Friday', 'Every Friday, tap Submit my week. Friday’s pay covers your hours up to Friday 12 PM. Anything after that, plus Saturday and Sunday, is paid the next Friday.'],
   handoff: [I.notes, 'Who’s next', 'Your Home page shows who works after you. Before you leave, write them a note here.'],
   mysched: [I.week, 'The schedule', 'Everyone’s shifts by day, week or month. Yours are the bright ones, so you can see who comes after you.'],
   chat: [I.chat, 'Talk to the team', 'Write to everyone here: the aides, Keighly and Josh. Then tap Send.'],
@@ -767,7 +783,7 @@ const G = {
   todosA: [I.check, 'Add to-dos', 'Tap Add to-do for a task or something to buy. It shows up on the aides’ Home to tick off.'],
   ken: [I.notes, 'When Ken or Eva is coming', 'Tap here and enter about when they’ll arrive. Whoever is working gets a heads-up.'],
   invite: [I.team, 'Invite someone', 'Tap here. Add their name, mobile, rate and Zelle, then tap Text the link. They sign up from their phone.'],
-  review: [I.week, 'Review the week', 'Each worker and what they’re owed is here. Tap a name to see their days and receipts, then approve.'],
+  review: [I.week, 'Review the week', 'Each worker and what they’re owed this Friday is here. Pay runs from last Friday 12 PM to this Friday 12 PM; later hours roll into next week by themselves. Tap a name to see their days and receipts, then approve.'],
   pay: [I.receipt, 'Pay with Zelle', 'After you approve, tap Pay with Zelle. Send it from your bank’s app, then tap I sent it, mark as paid.'],
   hsched: [I.week, 'The schedule', 'See who’s with Lisina and when. Switch between Day, Week and Month.'],
   hrec: [I.camera, 'Add a receipt', 'Bought something for Lisina? Tap here and take a photo of the receipt. The amount fills in for you.'],
@@ -1692,6 +1708,7 @@ const A = {
   },
   pushon: () => pushOn(),
   pushlater: () => { lsSet('cl_nopush', Date.now()); refresh(); },
+  paynoteok: () => { lsSet('cl_paynote1', '1'); $('.paynote')?.remove(); },
   schedmode: (b) => { S.schedMode = b.dataset.v; refresh(); },
   ggo: (b) => { if (schedModeNow() === 'day') S.gridD = addDays(S.gridD || today(), +b.dataset.n); else S.gridW = addDays(S.gridW || today(), +b.dataset.n); refresh(); },
   hoursmode: (b) => { S.hoursMode = b.dataset.v; refresh(); },
