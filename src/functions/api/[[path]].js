@@ -57,6 +57,8 @@ const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY
   "INSERT OR IGNORE INTO open_weeks (user_id, week) VALUES ('c9db001521e74fa0', '2026-11-23')",
   // Keighly's admin/coordination hours: a weekly number (0–6), not tied to any day
   'ALTER TABLE weeks ADD COLUMN mgmt_hrs REAL DEFAULT 0',
+  // pay periods: this week's own part, frozen when Josh marks it paid
+  'ALTER TABLE weeks ADD COLUMN own_hrs REAL', 'ALTER TABLE weeks ADD COLUMN own_cents INTEGER',
   // how someone's shift hours get paid: '' or 'zelle' = Zelle, 'sidekick' = through Sidekick (Keighly; her admin hours and expenses still go by Zelle)
   "ALTER TABLE users ADD COLUMN pay_via TEXT DEFAULT ''", "UPDATE users SET pay_via = 'sidekick' WHERE role = 'admin' AND (pay_via IS NULL OR pay_via = '')"];
 async function ensureSchema(db) {
@@ -170,6 +172,43 @@ async function setWeek(db, uid, w, fields) {
   await db.prepare('INSERT OR IGNORE INTO weeks (user_id, week) VALUES (?, ?)').bind(uid, w).run();
   const cols = Object.keys(fields).filter((k) => ['hours_sub', 'exp_sub', 'hours_ok', 'exp_ok'].includes(k));
   if (cols.length) await db.prepare(`UPDATE weeks SET ${cols.map((c) => c + ' = ?').join(', ')} WHERE user_id = ? AND week = ?`).bind(...cols.map((c) => fields[c]), uid, w).run();
+}
+// ---- pay periods: the bill Josh pays on Friday runs from the previous Friday at 12 PM to this Friday at 12 PM ----
+// Aides still enter hours Monday to Sunday. Friday's hours are split at noon by that day's scheduled shift times;
+// Friday after noon, Saturday and Sunday roll over into next week's bill. Expenses from Saturday and Sunday roll over too.
+// Once a week is paid, its own part is frozen (own_hrs / own_cents) so anything entered later rolls into the next bill.
+const NOON = 720;
+const fridayAM = (hrs, shifts) => { // hours of Friday that count before 12 PM
+  if (!hrs) return 0;
+  const mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  let before = 0, all = 0;
+  for (const x of shifts) { const a = mm(x.t_in), b = mm(x.t_out) + (x.next_day || x.t_out <= x.t_in ? 1440 : 0); all += b - a; before += Math.max(0, Math.min(b, NOON) - a); }
+  if (!all) return hrs; // nothing scheduled that day: count it all in this week
+  return Math.round(hrs * before / all * 100) / 100;
+};
+async function weekSplit(db, u, w) { // this week's own part (paid this Friday) and the part that rolls over to next week
+  const fri = addDays(w, 4), sun = addDays(w, 6);
+  const days = await all(db.prepare('SELECT date, hrs FROM hours WHERE user_id = ? AND date >= ? AND date <= ?').bind(u.id, w, sun));
+  const exps = await all(db.prepare('SELECT date, cents FROM expenses WHERE user_id = ? AND week = ?').bind(u.id, w));
+  const st = await weekStatus(db, u.id, w);
+  const mg = u.role === 'admin' ? (st.mgmt_hrs || 0) : 0;
+  const fh = (days.find((d) => d.date === fri) || {}).hrs || 0;
+  const am = fridayAM(fh, fh ? await all(db.prepare('SELECT t_in, t_out, next_day FROM shifts WHERE user_id = ? AND date = ?').bind(u.id, fri)) : []);
+  const shiftTotal = days.reduce((a, d) => a + d.hrs, 0), expTotal = exps.reduce((a, e) => a + e.cents, 0);
+  const xo = u.role === 'helper' && !u.works; // Eva: receipts only, no pay periods
+  let ownH = days.filter((d) => d.date < fri).reduce((a, d) => a + d.hrs, 0) + am, ownC = xo ? expTotal : exps.filter((e) => e.date <= fri).reduce((a, e) => a + e.cents, 0);
+  if (st.paid_at) { // paid: frozen. Weeks paid before pay periods existed were paid in full, so nothing rolls over from them.
+    ownH = st.own_hrs != null ? st.own_hrs : shiftTotal; ownC = st.own_cents != null ? st.own_cents : expTotal;
+  }
+  const r = (n) => Math.round(n * 100) / 100;
+  return { shiftTotal: r(shiftTotal), mgmt: mg, ownHrs: r(ownH), ownCents: ownC, outHrs: r(Math.max(0, shiftTotal - ownH)), outCents: Math.max(0, expTotal - ownC), friAm: am, friPm: r(fh - am) };
+}
+async function billOf(db, u, w) { // what Josh pays this Friday: rolled over from last week + this week's own part
+  const cur = await weekSplit(db, u, w), prev = await weekSplit(db, u, addDays(w, -7)), rate = (u.rate_cents || 0) / 100, r = (n) => Math.round(n * 100) / 100;
+  const inHrs = prev.outHrs, inExp = prev.outCents / 100, ownExp = cur.ownCents / 100;
+  const shiftHrs = r(inHrs + cur.ownHrs), hours = r(shiftHrs + cur.mgmt), expenses = r(inExp + ownExp);
+  return { hours, shiftHrs, mgmt: cur.mgmt, expenses, wages: r(hours * rate), owed: r(hours * rate + expenses),
+    inHrs, inExp, inWages: r(inHrs * rate), ownHrs: cur.ownHrs, ownExp, outHrs: cur.outHrs, outExp: cur.outCents / 100, outWages: r(cur.outHrs * rate), friPm: cur.friPm, rate };
 }
 const KIND = { hours: ['hours_sub', 'hours_ok', 'approved'], exp: ['exp_sub', 'exp_ok', 'paid'] };
 
@@ -791,12 +830,14 @@ async function route(req, db, p, url, env, ctx) {
       const shifts = await all(db.prepare('SELECT * FROM shifts WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date, t_in').bind(uid, w, addDays(w, 6)));
       const s = await weekStatus(db, uid, w);
       const open = await isOpenWeek(db, uid, w);
-      return json({ week: w, user: see(u), days, mgmt: u.role === 'admin' ? (s.mgmt_hrs || 0) : 0, expenses, shifts, open, status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } });
+      const bill = uid === me.id && me.id === 'preview-helper' ? null : await billOf(db, u, w);
+      return json({ week: w, user: see(u), days, mgmt: u.role === 'admin' ? (s.mgmt_hrs || 0) : 0, bill, expenses, shifts, open, status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } });
     }
     case 'PUT hours': {
       const uid = who(b.user_id);
       if (!isDate(b.date)) bad('Pick a date.');
-      if ((await weekStatus(db, uid, monday(b.date))).hours_sub && uid === me.id) fail(409, 'This week’s hours are already submitted. Tap “Make changes” first.');
+      const late = b.date >= addDays(monday(b.date), 4); // Friday to Sunday roll over into next week's bill, so they stay open after Friday's submit
+      if ((await weekStatus(db, uid, monday(b.date))).hours_sub && uid === me.id && !late) fail(409, 'This week’s hours are already submitted. Tap “Make changes” first.');
       const dayShifts = await all(db.prepare('SELECT t_in, t_out, next_day FROM shifts WHERE user_id = ? AND date = ?').bind(uid, b.date)), scheduled = dayShifts.length > 0;
       const mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5), planned = dayShifts.reduce((a, s) => a + (mm(s.t_out) - mm(s.t_in) + (s.next_day || s.t_out <= s.t_in ? 1440 : 0)) / 60, 0);
       const raw = String(b.hrs ?? '').trim();
@@ -840,7 +881,7 @@ async function route(req, db, p, url, env, ctx) {
       const uid = who(b.user_id);
       if (!isDate(b.date)) bad('Pick a date.');
       const w = monday(b.date);
-      if ((await weekStatus(db, uid, w)).exp_sub && uid === me.id) fail(409, 'This week’s expenses are already submitted. Tap “Make changes” first.');
+      if ((await weekStatus(db, uid, w)).exp_sub && uid === me.id && (isHelper || b.date < addDays(w, 5))) fail(409, 'This week’s expenses are already submitted. Tap “Make changes” first.');
       if (uid === me.id && !isHelper && !(await isOpenWeek(db, uid, w)) && !(await db.prepare('SELECT 1 FROM shifts WHERE user_id = ? AND date = ?').bind(uid, b.date).first())) fail(409, 'You can only add expenses on days you’re scheduled.');
       const cents = Math.round(Number(b.amount) * 100);
       if (!(cents > 0 && cents <= 10000000)) bad('Enter the amount.');
@@ -854,7 +895,7 @@ async function route(req, db, p, url, env, ctx) {
     case 'DELETE expenses': {
       const e = await db.prepare('SELECT * FROM expenses WHERE id = ?').bind(p[1] || '').first(); if (!e) return json({ ok: true });
       if (e.user_id !== me.id && !admin) fail(403, 'You can only remove your own expenses.');
-      if ((await weekStatus(db, e.user_id, e.week)).exp_sub && !admin) fail(409, 'This week’s expenses are already submitted. Tap “Make changes” first.');
+      if ((await weekStatus(db, e.user_id, e.week)).exp_sub && !admin && (isHelper || e.date < addDays(e.week, 5))) fail(409, 'This week’s expenses are already submitted. Tap “Make changes” first.');
       await db.batch([db.prepare('DELETE FROM expenses WHERE id = ?').bind(e.id), db.prepare('DELETE FROM receipts WHERE expense_id = ?').bind(e.id)]);
       return json({ ok: true });
     }
@@ -899,12 +940,13 @@ async function route(req, db, p, url, env, ctx) {
       const days = await all(db.prepare('SELECT * FROM hours WHERE date >= ? AND date <= ?').bind(w, addDays(w, 6)));
       const ex = await all(db.prepare('SELECT user_id, SUM(cents) AS c, COUNT(*) AS n FROM expenses WHERE week = ? GROUP BY user_id').bind(w));
       const st = await all(db.prepare('SELECT * FROM weeks WHERE week = ?').bind(w));
+      const bills = {}; for (const a of aides) bills[a.id] = await billOf(db, a, w);
       return json({
         week: w,
         aides: aides.map((a) => {
           const s = st.find((x) => x.user_id === a.id) || {}, e = ex.find((x) => x.user_id === a.id);
           const mg = a.role === 'admin' ? (s.mgmt_hrs || 0) : 0;
-          return { ...pub(a), hours: days.filter((d) => d.user_id === a.id).reduce((s, d) => s + d.hrs, 0) + mg, mgmtHrs: mg,
+          return { ...pub(a), hours: days.filter((d) => d.user_id === a.id).reduce((s, d) => s + d.hrs, 0) + mg, mgmtHrs: mg, bill: bills[a.id],
             expenses: (e?.c || 0) / 100, expenseCount: e?.n || 0,
             status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } };
         }),
@@ -915,10 +957,11 @@ async function route(req, db, p, url, env, ctx) {
       need(canPay, 'Only Josh’s account can record payments.');
       if (!isDate(b.week) || !b.user_id) bad('Bad request.');
       const w = monday(b.week), uid = String(b.user_id), s = await weekStatus(db, uid, w);
-      if (b.undo) { await db.prepare('UPDATE weeks SET paid_at = NULL, paid_cents = NULL, paid_by = NULL WHERE user_id = ? AND week = ?').bind(uid, w).run(); return json({ ok: true }); }
+      if (b.undo) { await db.prepare('UPDATE weeks SET paid_at = NULL, paid_cents = NULL, paid_by = NULL, own_hrs = NULL, own_cents = NULL WHERE user_id = ? AND week = ?').bind(uid, w).run(); return json({ ok: true }); }
       const cents = Math.round(Number(b.amount) * 100); if (!(cents > 0)) bad('Nothing to pay for this week.');
       await setWeek(db, uid, w, { ...(s.hours_sub ? { hours_ok: 'approved' } : {}), ...(s.exp_sub ? { exp_ok: 'paid' } : {}) });
-      await db.prepare('UPDATE weeks SET paid_at = ?, paid_cents = ?, paid_by = ? WHERE user_id = ? AND week = ?').bind(new Date().toISOString(), cents, me.name, uid, w).run();
+      const pu = await db.prepare('SELECT * FROM users WHERE id = ?').bind(uid).first(), sp = pu ? await weekSplit(db, pu, w) : { ownHrs: null, ownCents: null };
+      await db.prepare('UPDATE weeks SET paid_at = ?, paid_cents = ?, paid_by = ?, own_hrs = ?, own_cents = ? WHERE user_id = ? AND week = ?').bind(new Date().toISOString(), cents, me.name, sp.ownHrs, sp.ownCents, uid, w).run();
       return json({ ok: true });
     }
     case 'GET nextshift': {

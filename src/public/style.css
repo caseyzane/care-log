@@ -812,3 +812,8 @@ html.typing .tabbar { display: none !important; }
 .chat .msg { margin-bottom: 26px; }
 .chat .msg:last-child { margin-bottom: 0; }
 .chat .chatmore { margin-bottom: 18px; }
+/* pay periods: submitted Mon–Thu rows grey out; Fri–Sun stay open for next week's pay */
+.dimrow { opacity: .45; filter: grayscale(1); pointer-events: none; }
+.billcard { margin-top: 12px; }
+.billcard .r b { font-size: 17px; }
+.wk-sentwrap .actions { display: none; }
