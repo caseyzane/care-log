@@ -1007,7 +1007,7 @@ async function vHours(part) {
     const v = d.days[day] || '', on = !!sched[day], locked = st.hours_sub && i < 4; // Fri–Sun stay open: they're next week's pay
     const sh0 = sched[day] || [], planned = round2(sh0.reduce((a, s) => a + shiftHrs(s), 0)), night = sh0.some(over);
     const sc = on ? 'Scheduled ' + sh0.map((s) => ts(s.t_in) + '–' + ts(s.t_out)).join(', ') + ' · ' + planned + ' hrs' : 'Not scheduled';
-    const np = i === 4 ? `<div class="nextpay"><span>After 12 PM → next week’s pay</span><span id="fripm">${npCount(friPm(v, sh0))}</span></div>` : i > 4 ? '<div class="nextpay">→ Next week’s pay</div>' : '';
+    const np = i === 4 ? `<div class="nextpay"><span>After 12 PM → next week’s pay</span><span id="np-${day}">${npCount(friPm(v, sh0))}</span></div>` : i > 4 ? `<div class="nextpay"><span>→ Next week’s pay</span><span id="np-${day}">${npCount(round2(Number(v) || 0))}</span></div>` : '';
     // one tap fills in the scheduled hours; they can still type more or less if they stayed longer or left early
     const asSched = on && !open && !locked && Number(v) !== planned ? `<button type="button" class="link asched" data-act="assched" data-day="${day}" data-h="${planned}">Use ${planned} hrs</button>` : '';
     const nightTip = on && night && !locked ? `<div class="s ntip fit1"><b>Overnight:</b> <span>put all hours here on the day it started.</span></div>` : '';
@@ -1825,8 +1825,9 @@ document.addEventListener('input', (e) => {
   const ht = $('#htot'); if (ht) ht.textContent = round2(tot);
   const bt = $('#btot'); if (bt) bt.textContent = round2(tot);
   const sb = $('#subhrs'); if (sb) sb.disabled = !tot;
-  const fd = addDays(S.week, 4), fp = $('#fripm');
-  if (fp && e.target.dataset.hrs === fd) fp.innerHTML = npCount(friPm(e.target.value, (S.data.wk.shifts || []).filter((x) => x.date === fd)));
+  // the hours that go to next week's pay, next to the yellow note: Friday after 12 PM, all of Saturday and Sunday
+  const dd = e.target.dataset.hrs, np = document.getElementById('np-' + dd);
+  if (np) np.innerHTML = npCount(dd === addDays(S.week, 4) ? friPm(e.target.value, (S.data.wk.shifts || []).filter((x) => x.date === dd)) : round2(Number(e.target.value) || 0));
 });
 document.addEventListener('change', (e) => {
   const t = e.target; if (t.dataset?.hrs === undefined) return;
