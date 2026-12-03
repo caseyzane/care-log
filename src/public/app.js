@@ -30,7 +30,7 @@ const billParts = (b) => [b.inHrs || b.inExp ? `${b.inHrs ? fmtH(b.inHrs) : ''}$
 const friPm = (hrs, shifts) => { hrs = Number(hrs) || 0; if (!hrs) return 0; let before = 0, all = 0;
   for (const x of shifts || []) { const a = hm(x.t_in), b = hm(x.t_out) + (over(x) ? 1440 : 0); all += b - a; before += Math.max(0, Math.min(b, 720) - a); }
   return all ? round2(hrs - Math.round(hrs * before / all * 100) / 100) : 0; };
-const npCount = (h) => (h ? `<span class="npc">${esc(fmtH(h))}</span>` : '');
+const npCount = (h) => `<span class="npc">${esc(fmtH(h || 0))}</span>`; // always shown, 0 hrs until hours are entered
 const spans = (parts) => parts.filter(Boolean).map((p) => `<span>${esc(p)}</span>`).join('<span> + </span>');
 const billCard = (d) => { const b = d.bill; if (!b || expOnly(d.user)) return ''; const m = (x) => (b.rate ? money(x) : '');
   const inn = [b.inHrs ? `${fmtH(b.inHrs)} carried over from last week` : '', b.inExp ? `${money(b.inExp)} weekend expenses` : '', b.ownHrs ? `${fmtH(b.ownHrs)} Monday to Friday 12 PM` : '', b.mgmt ? `${fmtH(b.mgmt)} admin` : '', b.ownExp ? `${money(b.ownExp)} expenses` : ''];
