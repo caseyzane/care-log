@@ -985,14 +985,15 @@ async function vHours(part) {
   const rows = Array.from({ length: 7 }, (_, i) => addDays(S.week, i)).map((day, i) => {
     const v = d.days[day] || '', on = !!sched[day], locked = st.hours_sub && i < 4; // Fri–Sun stay open: they're next week's pay
     const sh0 = sched[day] || [], planned = round2(sh0.reduce((a, s) => a + shiftHrs(s), 0)), night = sh0.some(over);
-    const sc = (on ? 'Scheduled ' + sh0.map((s) => ts(s.t_in) + '–' + ts(s.t_out)).join(', ') + ' · ' + planned + ' hrs' : 'Not scheduled') + (i === 4 ? ' · after 12 PM is paid next week' : i > 4 ? ' · paid next week' : '');
+    const sc = on ? 'Scheduled ' + sh0.map((s) => ts(s.t_in) + '–' + ts(s.t_out)).join(', ') + ' · ' + planned + ' hrs' : 'Not scheduled';
+    const np = i === 4 ? '<div class="nextpay">After 12 PM → next week’s pay</div>' : i > 4 ? '<div class="nextpay">→ Next week’s pay</div>' : '';
     // one tap fills in the scheduled hours; they can still type more or less if they stayed longer or left early
     const asSched = on && !open && !locked && Number(v) !== planned ? `<button type="button" class="link asched" data-act="assched" data-day="${day}" data-h="${planned}">Use ${planned} hrs</button>` : '';
     const nightTip = on && night && !locked ? `<div class="s ntip fit1"><b>Overnight:</b> <span>put all hours here on the day it started.</span></div>` : '';
     let field;
     if (locked || (!on && !open && !v)) field = `<div class="r${v ? '' : ' s'}">${v ? fmtH(v) : '—'}</div>`;
     else field = `<label class="hrs hsel"><select data-hrs="${day}"${on ? ' data-sched="1"' : ''} aria-label="Hours worked ${esc(longDate(day))}">${hrsOpts(v, on ? planned : 0, open ? 24 : 0)}</select></label><button type="button" class="hclr" data-act="clrhrs" data-day="${day}" aria-label="Clear hours" title="Clear">×</button>`;
-    return `<div class="item${day === today() ? ' is-today' : ''}${on || open ? '' : ' off'}${locked ? ' dimrow' : ''}"><div class="main"><div class="t">${day === today() ? `<span class="todaypill" title="Today">${dayName(day)}</span>` : dayName(day)}</div><div class="s fit1">${short(day)} · ${sc}</div>${nightTip}</div>${field}</div>`;
+    return `<div class="item${day === today() ? ' is-today' : ''}${on || open ? '' : ' off'}${locked ? ' dimrow' : ''}"><div class="main"><div class="t">${day === today() ? `<span class="todaypill" title="Today">${dayName(day)}</span>` : dayName(day)}</div><div class="s fit1">${short(day)} · ${sc}</div>${np}${nightTip}</div>${field}</div>`;
   }).join('');
   const rate = d.user.rate;
   let action;

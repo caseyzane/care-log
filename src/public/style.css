@@ -817,3 +817,4 @@ html.typing .tabbar { display: none !important; }
 .billcard { margin-top: 12px; }
 .billcard .r b { font-size: 17px; }
 .wk-sentwrap .actions { display: none; }
+.nextpay { font-size: 12px; font-weight: 600; color: var(--orange, #ff9f0a); margin-top: 2px; white-space: nowrap; }
