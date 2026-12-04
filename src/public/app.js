@@ -464,7 +464,7 @@ let navTok = 0;
 async function go(tab, keepScroll) {
   const tabs = tabsFor();
   if (!tabs.some((t) => t[0] === tab)) tab = tabs[0][0];
-  if (S.tab !== tab) { keepScroll = false; if (['schedule', 'calendar', 'home'].includes(tab)) { S.schedMode = ''; S.gridD = today(); S.gridW = today(); } } // the schedule always opens on this week, Week view
+  if (S.tab !== tab) { keepScroll = false; if (['schedule', 'calendar', 'home'].includes(tab)) { S.schedMode = ''; S.gridD = today(); S.gridW = weekStart(); } } // the schedule always opens on this week, Week view
   S.tab = tab;
   checkSoon();
   if (location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab);
@@ -1155,7 +1155,7 @@ async function schedView() {
   if (S.me.role === 'admin' && S.tab === 'schedule') return vPlan(); const m = schedModeNow(); return schedTog() + (m === 'month' ? await vMonth() : m === 'grid' || m === 'day' ? await vGrid(m === 'day') : await vPlan()); }
 /* Week as a calendar grid, like Google Calendar: days across, hours down, a block per shift in that person's color */
 async function vGrid(one) {
-  const w = one ? (S.gridD || (S.gridD = today())) : S.gridW || (S.gridW = today()), end = one ? w : addDays(w, 6);
+  const w = one ? (S.gridD || (S.gridD = today())) : S.gridW || (S.gridW = weekStart()), end = one ? w : addDays(w, 6);
   const [sh, vs, evs] = await Promise.all([api('shifts?team=1&from=' + addDays(w, -1) + '&to=' + end).then(mineOnly), api('visits?from=' + w), api('events?from=' + w + '&to=' + end)]);
   const visits = vs.visits.filter((v) => v.date <= end);
   S.data.events = evs.events; S.data.visits = visits; S.data.gridShifts = sh.shifts;
@@ -1181,7 +1181,8 @@ async function vGrid(one) {
     return [...shifts, ...its.filter((x) => x.k !== 'shift')].map((x) => `<button type="button" class="gblk ${x.k}${x.k === 'shift' && S.me.role === 'aide' && x.uid !== S.me.id ? ' other' : ''}${x.flag ? ' flag' : ''}" data-act="gopen" data-k="${x.k}" data-id="${esc(x.id)}" style="top:${(x.a - h0 * 60) / 60 * H}px;height:${Math.max(22, (x.b - x.a) / 60 * H - 2)}px;${pos(x)};background:${x.color}"><b>${x.flag ? '⚠ ' : ''}${x.k === 'event' ? ux(x.label) : esc(one && x.k === 'shift' ? x.name || nameOf(x.uid) || x.label : x.label)}</b><span>${esc(x.sub)}${x.cont ? ' ↑' : ''}</span></button>`).join('');
   };
   const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes(), td = today();
-  const title = one ? (w === td ? 'Today' : w === addDays(td, 1) ? 'Tomorrow' : w === addDays(td, -1) ? 'Yesterday' : dayName(w)) + ' · ' + MON[parse(w).getMonth()].slice(0, 3) + ' ' + parse(w).getDate() : w === td ? 'Next 7 days' : w === addDays(td, 7) ? 'The 7 days after' : w === addDays(td, -7) ? 'Last 7 days' : MON[parse(w).getMonth()].slice(0, 3) + ' ' + parse(w).getDate() + ' – ' + MON[parse(end).getMonth()].slice(0, 3) + ' ' + parse(end).getDate();
+  const fw = fridayOf(td), aw = !one && aideWeek() && [fw, addDays(fw, 7), addDays(fw, -7)].includes(w) ? (w === fw ? 'This week' : w > fw ? 'Next week' : 'Last week') + ' · ' + MON[parse(w).getMonth()].slice(0, 3) + ' ' + parse(w).getDate() + ' – ' + MON[parse(end).getMonth()].slice(0, 3) + ' ' + parse(end).getDate() : '';
+  const title = aw || (one ? (w === td ? 'Today' : w === addDays(td, 1) ? 'Tomorrow' : w === addDays(td, -1) ? 'Yesterday' : dayName(w)) + ' · ' + MON[parse(w).getMonth()].slice(0, 3) + ' ' + parse(w).getDate() : w === td ? 'Next 7 days' : w === addDays(td, 7) ? 'The 7 days after' : w === addDays(td, -7) ? 'Last 7 days' : MON[parse(w).getMonth()].slice(0, 3) + ' ' + parse(w).getDate() + ' – ' + MON[parse(end).getMonth()].slice(0, 3) + ' ' + parse(end).getDate());
   const ids = [...new Set(sh.shifts.map((x) => x.user_id))], people = (S.people || []).filter((u) => ids.includes(u.id));
   const step = one ? 1 : 7;
   return visitBtns() + `<div class="mnav"><button class="btn gray" data-act="ggo" data-n="-${step}" aria-label="Back">‹</button><b>${esc(title)}</b><button class="btn gray" data-act="ggo" data-n="${step}" aria-label="Forward">›</button></div>
@@ -1198,7 +1199,8 @@ const legend = (people) => people.length ? `<div class="legend">${people.map((u)
 const shortT = (t) => { const [h, m] = t.split(':').map(Number); return (h % 12 || 12) + (m ? ':' + pad(m) : ''); };
 async function vMonth() {
   const m0 = S.monthOf || (S.monthOf = today().slice(0, 7) + '-01'), d0 = parse(m0);
-  const first = mondayOf(m0), lastDay = new Date(d0.getFullYear(), d0.getMonth() + 1, 0), last = addDays(mondayOf(ymd(lastDay)), 6);
+  const wk0 = aideWeek() ? fridayOf : mondayOf; // aides' weeks run Friday to Thursday, like the pay period
+  const first = wk0(m0), lastDay = new Date(d0.getFullYear(), d0.getMonth() + 1, 0), last = addDays(wk0(ymd(lastDay)), 6);
   const [sh, vs, evs] = await Promise.all([api('shifts?team=1&from=' + first + '&to=' + last).then(mineOnly), api('visits?from=' + first), api('events?from=' + first + '&to=' + last)]);
   const visits = vs.visits.filter((v) => v.date <= last);
   S.data.month = { shifts: sh.shifts, visits, events: evs.events };
@@ -1212,9 +1214,13 @@ async function vMonth() {
   }
   const prev = ymd(new Date(d0.getFullYear(), d0.getMonth() - 1, 1)), next = ymd(new Date(d0.getFullYear(), d0.getMonth() + 1, 1));
   return `<div class="mnav"><button class="btn gray" data-act="mgo" data-m="${prev}" aria-label="Previous month">‹</button><b>${MON[d0.getMonth()]} ${d0.getFullYear()}</b><button class="btn gray" data-act="mgo" data-m="${next}" aria-label="Next month">›</button></div>
-    <div class="mgrid">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => `<span class="mdow">${x}</span>`).join('')}${cells.join('')}</div>
+    <div class="mgrid">${(aideWeek() ? ['Fri', 'Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']).map((x) => `<span class="mdow">${x}</span>`).join('')}${cells.join('')}</div>
     ${legend(people)}<p class="hint mhint">● appointment or visitor. Tap a day to see it.</p>`;
 }
+// aides see the schedule week from Friday to Thursday (the pay week); everyone else keeps "next 7 days"
+const fridayOf = (s) => { const d = parse(s); d.setDate(d.getDate() - ((d.getDay() + 2) % 7)); return ymd(d); };
+const aideWeek = () => S.me && S.me.role === 'aide';
+const weekStart = () => (aideWeek() ? fridayOf(today()) : today());
 const nameOf = (id) => (S.people || []).find((u) => u.id === id)?.name || '';
 function monthDay(d) {
   const M = S.data.month, list = M.shifts.filter((s) => s.date === d), evs = M.events.filter((e) => e.date === d), vis = M.visits.filter((v) => v.date === d);
@@ -1784,7 +1790,7 @@ const A = {
   pushlater: () => { lsSet('cl_nopush', Date.now()); refresh(); },
   paynoteok: () => { lsSet('cl_paynote1', '1'); $('.paynote')?.remove(); },
   schedmode: (b) => { S.schedMode = b.dataset.v; refresh(); },
-  ggo: (b) => { if (schedModeNow() === 'day') S.gridD = addDays(S.gridD || today(), +b.dataset.n); else S.gridW = addDays(S.gridW || today(), +b.dataset.n); refresh(); },
+  ggo: (b) => { if (schedModeNow() === 'day') S.gridD = addDays(S.gridD || today(), +b.dataset.n); else S.gridW = addDays(S.gridW || weekStart(), +b.dataset.n); refresh(); },
   hoursmode: (b) => { S.hoursMode = b.dataset.v; refresh(); },
   gopen: (b) => {
     const k = b.dataset.k, id = b.dataset.id;
