@@ -706,7 +706,7 @@ window.addEventListener('hashchange', () => { if (S.me && !S.gate) go(location.h
 
 /* ---------- shared bits ---------- */
 const hero = (title, lede, right = '', kicker = '') => `<section class="hero"><div class="hero-row"><div>${kicker ? `<p class="kicker">${kicker}</p>` : ''}<h1>${title}</h1>${lede ? `<p class="lede">${lede}</p>` : ''}</div>${right}</div></section>`;
-const weekNav = () => `<div class="week"><button data-act="wprev" aria-label="Previous week">${I.left}</button><span class="lbl">${weekLabel(S.week)}</span><button data-act="wnext" aria-label="Next week">${I.right}</button>${S.week !== mondayOf(today()) ? '<button class="now" data-act="wnow">This week</button>' : '<button class="now" data-act="wprev">Last week</button>'}</div>`;
+const weekNav = () => `<div class="week"><button data-act="wprev" aria-label="Previous week">${I.left}</button><span class="lbl">${weekLabel(S.week)}</span><button data-act="wnext" aria-label="Next week">${I.right}</button>${S.week !== mondayOf(today()) ? '<button class="now" data-act="wnow">This week</button>' : ''}</div>`;
 // Eva (helper who doesn't work shifts) only turns in expenses
 const expOnly = (u) => u.role === 'helper' && !u.works;
 // second line under it: grey until Josh approves, then green with a check
