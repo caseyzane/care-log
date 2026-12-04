@@ -1279,7 +1279,12 @@ async function vWeek() {
 
 // Josh and Casey: scheduled shifts with no hours entered, or hours never submitted, from the last few weeks
 const MISS_TXT = { none: 'No hours entered', unsent: 'Hours entered, not submitted', admin_none: 'Admin hours not entered', admin_unsent: 'Admin hours entered, not submitted' };
-const missCard = (miss) => !miss.length ? '' : `<h2 class="sec">Hours to chase</h2><p class="hint plede">Shifts from Monday to Friday 12 PM whose hours weren’t entered or submitted by the Friday 12 PM pay deadline. Tap one to fill them in and submit. They drop off this list once that’s done.</p><div class="card list misscard">${miss.map((m) => `<button class="item" data-act="chase" data-id="${esc(m.user_id)}" data-date="${m.date}"><span class="avatar" style="background:${colorOf(m.user_id)}">${esc(initials(m.name))}</span><div class="main"><div class="t">${esc(m.name)}</div><div class="s">${m.admin ? 'Admin hours · week of ' + esc(weekLabel(m.date)) : `${esc(dayName(m.date))}, ${esc(short(m.date))} · ${esc(t12(m.t_in))}–${esc(t12(m.t_out) + nextTag(m))}`}</div><div class="chips left"><span class="chip miss">⚠ ${MISS_TXT[m.flag]}</span></div></div>${I.chev}</button>`).join('')}</div>`;
+const missCard = (miss) => { // one line per person
+  const by = []; for (const m of miss) { let g = by.find((x) => x.id === m.user_id); if (!g) by.push(g = { id: m.user_id, name: m.name, list: [] }); g.list.push(m); }
+  if (!by.length) return '';
+  return `<h2 class="sec">Hours to chase</h2><p class="hint plede">Monday to Friday 12 PM shifts whose hours weren’t entered or submitted by the Friday 12 PM pay deadline. Tap a name to fill them in and submit.</p><div class="card list misscard">${by.map((g) => { const none = g.list.some((m) => m.flag === 'none');
+    return `<button class="item" data-act="chase" data-id="${esc(g.id)}" data-date="${g.list[0].date}"><span class="avatar" style="background:${colorOf(g.id)}">${esc(initials(g.name))}</span><div class="main"><div class="t">${esc(g.name)}</div><div class="s">${g.list.map((m) => esc(dayName(m.date).slice(0, 3) + ' ' + short(m.date))).join(', ')}</div><div class="chips left"><span class="chip miss">⚠ ${none ? 'Hours missing' : 'Not submitted'}</span></div></div>${I.chev}</button>`; }).join('')}</div>`;
+};
 const missLine = (x) => x.flag ? `<p class="missline">⚠ ${MISS_TXT[x.flag]} for this shift.</p>` : '';
 
 const visitBtns = () => (viewOnly() ? '' : `<div class="row-btns gbtns"><button class="btn" data-act="addvisit" data-name="Ken">Ken’s coming</button><button class="btn" data-act="addvisit" data-name="Eva">Eva’s coming</button><button class="btn gray" data-act="addevent">Add appointment</button></div>`);
