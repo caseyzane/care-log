@@ -1650,6 +1650,8 @@ async function simpleReview(id) {
   if (st.paid_at) action = `<div class="paybox paid"><div><div class="l">Paid ${vw} ${via}</div><div class="n">${money(st.paid_amount)}</div><div class="hint">${esc(when(st.paid_at))}</div></div><button class="link" data-act="unpay" data-u="${esc(id)}">Undo</button></div>`;
   else if (!submitted) action = xo && !d.expenses.length ? '' : xo ? `<p class="hint">${esc(u.name.split(' ')[0])} hasn’t submitted this week yet. This is what’s logged so far.</p>` : '';
   else if (!approved) action = `<div class="actions"><button class="btn big wide" data-act="approveall" data-u="${esc(id)}">Approve the week</button><button class="btn gray" data-act="returnall" data-u="${esc(id)}">Send back for changes</button></div>`;
+  // the Zelle pay button is always there for Josh once something is owed (paying also approves the week)
+  if (!st.paid_at && owed && !(submitted && approved)) action += `<div class="actions"><button class="btn big wide" data-act="paysheet">Pay ${money(owed)} ${vw} ${via}</button></div>`;
   else action = `<div class="actions"><span class="chip ok">Approved</span><button class="btn big wide" data-act="paysheet" ${owed ? '' : 'disabled'}>Pay ${money(owed)} ${vw} ${via}</button></div>`;
   if (!xo) action = fillIn(d, id) + action;
   sheet(`<h3>${esc(u.name)}</h3><p class="lede">Week of ${weekLabel(S.week)}</p>
