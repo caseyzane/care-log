@@ -1258,7 +1258,8 @@ async function vWeek() {
   if (!d.aides.length) return hero('This week.', '') + emptyCard('No aides yet.', 'Add your aides on the Team tab. They’ll each get their own username and password.') + `<div class="actions"><button class="btn" data-go="team">Go to Team</button></div>`;
   let th = 0, tp = 0, te = 0;
   const miss = d.missing || [], wEnd = addDays(S.week, 6), missWk = (id) => miss.filter((m) => m.user_id === id);
-  const missChip = (id) => { const l = missWk(id), n = l.filter((m) => !m.admin).length; return l.length ? `<span class="chip miss">⚠ ${n ? `${n} shift${n > 1 ? 's' : ''} missing hours` : 'Admin hours not submitted'}</span>` : ''; };
+  const missChip = (id) => { const l = missWk(id).filter((m) => !m.admin), none = l.filter((m) => m.flag === 'none').length, uns = l.length - none, s = (n) => `${n} shift${n > 1 ? 's' : ''}`;
+    return [none ? `<span class="chip miss">⚠ ${s(none)} with no hours</span>` : '', uns ? `<span class="chip miss">⚠ ${s(uns)} not submitted</span>` : ''].join(''); };
   const rows = d.aides.map((a) => {
     const h = a.hours, bl = a.bill || { owed: h * a.rate + a.expenses, wages: h * a.rate, expenses: a.expenses, hours: h }; th += h; tp += bl.wages; te += bl.expenses;
     const s = a.status, xo = expOnly(a); // Eva: expenses only, no hours
