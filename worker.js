@@ -760,7 +760,7 @@ async function route(req, db, p, url, env, ctx) {
     return json({ k });
   }
 
-  const R = me.role, isOwner = R === 'owner', canSchedule = isOwner || R === 'admin', canApprove = isOwner || R === 'payer', canPay = R === 'payer', canTeam = isOwner || R === 'payer';
+  const R = me.role, isOwner = R === 'owner', canSchedule = isOwner || R === 'admin', canApprove = isOwner || R === 'payer', canPay = R === 'payer' || isOwner, canTeam = isOwner || R === 'payer';
   const isHelper = R === 'helper', admin = R !== 'aide' && !isHelper;
   // pay rates and Zelle details: only Josh, Casey and the worker themself see them
   const see = (u) => (canTeam || u.id === me.id ? pub(u) : { ...pub(u), rate: 0, zelle: '' });
@@ -1018,7 +1018,7 @@ async function route(req, db, p, url, env, ctx) {
     }
 
     case 'POST pay': {
-      need(canPay, 'Only Josh’s account can record payments.');
+      need(canPay, 'Only Josh or Casey can record payments.');
       if (!isDate(b.week) || !b.user_id) bad('Bad request.');
       const w = monday(b.week), uid = String(b.user_id), s = await weekStatus(db, uid, w);
       if (b.undo) { await db.prepare('UPDATE weeks SET paid_at = NULL, paid_cents = NULL, paid_by = NULL, own_hrs = NULL, own_cents = NULL WHERE user_id = ? AND week = ?').bind(uid, w).run(); return json({ ok: true }); }
