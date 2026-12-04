@@ -874,8 +874,8 @@ async function route(req, db, p, url, env, ctx) {
       const nm = {}; for (const x of await all(db.prepare('SELECT id, name FROM users'))) nm[x.id] = x.name.split(' ')[0];
       const by = {}; for (const x of await all(db.prepare("SELECT date, by_id FROM hours WHERE user_id = ? AND date >= ? AND date <= ? AND by_id != ''").bind(uid, addDays(w, -3), addDays(w, 6)))) by[x.date] = nm[x.by_id] || 'Family';
       const sw = await weekStatus(db, uid, w), pw = await weekStatus(db, uid, addDays(w, -7));
-      const who = { by, mgmtBy: sw.mgmt_by ? nm[sw.mgmt_by] || 'Family' : '', subBy: sw.sub_by ? nm[sw.sub_by] || 'Family' : '', psubBy: pw.sub_by ? nm[pw.sub_by] || 'Family' : '' };
-      return json({ week: w, user: see(u), days, pshifts, pdays, psub, who: canApprove ? who : null, mgmt: u.role === 'admin' ? (s.mgmt_hrs || 0) : 0, bill, expenses, shifts, open, status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } });
+      const whoBy = { by, mgmtBy: sw.mgmt_by ? nm[sw.mgmt_by] || 'Family' : '', subBy: sw.sub_by ? nm[sw.sub_by] || 'Family' : '', psubBy: pw.sub_by ? nm[pw.sub_by] || 'Family' : '' };
+      return json({ week: w, user: see(u), days, pshifts, pdays, psub, who: canApprove ? whoBy : null, mgmt: u.role === 'admin' ? (s.mgmt_hrs || 0) : 0, bill, expenses, shifts, open, status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } });
     }
     case 'PUT hours': {
       const uid = who(b.user_id);
