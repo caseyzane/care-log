@@ -972,7 +972,7 @@ async function route(req, db, p, url, env, ctx) {
       const bills = {}; for (const a of aides) bills[a.id] = await billOf(db, a, w);
       return json({
         week: w,
-        missing: await missingHours(db, addDays(w, -28), addDays(w, 6)),
+        missing: await missingHours(db, w, addDays(w, 6)),
         aides: aides.map((a) => {
           const s = st.find((x) => x.user_id === a.id) || {}, e = ex.find((x) => x.user_id === a.id);
           const mg = a.role === 'admin' ? (s.mgmt_hrs || 0) : 0;

@@ -1269,7 +1269,7 @@ async function vWeek() {
       <div class="chips left">${S.me.canPay ? (s.paid_at ? `<span class="chip ok">Paid ${money(s.paid_amount)}</span>` : (bl.owed ? `<span class="chip owe">Owed ${money(bl.owed)} Friday</span>` : '')) : ''}${a.role === 'admin' ? chip(s.hours_sub, s.hours_ok, 'Admin hours approved', 'Admin hours') : chip(s.hours_sub, s.hours_ok, 'Hours approved', 'Hours')}${missChip(a.id)}${a.expenseCount || s.exp_sub ? chip(s.exp_sub, s.exp_ok, 'Reimbursed', 'Expenses') : ''}</div></div>${I.chev}</button>`;
   }).join('');
   return hero(S.me.role === 'payer' ? 'Overview.' : 'This week.', S.me.role === 'payer' ? 'What each worker is owed this week. Tap a name to approve and pay.' : 'Hours, wages and expenses for each worker. Tap a name to review and approve.', `<div class="row-btns"><button class="btn gray" data-act="summary">Email this week</button><button class="btn gray" data-act="yearly">Year-end summary</button></div>`) + weekNav() +
-    missCard(miss) +
+    missCard(miss.filter((m) => m.date >= S.week && m.date <= wEnd)) +
     `<p class="hint sendnote">A summary of each week goes to ${esc(S.settings.summaryEmail || 'joshsimonsays5@gmail.com')} automatically on Sunday evening.</p>` +
     `<div class="stats"><div class="card stat"><div class="l">Hours worked</div><div class="n">${Math.round(th * 100) / 100} <small>hrs</small></div></div><div class="card stat"><div class="l">Wages owed Friday</div><div class="n">${money(tp)}</div></div><div class="card stat"><div class="l">Expenses to pay back</div><div class="n">${money(te)}</div></div></div>
     <div class="card list">${rows}</div>`;
@@ -1277,7 +1277,7 @@ async function vWeek() {
 
 // Josh and Casey: scheduled shifts with no hours entered, or hours never submitted, from the last few weeks
 const MISS_TXT = { none: 'No hours entered', unsent: 'Hours entered, not submitted', admin_none: 'Admin hours not entered', admin_unsent: 'Admin hours entered, not submitted' };
-const missCard = (miss) => !miss.length ? '' : `<h2 class="sec">Hours to chase</h2><p class="hint plede">Shifts that are over but the hours haven’t been entered or submitted. Tap one to fill them in and submit. They drop off this list once that’s done.</p><div class="card list misscard">${miss.map((m) => `<button class="item" data-act="chase" data-id="${esc(m.user_id)}" data-date="${m.date}"><span class="avatar" style="background:${colorOf(m.user_id)}">${esc(initials(m.name))}</span><div class="main"><div class="t">${esc(m.name)}</div><div class="s">${m.admin ? 'Admin hours · week of ' + esc(weekLabel(m.date)) : `${esc(dayName(m.date))}, ${esc(short(m.date))} · ${esc(t12(m.t_in))}–${esc(t12(m.t_out) + nextTag(m))}`}</div><div class="chips left"><span class="chip miss">⚠ ${MISS_TXT[m.flag]}</span></div></div>${I.chev}</button>`).join('')}</div>`;
+const missCard = (miss) => !miss.length ? '' : `<h2 class="sec">Hours to chase</h2><p class="hint plede">Shifts this week that are over but the hours haven’t been entered or submitted. Tap one to fill them in and submit. They drop off this list once that’s done.</p><div class="card list misscard">${miss.map((m) => `<button class="item" data-act="chase" data-id="${esc(m.user_id)}" data-date="${m.date}"><span class="avatar" style="background:${colorOf(m.user_id)}">${esc(initials(m.name))}</span><div class="main"><div class="t">${esc(m.name)}</div><div class="s">${m.admin ? 'Admin hours · week of ' + esc(weekLabel(m.date)) : `${esc(dayName(m.date))}, ${esc(short(m.date))} · ${esc(t12(m.t_in))}–${esc(t12(m.t_out) + nextTag(m))}`}</div><div class="chips left"><span class="chip miss">⚠ ${MISS_TXT[m.flag]}</span></div></div>${I.chev}</button>`).join('')}</div>`;
 const missLine = (x) => x.flag ? `<p class="missline">⚠ ${MISS_TXT[x.flag]} for this shift.</p>` : '';
 
 const visitBtns = () => (viewOnly() ? '' : `<div class="row-btns gbtns"><button class="btn" data-act="addvisit" data-name="Ken">Ken’s coming</button><button class="btn" data-act="addvisit" data-name="Eva">Eva’s coming</button><button class="btn gray" data-act="addevent">Add appointment</button></div>`);
@@ -1810,7 +1810,7 @@ const A = {
 };
 document.addEventListener('click', async (e) => {
   const g = e.target.closest('[data-go],[data-tab]');
-  if (g) { closeSheet(); go(g.dataset.go || g.dataset.tab); return; }
+  if (g) { closeSheet(); const tb = g.dataset.go || g.dataset.tab; if (tb === 'week' || tb === 'hours') S.week = mondayOf(today()); go(tb); return; } // tapping This Week / Overview / Hours jumps back to the current week
   const b = e.target.closest('[data-act]');
   if (!b || b.disabled) return;
   const fn = A[b.dataset.act]; if (!fn) return;
