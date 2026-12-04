@@ -601,8 +601,8 @@ html[dir=rtl] .langtog, html[dir=rtl] .ghead i, html[dir=rtl] .gblk span { direc
 
 /* hours dropdown */
 .hsel select { min-height: 46px; min-width: 132px; font-size: 16px; font-weight: 600; border-radius: 10px; padding: 8px 28px 8px 12px; }
-/* hours not entered yet: red; once hours are picked: green */
-.hsel select { color: var(--green); }
+/* hours not entered yet: red; entered but not submitted: yellow (submitted weeks are locked) */
+.hsel select { color: var(--yellow); }
 .hsel select:has(option[value='']:checked) { color: var(--red); }
 .hsel select option { color: var(--ink); }
 
@@ -829,8 +829,10 @@ html.typing .tabbar { display: none !important; }
 .misscard .chips { margin-top: 4px; }
 
 /* filling in for an aide: entered but not submitted hours are yellow */
-.pxcard .hsel select { color: var(--yellow, #b38600); }
 .pxcard .hsel select:has(option[value='']:checked) { color: var(--red); }
 .pxwarn { color: var(--yellow, #b38600); font-weight: 600; margin: 0 0 6px; }
 :root { --yellow: #9a7400; }
 @media (prefers-color-scheme: dark) { :root { --yellow: #ffd60a; } }
+td.hs-ok, .s.hs-ok { color: var(--green) !important; font-weight: 600; }
+td.hs-wait, .s.hs-wait { color: var(--yellow) !important; font-weight: 600; }
+td.hs-miss, .s.hs-miss { color: var(--red) !important; font-weight: 600; }

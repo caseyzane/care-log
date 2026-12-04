@@ -868,7 +868,8 @@ async function route(req, db, p, url, env, ctx) {
       const s = await weekStatus(db, uid, w);
       const open = await isOpenWeek(db, uid, w);
       const bill = uid === me.id && me.id === 'preview-helper' ? null : await billOf(db, u, w);
-      return json({ week: w, user: see(u), days, pshifts, pdays, mgmt: u.role === 'admin' ? (s.mgmt_hrs || 0) : 0, bill, expenses, shifts, open, status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } });
+      const psub = !!(await weekStatus(db, uid, addDays(w, -7))).hours_sub; // last week's weekend days were submitted with last week
+      return json({ week: w, user: see(u), days, pshifts, pdays, psub, mgmt: u.role === 'admin' ? (s.mgmt_hrs || 0) : 0, bill, expenses, shifts, open, status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } });
     }
     case 'PUT hours': {
       const uid = who(b.user_id);
