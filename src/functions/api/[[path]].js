@@ -55,7 +55,7 @@ const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY
   'CREATE TABLE IF NOT EXISTS open_weeks (user_id TEXT NOT NULL, week TEXT NOT NULL, PRIMARY KEY (user_id, week))',
   // Sofia had no proper schedule the week of Nov 23, 2026
   "INSERT OR IGNORE INTO open_weeks (user_id, week) VALUES ('c9db001521e74fa0', '2026-11-23')",
-  // Keighly's admin/coordination hours: a weekly number (0–6), not tied to any day
+  // Keighly's admin/coordination hours: a weekly number (0–14), not tied to any day
   'ALTER TABLE weeks ADD COLUMN mgmt_hrs REAL DEFAULT 0',
   // pay periods: this week's own part, frozen when Josh marks it paid
   'ALTER TABLE weeks ADD COLUMN own_hrs REAL', 'ALTER TABLE weeks ADD COLUMN own_cents INTEGER',
@@ -851,13 +851,13 @@ async function route(req, db, p, url, env, ctx) {
       else await db.prepare('INSERT INTO hours (user_id, date, hrs) VALUES (?, ?, ?) ON CONFLICT (user_id, date) DO UPDATE SET hrs = excluded.hrs').bind(uid, b.date, hrs).run();
       return json({ ok: true, hrs });
     }
-    case 'PUT mgmt': { // Keighly's admin hours for the week: 0 to 6, half-hour steps
+    case 'PUT mgmt': { // Keighly's admin hours for the week: 0 to 14, half-hour steps
       const uid = who(b.user_id), w = isDate(b.week) ? monday(b.week) : bad('Pick a week.');
       const u = await db.prepare('SELECT role FROM users WHERE id = ?').bind(uid).first();
       if (!u || u.role !== 'admin') bad('Admin hours are only for Keighly.');
       if ((await weekStatus(db, uid, w)).hours_sub && uid === me.id) fail(409, 'This week’s hours are already submitted. Tap “Edit” first.');
       const hrs = Math.round((Number(b.hrs) || 0) * 2) / 2;
-      if (!(hrs >= 0 && hrs <= 6)) bad('Pick up to 6 hours.');
+      if (!(hrs >= 0 && hrs <= 14)) bad('Pick up to 14 hours.');
       await db.prepare('INSERT OR IGNORE INTO weeks (user_id, week) VALUES (?, ?)').bind(uid, w).run();
       await db.prepare('UPDATE weeks SET mgmt_hrs = ? WHERE user_id = ? AND week = ?').bind(hrs, uid, w).run();
       return json({ ok: true, hrs });
