@@ -521,7 +521,7 @@ async function missingHours(db, from, to) {
   const dayIdx = (d) => Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(now.date + 'T00:00:00Z')) / 864e5);
   const last = to < now.date ? to : now.date;
   if (from > last) return [];
-  // Keighly's shift hours go through Sidekick, so only her admin hours are chased (below)
+  // Keighly's shift hours go through Sidekick; her admin hours show as a chip on her Overview row instead
   const rows = await all(db.prepare("SELECT s.id, s.user_id, s.date, s.t_in, s.t_out, s.next_day, u.name FROM shifts s JOIN users u ON u.id = s.user_id WHERE u.active = 1 AND (u.role = 'aide' OR u.works = 1) AND COALESCE(u.pay_via, '') != 'sidekick' AND s.date >= ? AND s.date <= ? ORDER BY s.date, s.t_in").bind(from, last));
   const logged = new Set((await all(db.prepare('SELECT user_id, date FROM hours WHERE date >= ? AND date <= ? AND hrs > 0').bind(from, last))).map((x) => x.user_id + '|' + x.date));
   const sent = new Set((await all(db.prepare('SELECT user_id, week FROM weeks WHERE week >= ? AND week <= ? AND hours_sub IS NOT NULL').bind(monday(from), last))).map((x) => x.user_id + '|' + x.week));
@@ -532,15 +532,6 @@ async function missingHours(db, from, to) {
     const w = monday(r.date), sub = sent.has(r.user_id + '|' + w), late = r.date >= addDays(w, 4);
     if (!logged.has(r.user_id + '|' + r.date)) { if (!sub || late) out.push({ ...r, flag: 'none' }); }
     else if (!sub && dayIdx(addDays(w, 4)) * 1440 + 720 <= now.min) out.push({ ...r, flag: 'unsent' });
-  }
-  const admins = await all(db.prepare("SELECT id, name FROM users WHERE active = 1 AND role = 'admin'"));
-  for (let w = monday(from); w <= last; w = addDays(w, 7)) {
-    if (dayIdx(addDays(w, 4)) * 1440 + 720 > now.min) continue; // not due until Friday 12 PM
-    for (const a of admins) {
-      const st = await db.prepare('SELECT hours_sub, mgmt_hrs FROM weeks WHERE user_id = ? AND week = ?').bind(a.id, w).first();
-      if (st && st.hours_sub) continue;
-      out.push({ id: 'admin:' + a.id + ':' + w, user_id: a.id, name: a.name, date: w, admin: true, flag: st && st.mgmt_hrs ? 'admin_unsent' : 'admin_none' });
-    }
   }
   return out.sort((p, q) => p.date.localeCompare(q.date));
 }
