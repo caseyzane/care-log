@@ -850,3 +850,7 @@ td.hs-miss, .s.hs-miss { color: var(--red) !important; font-weight: 600; }
 .pxby { display: block; font-size: 12px; font-weight: 600; color: var(--blue); text-align: right; }
 .chip.by { background: color-mix(in srgb, var(--blue) 15%, transparent); color: var(--blue); }
 td.hs-sk, .s.hs-sk { color: var(--ink3) !important; }
+/* ✓ to finish editing a day */
+.pxok { grid-column: 3; grid-row: 1; width: 40px; height: 40px; border-radius: 20px; border: 0; background: var(--green); color: #fff; font-size: 20px; font-weight: 700; cursor: pointer; }
+.item.pxlock .pxok { display: none; }
+.item:has(.hsel option[value='']:checked) .pxok { background: var(--fill); color: var(--ink3); }

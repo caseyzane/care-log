@@ -1240,11 +1240,14 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', async (e) => {
   const px = e.target.dataset?.pxhrs; if (!px) return;
   const u = e.target.dataset.u, v = e.target.value;
-  try {
-    if (px === 'mgmt') await api('mgmt', 'PUT', { user_id: u, week: S.week, hrs: Number(v) || 0 });
-    else await api('hours', 'PUT', { user_id: u, date: px, hrs: v });
-    toast('Saved');
-  } catch (err) { toast(err.message); }
+  S.pxSave = (async () => {
+    try {
+      if (px === 'mgmt') await api('mgmt', 'PUT', { user_id: u, week: S.week, hrs: Number(v) || 0 });
+      else await api('hours', 'PUT', { user_id: u, date: px, hrs: v });
+      toast('Saved');
+    } catch (err) { toast(err.message); }
+  })();
+  await S.pxSave;
 });
 document.addEventListener('change', (e) => {
   if (e.target.dataset?.pl === undefined) return;
@@ -1608,6 +1611,8 @@ const periodLabel = (w) => `Fri ${short(addDays(w, -3))}, 12 PM – Fri ${short(
 const periodDays = (d) => ((d.bill && d.bill.period) || Array.from({ length: 7 }, (_, i) => addDays(S.week, i)).map((date) => ({ date, hrs: d.days[date] || 0 }))).filter((x) => x.date <= today() && (x.hrs || (d.pshifts || []).some((s) => s.date === x.date))); // only past days that matter for this pay period
 // hours the aide already logged: greyed out, with Edit to change them anyway
 const pxVal = (h, by) => (h ? `<div class="pxval"><span>${fmtH(h)}${by ? `<small class="pxby">by ${esc(by)}</small>` : ''}</span><button type="button" class="btn gray" data-act="pxedit">Edit</button></div>` : '');
+// ✓ after picking or editing hours: saves, greys the day out again and shows who changed it
+const pxOk = (id) => `<button type="button" class="pxok" data-act="pxok" data-u="${esc(id)}" aria-label="Done" title="Done">✓</button>`;
 // Josh or Casey filling in and submitting a week for an aide who forgot
 function fillIn(d, id) {
   const st = d.status, u = d.user;
@@ -1621,10 +1626,10 @@ function fillIn(d, id) {
     const sh = wsh.filter((x) => x.date === day), planned = sh.reduce((a, x) => a + (mm(x.t_out) - mm(x.t_in) + (over(x) ? 1440 : 0)) / 60, 0);
     if (u.payVia === 'sidekick') return `<div class="item pxlock"><div class="main"><div class="t">${dayName(day)}, ${short(day)}</div><div class="s">${sh.length ? sh.map((x) => esc(t12(x.t_in)) + '–' + esc(t12(x.t_out) + nextTag(x))).join(', ') : 'Not scheduled'} · Sidekick</div></div><div class="pxval"><span>${sh.length ? fmtH(planned) + ' scheduled' : '—'}</span></div></div>`;
     const done = day < S.week ? d.psub : st.hours_sub, subBy = day < S.week ? (d.who || {}).psubBy : (d.who || {}).subBy;
-    return `<div class="item${hrsOn(day) ? ' pxlock ' + (done ? 'px-ok' : 'px-wait') : ''}"><div class="main"><div class="t">${dayName(day)}, ${short(day)}</div><div class="s">${sh.length ? sh.map((x) => esc(t12(x.t_in)) + '–' + esc(t12(x.t_out) + nextTag(x))).join(', ') : 'Not scheduled'}${hrsOn(day) && done && subBy ? ` · submitted by ${esc(subBy)}` : ''}</div></div>${pxVal(hrsOn(day), (d.who || {}).by?.[day])}<label class="hrs hsel"><select data-pxhrs="${day}" data-u="${esc(id)}" aria-label="Hours for ${esc(dayName(day))}">${hrsOpts(hrsOn(day), planned, 24)}</select></label></div>`;
+    return `<div class="item${hrsOn(day) ? ' pxlock ' + (done ? 'px-ok' : 'px-wait') : ''}"><div class="main"><div class="t">${dayName(day)}, ${short(day)}</div><div class="s">${sh.length ? sh.map((x) => esc(t12(x.t_in)) + '–' + esc(t12(x.t_out) + nextTag(x))).join(', ') : 'Not scheduled'}${hrsOn(day) && done && subBy ? ` · submitted by ${esc(subBy)}` : ''}</div></div>${pxVal(hrsOn(day), (d.who || {}).by?.[day])}<label class="hrs hsel"><select data-pxhrs="${day}" data-u="${esc(id)}" aria-label="Hours for ${esc(dayName(day))}">${hrsOpts(hrsOn(day), planned, 24)}</select></label>${pxOk(id)}</div>`;
   }).join('');
   const mv = Number(d.mgmt) || 0;
-  const adm = u.mgmt ? `<div class="item${mv ? ' pxlock ' + (st.hours_sub ? 'px-ok' : 'px-wait') : ''}"><div class="main"><div class="t">Admin hours</div><div class="s">Managing and coordinating this week</div></div>${pxVal(mv, (d.who || {}).mgmtBy)}<label class="hrs hsel"><select data-pxhrs="mgmt" data-u="${esc(id)}" aria-label="Admin hours this week"><option value="0"${mv ? '' : ' selected'}>0 hrs</option>${Array.from({ length: 28 }, (_, i) => (i + 1) / 2).map((h) => `<option value="${h}"${h === mv ? ' selected' : ''}>${h} hrs</option>`).join('')}</select></label></div>` : '';
+  const adm = u.mgmt ? `<div class="item${mv ? ' pxlock ' + (st.hours_sub ? 'px-ok' : 'px-wait') : ''}"><div class="main"><div class="t">Admin hours</div><div class="s">Managing and coordinating this week</div></div>${pxVal(mv, (d.who || {}).mgmtBy)}<label class="hrs hsel"><select data-pxhrs="mgmt" data-u="${esc(id)}" aria-label="Admin hours this week"><option value="0"${mv ? '' : ' selected'}>0 hrs</option>${Array.from({ length: 28 }, (_, i) => (i + 1) / 2).map((h) => `<option value="${h}"${h === mv ? ' selected' : ''}>${h} hrs</option>`).join('')}</select></label>${pxOk(id)}</div>` : '';
   if (!rows && !adm) return '';
   if (st.hours_sub) return `<h4>${first}’s hours</h4><p class="hint">Submitted${(d.who || {}).subBy ? ' by ' + esc(d.who.subBy) : ` by ${first}`}. Hours marked “by” someone were entered for ${first}. Tap Edit on a day to change it.</p><div class="card list pxcard">${rows}${adm}</div>`;
   return `<h4>Fill in for ${first}</h4><p class="pxwarn">⚠ ${first} hasn’t submitted this week.</p><p class="hint">Greyed-out days were logged by ${first}: green is submitted, yellow isn’t yet. Tap Edit to change one. Red days have nothing logged; fill them in, then submit the week. Each change saves right away.</p><div class="card list pxcard">${rows}${adm}</div>
@@ -1735,6 +1740,7 @@ const A = {
   delexp: async (b) => { await api('expenses/' + encodeURIComponent(b.dataset.id), 'DELETE'); closeSheet(); toast('Expense removed'); refresh(); },
   _np: null,
   review: (b) => reviewSheet(b.dataset.id).catch((e) => toast(e.message)),
+  pxok: async (b) => { b.disabled = true; await (S.pxSave || Promise.resolve()); reviewSheet(b.dataset.u).catch((e) => toast(e.message)); },
   pxedit: (b) => { const r = b.closest('.item'); r.classList.remove('pxlock'); r.querySelector('select')?.focus(); },
   pxsubmit: async (b) => {
     const u = b.dataset.u, d = await api('week?user=' + encodeURIComponent(u) + '&week=' + S.week);
