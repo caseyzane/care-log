@@ -849,3 +849,4 @@ td.hs-miss, .s.hs-miss { color: var(--red) !important; font-weight: 600; }
 .okline { margin-top: 6px; }
 .pxby { display: block; font-size: 12px; font-weight: 600; color: var(--blue); text-align: right; }
 .chip.by { background: color-mix(in srgb, var(--blue) 15%, transparent); color: var(--blue); }
+td.hs-sk, .s.hs-sk { color: var(--ink3) !important; }
