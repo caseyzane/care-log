@@ -539,11 +539,13 @@ async function missingHours(db, from, to) {
   }
   return out.sort((p, q) => p.date.localeCompare(q.date));
 }
-// Hours to chase on the Overview: the pay period that this week's Friday pays (last Friday 12 PM to this Friday 12 PM), shown only once this Friday 12 PM has passed
+// Hours to chase on the Overview: only shifts dated in the week being viewed, each shown once its pay period has closed
+// (Monday to Friday before 12 PM: after this Friday 12 PM; Friday after 12 PM to Sunday: after next Friday 12 PM)
 async function payPeriodMissing(db, w) {
-  const now = nyNow(), fri = addDays(w, 4);
-  if (now.date < fri || (now.date === fri && now.min < 720)) return [];
-  return (await missingHours(db, addDays(w, -3), fri)).filter((m) => (m.date === addDays(w, -3) ? m.t_in >= '12:00' : m.date === fri ? m.t_in < '12:00' : true));
+  const now = nyNow(), fri = addDays(w, 4), closed = (f) => now.date > f || (now.date === f && now.min >= 720);
+  if (!closed(fri)) return [];
+  const nextOk = closed(addDays(fri, 7));
+  return (await missingHours(db, w, addDays(w, 6))).filter((m) => (m.date < fri || (m.date === fri && m.t_in < '12:00')) || nextOk);
 }
 export async function hoursNag(env, db, nowOverride) {
   const now = nowOverride || nyNow(), mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
