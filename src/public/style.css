@@ -844,3 +844,4 @@ td.hs-miss, .s.hs-miss { color: var(--red) !important; font-weight: 600; }
 .pxval span { font-size: 16px; font-weight: 600; color: var(--ink2); }
 .pxval .btn { min-height: 36px; padding: 6px 14px; font-size: 15px; }
 .chip.yel { background: color-mix(in srgb, var(--yellow) 16%, transparent); color: var(--yellow); }
+.okline { margin-top: 6px; }
