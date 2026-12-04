@@ -484,6 +484,7 @@ const REMIND = {
   ka: ['დროა გაგზავნო შენი საათები', 'გახსენი აპი და დააჭირე „ჩემი კვირის გაგზავნა“, რომ ჯოშმა გადაგიხადოს.'],
   he: ['הגיע הזמן לשלוח את השעות', 'פתחו את האפליקציה ולחצו „שליחת השבוע שלי“ כדי שג׳וש ישלם לכם.'],
 };
+const ADMIN_REMIND = ['Time to submit your admin hours', 'Open the care log, add your admin hours for the week and tap “Submit my week” so Josh can pay you.'];
 // ---- when a shift ends: thank the person and remind them to enter their hours (once per shift) ----
 const THANKS = {
   en: (n) => [`Thanks for your help, ${n}!`, 'Remember to enter your hours :)'],
@@ -492,7 +493,7 @@ const THANKS = {
 export async function shiftEndThanks(env, db, nowOverride) {
   const now = nowOverride || nyNow(), mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
   const dayIdx = (d) => Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(now.date + 'T00:00:00Z')) / 864e5);
-  const rows = await all(db.prepare("SELECT s.id, s.user_id, s.date, s.t_in, s.t_out, s.next_day, u.name, u.lang FROM shifts s JOIN users u ON u.id = s.user_id WHERE u.active = 1 AND (u.role = 'aide' OR u.works = 1) AND s.date >= ? AND s.date <= ?").bind(addDays(now.date, -3), now.date));
+  const rows = await all(db.prepare("SELECT s.id, s.user_id, s.date, s.t_in, s.t_out, s.next_day, u.name, u.lang FROM shifts s JOIN users u ON u.id = s.user_id WHERE u.active = 1 AND (u.role = 'aide' OR u.works = 1) AND COALESCE(u.pay_via, '') != 'sidekick' AND s.date >= ? AND s.date <= ?").bind(addDays(now.date, -3), now.date));
   const out = [];
   for (const r of rows) {
     const end = dayIdx(r.date) * 1440 + mm(r.t_out) + (r.next_day || r.t_out <= r.t_in ? 1440 : 0);
@@ -520,7 +521,8 @@ async function missingHours(db, from, to) {
   const dayIdx = (d) => Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(now.date + 'T00:00:00Z')) / 864e5);
   const last = to < now.date ? to : now.date;
   if (from > last) return [];
-  const rows = await all(db.prepare("SELECT s.id, s.user_id, s.date, s.t_in, s.t_out, s.next_day, u.name FROM shifts s JOIN users u ON u.id = s.user_id WHERE u.active = 1 AND (u.role = 'aide' OR u.works = 1) AND s.date >= ? AND s.date <= ? ORDER BY s.date, s.t_in").bind(from, last));
+  // Keighly's shift hours go through Sidekick, so only her admin hours are chased (below)
+  const rows = await all(db.prepare("SELECT s.id, s.user_id, s.date, s.t_in, s.t_out, s.next_day, u.name FROM shifts s JOIN users u ON u.id = s.user_id WHERE u.active = 1 AND (u.role = 'aide' OR u.works = 1) AND COALESCE(u.pay_via, '') != 'sidekick' AND s.date >= ? AND s.date <= ? ORDER BY s.date, s.t_in").bind(from, last));
   const logged = new Set((await all(db.prepare('SELECT user_id, date FROM hours WHERE date >= ? AND date <= ? AND hrs > 0').bind(from, last))).map((x) => x.user_id + '|' + x.date));
   const sent = new Set((await all(db.prepare('SELECT user_id, week FROM weeks WHERE week >= ? AND week <= ? AND hours_sub IS NOT NULL').bind(monday(from), last))).map((x) => x.user_id + '|' + x.week));
   const out = [];
@@ -531,13 +533,22 @@ async function missingHours(db, from, to) {
     if (!logged.has(r.user_id + '|' + r.date)) { if (!sub || late) out.push({ ...r, flag: 'none' }); }
     else if (!sub && dayIdx(addDays(w, 4)) * 1440 + 720 <= now.min) out.push({ ...r, flag: 'unsent' });
   }
-  return out;
+  const admins = await all(db.prepare("SELECT id, name FROM users WHERE active = 1 AND role = 'admin'"));
+  for (let w = monday(from); w <= last; w = addDays(w, 7)) {
+    if (dayIdx(addDays(w, 4)) * 1440 + 720 > now.min) continue; // not due until Friday 12 PM
+    for (const a of admins) {
+      const st = await db.prepare('SELECT hours_sub, mgmt_hrs FROM weeks WHERE user_id = ? AND week = ?').bind(a.id, w).first();
+      if (st && st.hours_sub) continue;
+      out.push({ id: 'admin:' + a.id + ':' + w, user_id: a.id, name: a.name, date: w, admin: true, flag: st && st.mgmt_hrs ? 'admin_unsent' : 'admin_none' });
+    }
+  }
+  return out.sort((p, q) => p.date.localeCompare(q.date));
 }
 export async function hoursNag(env, db, nowOverride) {
   const now = nowOverride || nyNow(), mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
   if (now.min < 9 * 60 || now.min >= 21 * 60) return { quiet: true };
   const dayIdx = (d) => Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(now.date + 'T00:00:00Z')) / 864e5);
-  const rows = await all(db.prepare("SELECT s.id, s.user_id, s.date, s.t_in, s.t_out, s.next_day, u.lang FROM shifts s JOIN users u ON u.id = s.user_id WHERE u.active = 1 AND (u.role = 'aide' OR u.works = 1) AND s.date >= ? AND s.date <= ? ORDER BY s.date").bind(addDays(now.date, -7), now.date));
+  const rows = await all(db.prepare("SELECT s.id, s.user_id, s.date, s.t_in, s.t_out, s.next_day, u.lang FROM shifts s JOIN users u ON u.id = s.user_id WHERE u.active = 1 AND (u.role = 'aide' OR u.works = 1) AND COALESCE(u.pay_via, '') != 'sidekick' AND s.date >= ? AND s.date <= ? ORDER BY s.date").bind(addDays(now.date, -7), now.date));
   const due = {};
   for (const r of rows) {
     const end = dayIdx(r.date) * 1440 + mm(r.t_out) + (r.next_day || r.t_out <= r.t_in ? 1440 : 0);
@@ -564,12 +575,12 @@ export async function hoursReminder(env, db, force) {
   if (!force && (dow !== 5 || Math.floor(now.min / 60) !== 17)) return { skipped: true };
   const w = monday(now.date), key = 'hrsremind:' + w;
   if (!force && (await setting(db, key))) return { skipped: true };
-  const people = await all(db.prepare("SELECT DISTINCT u.id, u.lang FROM users u JOIN shifts s ON s.user_id = u.id WHERE u.active = 1 AND (u.role = 'aide' OR u.works = 1) AND s.date >= ? AND s.date <= ?").bind(w, addDays(w, 6)));
+  const people = await all(db.prepare("SELECT DISTINCT u.id, u.lang, u.role FROM users u JOIN shifts s ON s.user_id = u.id WHERE u.active = 1 AND (u.role = 'aide' OR u.works = 1) AND u.role != 'admin' AND s.date >= ? AND s.date <= ? UNION SELECT u.id, u.lang, u.role FROM users u WHERE u.active = 1 AND u.role = 'admin'").bind(w, addDays(w, 6)));
   const due = [];
   for (const u of people) if (!(await weekStatus(db, u.id, w)).hours_sub) due.push(u);
   if (!force) await putSetting(db, key, new Date().toISOString());
   const origin = env.SITE_URL || 'https://care-log.caseyzane.workers.dev';
-  await pushTo(db, origin, due.map((u) => { const t = REMIND[u.lang] || REMIND.en; return { user: u.id, title: t[0], body: t[1], url: '/#hours', tag: 'hours-' + w }; }));
+  await pushTo(db, origin, due.map((u) => { const t = u.role === 'admin' ? ADMIN_REMIND : REMIND[u.lang] || REMIND.en; return { user: u.id, title: t[0], body: t[1], url: '/#hours', tag: 'hours-' + w }; }));
   return { sent: due.length };
 }
 
@@ -923,6 +934,12 @@ async function route(req, db, p, url, env, ctx) {
 
     case 'POST submit': {
       const k = KIND[b.kind]; if (!k || !isDate(b.week)) bad('Bad request.');
+      if (canApprove && b.user_id && String(b.user_id) !== me.id) { // Josh or Casey submitting for an aide who forgot: no email, they did it themselves
+        const uid = String(b.user_id), w = monday(b.week), s = await weekStatus(db, uid, w);
+        if (!b.on && s[k[1]]) fail(409, 'This week is already approved.');
+        await setWeek(db, uid, w, { [k[0]]: b.on ? new Date().toISOString() : null });
+        return json({ ok: true });
+      }
       const w = monday(b.week), s = await weekStatus(db, me.id, w);
       if (!b.on && s[k[1]]) fail(409, 'The family already signed off on this week.');
       await setWeek(db, me.id, w, { [k[0]]: b.on ? new Date().toISOString() : null });

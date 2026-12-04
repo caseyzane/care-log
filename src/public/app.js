@@ -1224,6 +1224,15 @@ document.addEventListener('click', (e) => {
   const x = e.target.closest && e.target.closest('.msg .txd, .note .txd'); if (!x) return;
   const cur = x.textContent; x.textContent = x.dataset.orig; x.dataset.orig = cur; x.classList.toggle('orig');
 });
+document.addEventListener('change', async (e) => {
+  const px = e.target.dataset?.pxhrs; if (!px) return;
+  const u = e.target.dataset.u, v = e.target.value;
+  try {
+    if (px === 'mgmt') await api('mgmt', 'PUT', { user_id: u, week: S.week, hrs: Number(v) || 0 });
+    else await api('hours', 'PUT', { user_id: u, date: px, hrs: v });
+    toast('Saved');
+  } catch (err) { toast(err.message); }
+});
 document.addEventListener('change', (e) => {
   if (e.target.dataset?.pl === undefined) return;
   const r = e.target.closest('.prow'), [who, from, to] = r.querySelectorAll('select'), sid = r.dataset.sid, date = r.dataset.date;
@@ -1247,7 +1256,8 @@ async function vWeek() {
   S.data.ov = d;
   if (!d.aides.length) return hero('This week.', '') + emptyCard('No aides yet.', 'Add your aides on the Team tab. They’ll each get their own username and password.') + `<div class="actions"><button class="btn" data-go="team">Go to Team</button></div>`;
   let th = 0, tp = 0, te = 0;
-  const miss = d.missing || [], wEnd = addDays(S.week, 6), missWk = (id) => miss.filter((m) => m.user_id === id && m.date >= S.week && m.date <= wEnd).length;
+  const miss = d.missing || [], wEnd = addDays(S.week, 6), missWk = (id) => miss.filter((m) => m.user_id === id && m.date >= S.week && m.date <= wEnd);
+  const missChip = (id) => { const l = missWk(id), n = l.filter((m) => !m.admin).length; return l.length ? `<span class="chip miss">⚠ ${n ? `${n} shift${n > 1 ? 's' : ''} missing hours` : 'Admin hours not submitted'}</span>` : ''; };
   const rows = d.aides.map((a) => {
     const h = a.hours, bl = a.bill || { owed: h * a.rate + a.expenses, wages: h * a.rate, expenses: a.expenses, hours: h }; th += h; tp += bl.wages; te += bl.expenses;
     const s = a.status, xo = expOnly(a); // Eva: expenses only, no hours
@@ -1256,7 +1266,7 @@ async function vWeek() {
       <div class="chips left">${S.me.canPay ? (s.paid_at ? `<span class="chip ok">Paid ${money(s.paid_amount)}</span>` : (a.expenses ? `<span class="chip owe">Owed ${money(a.expenses)}</span>` : '')) : ''}${a.expenseCount || s.exp_sub ? chip(s.exp_sub, s.exp_ok, 'Reimbursed', 'Expenses') : ''}</div></div>${I.chev}</button>`;
     return `<button class="item" data-act="review" data-id="${esc(a.id)}"><span class="avatar" style="background:${colorOf(a.id)}">${esc(initials(a.name))}</span>
       <div class="main"><div class="t">${esc(a.name)}</div><div class="s">${fmtH(h)}${a.mgmtHrs ? ' (' + fmtH(a.mgmtHrs) + ' admin)' : ''}${bl.inHrs ? ' · +' + fmtH(bl.inHrs) + ' from last week' : ''}${bl.outHrs ? ' · ' + fmtH(bl.outHrs) + ' to next week' : ''}${a.payVia === 'sidekick' ? ' · <b>shifts via Sidekick, admin via Zelle</b>' : ''}</div>
-      <div class="chips left">${S.me.canPay ? (s.paid_at ? `<span class="chip ok">Paid ${money(s.paid_amount)}</span>` : (bl.owed ? `<span class="chip owe">Owed ${money(bl.owed)} Friday</span>` : '')) : ''}${chip(s.hours_sub, s.hours_ok, 'Hours approved', 'Hours')}${missWk(a.id) ? `<span class="chip miss">⚠ ${missWk(a.id)} shift${missWk(a.id) > 1 ? 's' : ''} missing hours</span>` : ''}${a.expenseCount || s.exp_sub ? chip(s.exp_sub, s.exp_ok, 'Reimbursed', 'Expenses') : ''}</div></div>${I.chev}</button>`;
+      <div class="chips left">${S.me.canPay ? (s.paid_at ? `<span class="chip ok">Paid ${money(s.paid_amount)}</span>` : (bl.owed ? `<span class="chip owe">Owed ${money(bl.owed)} Friday</span>` : '')) : ''}${chip(s.hours_sub, s.hours_ok, 'Hours approved', 'Hours')}${missChip(a.id)}${a.expenseCount || s.exp_sub ? chip(s.exp_sub, s.exp_ok, 'Reimbursed', 'Expenses') : ''}</div></div>${I.chev}</button>`;
   }).join('');
   return hero(S.me.role === 'payer' ? 'Overview.' : 'This week.', S.me.role === 'payer' ? 'What each worker is owed this week. Tap a name to approve and pay.' : 'Hours, wages and expenses for each worker. Tap a name to review and approve.', `<div class="row-btns"><button class="btn gray" data-act="summary">Email this week</button><button class="btn gray" data-act="yearly">Year-end summary</button></div>`) + weekNav() +
     missCard(miss) +
@@ -1266,8 +1276,8 @@ async function vWeek() {
 }
 
 // Josh and Casey: scheduled shifts with no hours entered, or hours never submitted, from the last few weeks
-const MISS_TXT = { none: 'No hours entered', unsent: 'Hours entered, not submitted' };
-const missCard = (miss) => !miss.length ? '' : `<h2 class="sec">Hours to chase</h2><p class="hint plede">Scheduled shifts that are over but the aide hasn’t entered or submitted hours. They drop off this list once the aide does it.</p><div class="card list misscard">${miss.map((m) => `<button class="item" data-act="chase" data-id="${esc(m.user_id)}" data-date="${m.date}"><span class="avatar" style="background:${colorOf(m.user_id)}">${esc(initials(m.name))}</span><div class="main"><div class="t">${esc(m.name)}</div><div class="s">${esc(dayName(m.date))}, ${esc(short(m.date))} · ${esc(t12(m.t_in))}–${esc(t12(m.t_out) + nextTag(m))}</div><div class="chips left"><span class="chip miss">⚠ ${MISS_TXT[m.flag]}</span></div></div>${I.chev}</button>`).join('')}</div>`;
+const MISS_TXT = { none: 'No hours entered', unsent: 'Hours entered, not submitted', admin_none: 'Admin hours not entered', admin_unsent: 'Admin hours entered, not submitted' };
+const missCard = (miss) => !miss.length ? '' : `<h2 class="sec">Hours to chase</h2><p class="hint plede">Shifts that are over but the hours haven’t been entered or submitted. Tap one to fill them in and submit. They drop off this list once that’s done.</p><div class="card list misscard">${miss.map((m) => `<button class="item" data-act="chase" data-id="${esc(m.user_id)}" data-date="${m.date}"><span class="avatar" style="background:${colorOf(m.user_id)}">${esc(initials(m.name))}</span><div class="main"><div class="t">${esc(m.name)}</div><div class="s">${m.admin ? 'Admin hours · week of ' + esc(weekLabel(m.date)) : `${esc(dayName(m.date))}, ${esc(short(m.date))} · ${esc(t12(m.t_in))}–${esc(t12(m.t_out) + nextTag(m))}`}</div><div class="chips left"><span class="chip miss">⚠ ${MISS_TXT[m.flag]}</span></div></div>${I.chev}</button>`).join('')}</div>`;
 const missLine = (x) => x.flag ? `<p class="missline">⚠ ${MISS_TXT[x.flag]} for this shift.</p>` : '';
 
 const visitBtns = () => (viewOnly() ? '' : `<div class="row-btns gbtns"><button class="btn" data-act="addvisit" data-name="Ken">Ken’s coming</button><button class="btn" data-act="addvisit" data-name="Eva">Eva’s coming</button><button class="btn gray" data-act="addevent">Add appointment</button></div>`);
@@ -1568,8 +1578,24 @@ async function reviewSheet(id) {
   <h4>Expenses</h4>${ex ? `<p class="hint">Tap a receipt to open it full size.</p><table class="table">${ex}<tr><td></td><td><b>Total</b></td><td class="r"><b>${money(extot)}</b></td></tr></table>` : '<p class="hint">No expenses this week.</p>'}<div class="actions">${eAct}</div>`, { wide: true, onClose: refresh });
   sheet(`<h3>${esc(u.name)}</h3><p class="lede">Week of ${weekLabel(S.week)}</p>${pay}
   <div class="stats"><div class="card stat"><div class="l">Hours</div><div class="n">${Math.round(total * 100) / 100}</div></div><div class="card stat"><div class="l">${u.rate ? 'Pay at ' + money(u.rate) + '/hr' : 'Pay (set a rate in Team)'}</div><div class="n">${money(total * u.rate)}</div></div></div>
-  <h4>Timecard</h4><table class="table">${days}<tr><td><b>Total</b></td><td></td><td class="r"><b>${fmtH(total)}</b></td></tr></table><div class="actions">${hAct}</div>
+  <h4>Timecard</h4><table class="table">${days}<tr><td><b>Total</b></td><td></td><td class="r"><b>${fmtH(total)}</b></td></tr></table><div class="actions">${hAct}</div>${fillIn(d, id)}
   <h4>Expenses</h4>${ex ? `<p class="hint">Tap a receipt to open it full size.</p><table class="table">${ex}<tr><td></td><td><b>Total</b></td><td class="r"><b>${money(extot)}</b></td></tr></table>` : '<p class="hint">No expenses this week.</p>'}<div class="actions">${eAct}</div>`, { wide: true, onClose: refresh });
+}
+// Josh or Casey filling in and submitting a week for an aide who forgot
+function fillIn(d, id) {
+  const st = d.status, u = d.user;
+  if (st.hours_sub || st.paid_at || expOnly(u)) return '';
+  const first = esc(u.name.split(' ')[0]), mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  const dates = [...new Set([...(d.shifts || []).map((x) => x.date), ...Object.keys(d.days)])].sort();
+  const rows = dates.map((day) => {
+    const sh = (d.shifts || []).filter((x) => x.date === day), planned = sh.reduce((a, x) => a + (mm(x.t_out) - mm(x.t_in) + (over(x) ? 1440 : 0)) / 60, 0);
+    return `<div class="item"><div class="main"><div class="t">${dayName(day)}, ${short(day)}</div><div class="s">${sh.length ? sh.map((x) => esc(t12(x.t_in)) + '–' + esc(t12(x.t_out) + nextTag(x))).join(', ') : 'Not scheduled'}</div></div><label class="hrs hsel"><select data-pxhrs="${day}" data-u="${esc(id)}" aria-label="Hours for ${esc(dayName(day))}">${hrsOpts(d.days[day], planned, 24)}</select></label></div>`;
+  }).join('');
+  const mv = Number(d.mgmt) || 0;
+  const adm = u.mgmt ? `<div class="item"><div class="main"><div class="t">Admin hours</div><div class="s">Managing and coordinating this week</div></div><label class="hrs hsel"><select data-pxhrs="mgmt" data-u="${esc(id)}" aria-label="Admin hours this week"><option value="0"${mv ? '' : ' selected'}>0 hrs</option>${Array.from({ length: 28 }, (_, i) => (i + 1) / 2).map((h) => `<option value="${h}"${h === mv ? ' selected' : ''}>${h} hrs</option>`).join('')}</select></label></div>` : '';
+  if (!rows && !adm) return '';
+  return `<h4>Fill in for ${first}</h4><p class="hint">If ${first} forgot, enter the hours here and submit the week for them. Each change saves right away.</p><div class="card list">${rows}${adm}</div>
+  <div class="actions"><button class="btn big wide" data-act="pxsubmit" data-u="${esc(id)}">Submit ${first}’s week</button></div>`;
 }
 async function simpleReview(id) {
   const d = await api('week?user=' + encodeURIComponent(id) + '&week=' + S.week);
@@ -1584,7 +1610,7 @@ async function simpleReview(id) {
   const submitted = st.hours_sub || st.exp_sub, approved = (!st.hours_sub || st.hours_ok) && (!st.exp_sub || st.exp_ok) && submitted;
   let action;
   if (st.paid_at) action = `<div class="paybox paid"><div><div class="l">Paid ${vw} ${via}</div><div class="n">${money(st.paid_amount)}</div><div class="hint">${esc(when(st.paid_at))}</div></div><button class="link" data-act="unpay" data-u="${esc(id)}">Undo</button></div>`;
-  else if (!submitted) action = xo && !d.expenses.length ? '' : `<p class="hint">${esc(u.name.split(' ')[0])} hasn’t submitted this week yet. This is what’s logged so far.</p>`;
+  else if (!submitted) action = xo && !d.expenses.length ? '' : xo ? `<p class="hint">${esc(u.name.split(' ')[0])} hasn’t submitted this week yet. This is what’s logged so far.</p>` : `<p class="hint">${esc(u.name.split(' ')[0])} hasn’t submitted this week yet.</p>` + fillIn(d, id);
   else if (!approved) action = `<div class="actions"><button class="btn big wide" data-act="approveall" data-u="${esc(id)}">Approve the week</button><button class="btn gray" data-act="returnall" data-u="${esc(id)}">Send back for changes</button></div>`;
   else action = `<div class="actions"><span class="chip ok">Approved</span><button class="btn big wide" data-act="paysheet" ${owed ? '' : 'disabled'}>Pay ${money(owed)} ${vw} ${via}</button></div>`;
   sheet(`<h3>${esc(u.name)}</h3><p class="lede">Week of ${weekLabel(S.week)}</p>
@@ -1675,6 +1701,16 @@ const A = {
   delexp: async (b) => { await api('expenses/' + encodeURIComponent(b.dataset.id), 'DELETE'); closeSheet(); toast('Expense removed'); refresh(); },
   _np: null,
   review: (b) => reviewSheet(b.dataset.id).catch((e) => toast(e.message)),
+  pxsubmit: async (b) => {
+    const u = b.dataset.u, d = await api('week?user=' + encodeURIComponent(u) + '&week=' + S.week);
+    if (!wkHrs(d)) return toast('Enter their hours first.');
+    b.disabled = true;
+    try {
+      await api('submit', 'POST', { kind: 'hours', week: S.week, user_id: u, on: 1 });
+      if (d.expenses.length && !d.status.exp_sub) await api('submit', 'POST', { kind: 'exp', week: S.week, user_id: u, on: 1 });
+      toast('Submitted'); reviewSheet(u);
+    } catch (e) { b.disabled = false; toast(e.message); }
+  },
   chase: (b) => { S.week = mondayOf(b.dataset.date); go(S.tab, true).then(() => reviewSheet(b.dataset.id)).catch((e) => toast(e.message)); },
   rev: async (b) => { await api('review', 'POST', { user_id: b.dataset.u, week: S.week, kind: b.dataset.k, action: b.dataset.a }); await reviewSheet(b.dataset.u); toast(b.dataset.a === 'approve' ? 'Done' : b.dataset.a === 'return' ? 'Sent back so they can make changes' : 'Undone'); },
   addtodo: async () => { if (!S.data.users) S.data.users = (await api('users')).users; todoForm(); },
