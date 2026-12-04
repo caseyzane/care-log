@@ -1593,6 +1593,8 @@ async function reviewSheet(id) {
 const hrsCls = (d, x) => (!x.hrs ? 'hs-miss' : (x.date < S.week ? d.psub : d.status.hours_sub) ? 'hs-ok' : 'hs-wait');
 const periodLabel = (w) => `Fri ${short(addDays(w, -3))}, 12 PM – Fri ${short(addDays(w, 4))}, 12 PM`;
 const periodDays = (d) => ((d.bill && d.bill.period) || Array.from({ length: 7 }, (_, i) => addDays(S.week, i)).map((date) => ({ date, hrs: d.days[date] || 0 }))).filter((x) => x.date <= today() && (x.hrs || (d.pshifts || []).some((s) => s.date === x.date))); // only past days that matter for this pay period
+// hours the aide already logged: greyed out, with Edit to change them anyway
+const pxVal = (h) => (h ? `<div class="pxval"><span>${fmtH(h)}</span><button type="button" class="btn gray" data-act="pxedit">Edit</button></div>` : '');
 // Josh or Casey filling in and submitting a week for an aide who forgot
 function fillIn(d, id) {
   const st = d.status, u = d.user;
@@ -1603,12 +1605,12 @@ function fillIn(d, id) {
   const dates = [...new Set([...wsh.map((x) => x.date), ...Object.keys(d.pdays || {}).filter((x) => x > addDays(S.week, -3)), ...Object.keys(d.days).filter((x) => x < addDays(S.week, 4))])].filter((x) => x <= today()).sort(); // no future days
   const rows = dates.map((day) => {
     const sh = wsh.filter((x) => x.date === day), planned = sh.reduce((a, x) => a + (mm(x.t_out) - mm(x.t_in) + (over(x) ? 1440 : 0)) / 60, 0);
-    return `<div class="item"><div class="main"><div class="t">${dayName(day)}, ${short(day)}</div><div class="s">${sh.length ? sh.map((x) => esc(t12(x.t_in)) + '–' + esc(t12(x.t_out) + nextTag(x))).join(', ') : 'Not scheduled'}</div></div><label class="hrs hsel"><select data-pxhrs="${day}" data-u="${esc(id)}" aria-label="Hours for ${esc(dayName(day))}">${hrsOpts(hrsOn(day), planned, 24)}</select></label></div>`;
+    return `<div class="item${hrsOn(day) ? ' pxlock' : ''}"><div class="main"><div class="t">${dayName(day)}, ${short(day)}</div><div class="s">${sh.length ? sh.map((x) => esc(t12(x.t_in)) + '–' + esc(t12(x.t_out) + nextTag(x))).join(', ') : 'Not scheduled'}</div></div>${pxVal(hrsOn(day))}<label class="hrs hsel"><select data-pxhrs="${day}" data-u="${esc(id)}" aria-label="Hours for ${esc(dayName(day))}">${hrsOpts(hrsOn(day), planned, 24)}</select></label></div>`;
   }).join('');
   const mv = Number(d.mgmt) || 0;
-  const adm = u.mgmt ? `<div class="item"><div class="main"><div class="t">Admin hours</div><div class="s">Managing and coordinating this week</div></div><label class="hrs hsel"><select data-pxhrs="mgmt" data-u="${esc(id)}" aria-label="Admin hours this week"><option value="0"${mv ? '' : ' selected'}>0 hrs</option>${Array.from({ length: 28 }, (_, i) => (i + 1) / 2).map((h) => `<option value="${h}"${h === mv ? ' selected' : ''}>${h} hrs</option>`).join('')}</select></label></div>` : '';
+  const adm = u.mgmt ? `<div class="item${mv ? ' pxlock' : ''}"><div class="main"><div class="t">Admin hours</div><div class="s">Managing and coordinating this week</div></div>${pxVal(mv)}<label class="hrs hsel"><select data-pxhrs="mgmt" data-u="${esc(id)}" aria-label="Admin hours this week"><option value="0"${mv ? '' : ' selected'}>0 hrs</option>${Array.from({ length: 28 }, (_, i) => (i + 1) / 2).map((h) => `<option value="${h}"${h === mv ? ' selected' : ''}>${h} hrs</option>`).join('')}</select></label></div>` : '';
   if (!rows && !adm) return '';
-  return `<h4>Fill in for ${first}</h4><p class="pxwarn">⚠ ${first} hasn’t submitted this week. Hours in yellow are entered but not submitted yet.</p><p class="hint">If ${first} forgot, enter the hours here and submit the week for them. Each change saves right away.</p><div class="card list pxcard">${rows}${adm}</div>
+  return `<h4>Fill in for ${first}</h4><p class="pxwarn">⚠ ${first} hasn’t submitted this week.</p><p class="hint">Greyed-out days are hours ${first} already logged; tap Edit to change one. Fill in the red days, then submit the week. Each change saves right away.</p><div class="card list pxcard">${rows}${adm}</div>
   <div class="actions"><button class="btn big wide" data-act="pxsubmit" data-u="${esc(id)}">Submit ${first}’s week</button></div>`;
 }
 async function simpleReview(id) {
@@ -1715,6 +1717,7 @@ const A = {
   delexp: async (b) => { await api('expenses/' + encodeURIComponent(b.dataset.id), 'DELETE'); closeSheet(); toast('Expense removed'); refresh(); },
   _np: null,
   review: (b) => reviewSheet(b.dataset.id).catch((e) => toast(e.message)),
+  pxedit: (b) => { const r = b.closest('.item'); r.classList.remove('pxlock'); r.querySelector('select')?.focus(); },
   pxsubmit: async (b) => {
     const u = b.dataset.u, d = await api('week?user=' + encodeURIComponent(u) + '&week=' + S.week);
     if (!wkHrs(d)) return toast('Enter their hours first.');
