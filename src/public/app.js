@@ -1661,7 +1661,7 @@ async function simpleReview(id) {
   ${action}`, { wide: true, onClose: refresh });
 }
 // Josh pays from Chase: copy the amount, then open the Chase app (Zelle lives inside it; no app can pre-fill a Zelle payment)
-const chaseBtn = (amt) => `<div class="actions"><button class="btn big wide" data-act="chasepay" data-amt="${amt.toFixed(2)}">Copy ${money(amt)} for Zelle</button><span class="hint">Then open the Chase app, tap Pay &amp; transfer → Send | Zelle®, pick the person and paste the amount.</span></div>`;
+const chaseBtn = (amt) => `<div class="actions"><button class="btn big wide" data-act="chasepay" data-amt="${amt.toFixed(2)}">Copy ${money(amt)} and open Chase</button><span class="hint">In Chase, tap Pay &amp; transfer → Send | Zelle®, pick the person and paste the amount. (Opens Chase through the “Pay with Chase” shortcut on this iPhone.)</span></div>`;
 function paySheet() {
   const p = S.data.pay, memo = `Lisina care, ${weekLabel(S.week)}`;
   const row = (label, value, copy) => `<div class="item"><div class="main"><div class="s">${label}</div><div class="t">${esc(value)}</div></div>${copy ? `<button class="btn gray" data-act="copy" data-text="${esc(copy)}">Copy</button>` : ''}</div>`;
@@ -1860,7 +1860,8 @@ const A = {
   deactivate: async (b) => { await api('users/' + encodeURIComponent(b.dataset.id), 'PATCH', { active: false }); closeSheet(); toast('Access removed. Their past records are kept.'); refresh(); },
   reactivate: async (b) => { await api('users/' + encodeURIComponent(b.dataset.id), 'PATCH', { active: true }); closeSheet(); toast('Access restored'); refresh(); },
   chasepay: async (b) => {
-    try { await navigator.clipboard.writeText(b.dataset.amt); toast('Copied ' + b.dataset.amt + '. Now open Chase → Pay & transfer → Zelle.'); } catch (e) { toast('Couldn’t copy. The amount is ' + b.dataset.amt); }
+    try { await navigator.clipboard.writeText(b.dataset.amt); toast('Copied ' + b.dataset.amt + '. Opening Chase…'); } catch (e) { toast('Couldn’t copy. The amount is ' + b.dataset.amt); }
+    location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent('Pay with Chase'); // Josh's one-time iPhone shortcut: Open App → Chase
   },
   copy: async (b) => { try { await navigator.clipboard.writeText(b.dataset.text); toast('Copied'); } catch (e) { toast('Couldn’t copy. Select the text and copy it instead.'); } },
 };
