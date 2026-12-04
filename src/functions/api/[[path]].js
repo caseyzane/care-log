@@ -207,7 +207,11 @@ async function billOf(db, u, w) { // what Josh pays this Friday: rolled over fro
   const cur = await weekSplit(db, u, w), prev = await weekSplit(db, u, addDays(w, -7)), rate = (u.rate_cents || 0) / 100, r = (n) => Math.round(n * 100) / 100;
   const inHrs = prev.outHrs, inExp = prev.outCents / 100, ownExp = cur.ownCents / 100;
   const shiftHrs = r(inHrs + cur.ownHrs), hours = r(shiftHrs + cur.mgmt), expenses = r(inExp + ownExp);
-  return { hours, shiftHrs, mgmt: cur.mgmt, expenses, wages: r(hours * rate), owed: r(hours * rate + expenses),
+  // the timecard for this pay period, day by day: last Friday after 12 PM, Saturday, Sunday, then Monday to this Friday before 12 PM
+  const pd = await all(db.prepare('SELECT date, hrs FROM hours WHERE user_id = ? AND date >= ? AND date <= ?').bind(u.id, addDays(w, -3), addDays(w, 4)));
+  const hOf = (d) => (pd.find((x) => x.date === d) || {}).hrs || 0;
+  const period = [{ date: addDays(w, -3), hrs: prev.friPm, part: 'pm' }, ...[-2, -1, 0, 1, 2, 3].map((i) => ({ date: addDays(w, i), hrs: r(hOf(addDays(w, i))) })), { date: addDays(w, 4), hrs: cur.friAm, part: 'am' }];
+  return { period, hours, shiftHrs, mgmt: cur.mgmt, expenses, wages: r(hours * rate), owed: r(hours * rate + expenses),
     inHrs, inExp, inWages: r(inHrs * rate), ownHrs: cur.ownHrs, ownExp, outHrs: cur.outHrs, outExp: cur.outCents / 100, outWages: r(cur.outHrs * rate), friPm: cur.friPm, rate };
 }
 const KIND = { hours: ['hours_sub', 'hours_ok', 'approved'], exp: ['exp_sub', 'exp_ok', 'paid'] };
