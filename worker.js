@@ -364,20 +364,23 @@ async function weeklySummary(env, db, w, origin) {
   await ensureColors(db);
   const workers = await all(db.prepare("SELECT * FROM users u WHERE (u.role IN ('aide', 'helper') OR u.works = 1) AND u.active = 1 ORDER BY u.name"));
   const hours = await all(db.prepare('SELECT * FROM hours WHERE date >= ? AND date <= ? ORDER BY date').bind(w, end));
-  const exps = await all(db.prepare('SELECT * FROM expenses WHERE week = ? ORDER BY date').bind(w));
+  // the pay period this Friday pays: last Friday 12 PM to this Friday 12 PM (expenses: last weekend's plus this week's up to Friday)
+  const exps = (await all(db.prepare('SELECT * FROM expenses WHERE week IN (?, ?) ORDER BY date').bind(addDays(w, -7), w))).filter((e) => (e.week === w ? e.date <= addDays(w, 4) : e.date > addDays(w, -3)));
   const weeks = await all(db.prepare('SELECT * FROM weeks WHERE week = ?').bind(w));
   const day = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
   let th = 0, tw = 0, te = 0, tp = 0;
   const rows = [];
   for (const u of workers) {
     const hs = hours.filter((h) => h.user_id === u.id), ex = exps.filter((e) => e.user_id === u.id), st = weeks.find((x) => x.user_id === u.id) || {};
-    const mg = u.role === 'admin' ? (st.mgmt_hrs || 0) : 0;
-    if (mg) hs.push({ date: '', hrs: mg, admin: true });
-    const h = hs.reduce((a, x) => a + x.hrs, 0), wage = h * (u.rate_cents || 0) / 100, e = ex.reduce((a, x) => a + x.cents, 0) / 100;
+    const bl = await billOf(db, u, w), sk = u.pay_via === 'sidekick';
+    const per = sk ? [] : bl.period.filter((x) => x.hrs).map((x) => ({ date: x.date, hrs: x.hrs, part: x.part }));
+    hs.length = 0; hs.push(...per);
+    if (bl.mgmt) hs.push({ date: '', hrs: bl.mgmt, admin: true });
+    const h = bl.hours, wage = bl.wages, e = bl.expenses;
     if (!h && !e) continue;
     th += h; tw += wage; te += e; if (st.paid_at) tp += (st.paid_cents || 0) / 100;
     const status = st.paid_at ? `Paid ${usd((st.paid_cents || 0) / 100)}` : st.hours_ok ? 'Approved, not paid yet' : st.hours_sub ? 'Submitted, needs approval' : 'Not submitted';
-    rows.push({ name: u.name, h, wage, e, status, color: u.color || '#0071e3', dayList: hs.map((x) => [x.admin ? 'Admin hours' : day(x.date), Math.round(x.hrs * 100) / 100]), exList: ex.map((x) => [x.description || x.category || 'Expense', x.cents / 100]), days: hs.map((x) => `${x.admin ? 'Admin hours' : day(x.date)}: ${Math.round(x.hrs * 100) / 100} hrs`).join(', '), sidekick: u.pay_via === 'sidekick', ex: ex.map((x) => `${x.description} ${usd(x.cents / 100)}`).join(', '), rate: (u.rate_cents || 0) / 100 });
+    rows.push({ name: u.name, h, wage, e, status, color: u.color || '#0071e3', dayList: hs.map((x) => [x.admin ? 'Admin hours' : day(x.date) + (x.part === 'pm' ? ' (after 12 PM)' : x.part === 'am' ? ' (before 12 PM)' : ''), Math.round(x.hrs * 100) / 100]), exList: ex.map((x) => [x.description || x.category || 'Expense', x.cents / 100]), days: hs.map((x) => `${x.admin ? 'Admin hours' : day(x.date)}: ${Math.round(x.hrs * 100) / 100} hrs`).join(', '), sidekick: u.pay_via === 'sidekick', ex: ex.map((x) => `${x.description} ${usd(x.cents / 100)}`).join(', '), rate: (u.rate_cents || 0) / 100 });
   }
   const who = await setting(db, 'title');
   const r2 = (n) => Math.round(n * 100) / 100, hrsTxt = (n) => `${r2(n)} hr${r2(n) === 1 ? '' : 's'}`;
@@ -389,8 +392,8 @@ async function weeklySummary(env, db, w, origin) {
   const badge = (c, n, size = 36) => `<div style="width:${size}px;height:${size}px;border-radius:${size / 2}px;background:${c};color:#fff;font-weight:700;font-size:${Math.round(size * 0.38)}px;line-height:${size}px;text-align:center">${htmlEsc(ini(n))}</div>`;
   const block = (r) => card(`<table style="border-collapse:collapse;width:100%;margin:0 0 8px"><tr>
       <td style="width:46px;vertical-align:middle">${badge(r.color, r.name)}</td>
-      <td style="vertical-align:middle;font-size:18px;font-weight:600">${htmlEsc(r.name)}</td>
-      <td style="vertical-align:middle;text-align:right;white-space:nowrap"><div style="font-size:18px;font-weight:700">${usd(r.wage + r.e)}</div><div style="font-size:12px;${grey}">${r.sidekick ? 'owed · shifts via Sidekick, admin + expenses via Zelle' : 'owed'}</div></td></tr></table>
+      <td style="vertical-align:middle;font-size:18px;font-weight:600">${htmlEsc(r.name)}<div style="font-size:13px;font-weight:500;color:${/^Not/.test(r.status) ? '#b25000' : '#1a7f37'}">${htmlEsc(r.status)}</div></td>
+      <td style="vertical-align:middle;text-align:right;white-space:nowrap"><div style="font-size:18px;font-weight:700">${usd(r.wage + r.e)}</div><div style="font-size:12px;${grey}">${r.sidekick ? 'owed · admin hours via Zelle (shifts paid by Sidekick)' : 'owed'}</div></td></tr></table>
     <table style="border-collapse:collapse;width:100%">
     ${r.h ? rowsH(r.dayList.map(([d, h]) => [d, hrsTxt(h)])) + `<tr><td style="${td};${line};font-weight:600">Hours</td><td style="${tdR};${line};font-weight:600">${hrsTxt(r.h)}${r.rate ? ` × ${usd(r.rate)} = ${usd(r.wage)}` : ''}</td></tr>` : ''}
     ${r.exList.length ? `<tr><td colspan="2" style="${td};padding-top:14px;font-size:13px;font-weight:600;letter-spacing:.03em;${grey}">EXPENSES</td></tr>${rowsH(r.exList.map(([d, c]) => [d, usd(c)]))}<tr><td style="${td};${line};font-weight:600">Expenses</td><td style="${tdR};${line};font-weight:600">${usd(r.e)}</td></tr>` : ''}
@@ -401,16 +404,16 @@ async function weeklySummary(env, db, w, origin) {
     <tr><td style="${td};${line};${grey}">Hours</td><td style="${tdR};${line};${grey}">${hrsTxt(th)}</td></tr>
     ${rowsH([['Wages', usd(tw)], ['Expenses', usd(te)]], grey)}
     <tr><td style="${td};${line};padding-top:10px;font-size:18px;font-weight:700">Total</td><td style="${tdR};${line};padding-top:10px;font-size:22px;font-weight:700;color:#0071e3">${usd(tw + te)}</td></tr></table>`, '#0071e3');
-  const intro = `Week of ${fmtWeek(w)}${who ? ' · ' + who : ''}`;
+  const intro = `Pay period ${day(addDays(w, -3))}, 12 PM – ${day(addDays(w, 4))}, 12 PM${who ? ' · ' + who : ''}`;
   const head = card(`<div style="font-size:24px;font-weight:700;line-height:1.2">Weekly summary</div><div style="margin:4px 0 0;${grey}">${htmlEsc(intro)}</div>${rows.length ? '' : '<p style="margin:10px 0 0">Nobody logged hours or expenses this week.</p>'}`);
   const lines = [];
   const html = head + (rows.length ? rows.map(block).join('') + totals : '');
   // plain-text copy in the same order
   const textLines = [intro, ''];
   for (const r of rows) {
-    textLines.push(r.name.toUpperCase() + (r.sidekick ? ' (shifts through Sidekick, admin hours + expenses with Zelle)' : ''), ...(r.h ? [...r.dayList.map(([d, h]) => `  ${d}: ${hrsTxt(h)}`), `  Hours total: ${hrsTxt(r.h)}${r.rate ? ` × ${usd(r.rate)} = ${usd(r.wage)}` : ''}`] : []));
+    textLines.push(r.name.toUpperCase() + (r.sidekick ? ' (admin hours via Zelle; shifts paid by Sidekick)' : ''), ...(r.h ? [...r.dayList.map(([d, h]) => `  ${d}: ${hrsTxt(h)}`), `  Hours total: ${hrsTxt(r.h)}${r.rate ? ` × ${usd(r.rate)} = ${usd(r.wage)}` : ''}`] : []));
     if (r.exList.length) textLines.push('  Expenses:', ...r.exList.map(([d, c]) => `    ${d}: ${usd(c)}`), `  Expenses total: ${usd(r.e)}`);
-    textLines.push(`  Owed to ${r.name.split(' ')[0]}: ${usd(r.wage + r.e)}`, '');
+    textLines.push(`  Owed to ${r.name.split(' ')[0]}: ${usd(r.wage + r.e)} (${r.status})`, '');
   }
   if (rows.length) textLines.push('EVERYONE', `  Hours: ${hrsTxt(th)}`, `  Wages: ${usd(tw)}`, `  Expenses: ${usd(te)}`, `  Total: ${usd(tw + te)}`);
   const r = await sendEmail(env, db, `Weekly summary ${fmtWeek(w)}: ${usd(tw + te)} for ${r2(th)} hours`, lines, origin + '/#week', 'summary_email', null, html, null, textLines);
