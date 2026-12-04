@@ -1658,6 +1658,8 @@ async function simpleReview(id) {
   ${(xo ? expRows : dayRows || expRows) ? `<div class="card list">${xo ? '' : dayRows}${expRows}</div>` : `<p class="hint">${xo ? 'No expenses this week.' : 'Nothing logged this week.'}</p>`}${expRows ? '<p class="hint">Tap a receipt to see it full size.</p>' : ''}
   ${action}`, { wide: true, onClose: refresh });
 }
+// Josh pays from Chase: copy the amount, then open the Chase app (Zelle lives inside it; no app can pre-fill a Zelle payment)
+const chaseBtn = (amt) => `<div class="actions"><button class="btn big wide" data-act="chasepay" data-amt="${amt.toFixed(2)}">Copy ${money(amt)} and open Chase</button><span class="hint">In Chase, tap Pay &amp; transfer → Send | Zelle®, pick the person and paste the amount.</span></div>`;
 function paySheet() {
   const p = S.data.pay, memo = `Lisina care, ${weekLabel(S.week)}`;
   const row = (label, value, copy) => `<div class="item"><div class="main"><div class="s">${label}</div><div class="t">${esc(value)}</div></div>${copy ? `<button class="btn gray" data-act="copy" data-text="${esc(copy)}">Copy</button>` : ''}</div>`;
@@ -1665,11 +1667,12 @@ function paySheet() {
     const first = esc(p.name.split(' ')[0]), sp = splitPay(p.hours - p.mgmt, p.mgmt, p.rate, p.expenses);
     return sheet(`<h3>Pay ${first}</h3><p class="lede">${first}’s pay is split in two. Send each part, then come back and tap Mark as paid.</p>
   <h4>1. Shift hours through Sidekick</h4><div class="card list">${sp.sk ? row(`Shift hours (${fmtH(p.hours - p.mgmt)} at ${money(p.rate)}/hr)`, money(sp.sk), sp.sk.toFixed(2)) : `<div class="item"><div class="main"><div class="t">No shift hours this week</div><div class="s">Nothing to send through Sidekick.</div></div></div>`}</div>
-  <h4>2. Admin hours${p.expenses ? ' and expenses' : ''} with Zelle</h4><div class="card list">${sp.zl ? (p.zelle ? row('Send to', p.zelle, p.zelle) : `<div class="item"><div class="main"><div class="s">Send to</div><div class="t warn">No Zelle info yet</div><div class="s">Add ${first}’s Zelle phone or email on the Team tab.</div></div></div>`) + row(`Amount (${p.mgmt ? fmtH(p.mgmt) + ' admin' : 'no admin hours'}${p.expenses ? ' + ' + money(p.expenses) + ' expenses' : ''})`, money(sp.zl), sp.zl.toFixed(2)) + row('Memo', memo, memo) : `<div class="item"><div class="main"><div class="t">No admin hours this week</div><div class="s">Nothing to send with Zelle.</div></div></div>`}</div>
+  <h4>2. Admin hours${p.expenses ? ' and expenses' : ''} with Zelle</h4>${sp.zl ? chaseBtn(sp.zl) : ''}<div class="card list">${sp.zl ? (p.zelle ? row('Send to', p.zelle, p.zelle) : `<div class="item"><div class="main"><div class="s">Send to</div><div class="t warn">No Zelle info yet</div><div class="s">Add ${first}’s Zelle phone or email on the Team tab.</div></div></div>`) + row(`Amount (${p.mgmt ? fmtH(p.mgmt) + ' admin' : 'no admin hours'}${p.expenses ? ' + ' + money(p.expenses) + ' expenses' : ''})`, money(sp.zl), sp.zl.toFixed(2)) + row('Memo', memo, memo) : `<div class="item"><div class="main"><div class="t">No admin hours this week</div><div class="s">Nothing to send with Zelle.</div></div></div>`}</div>
   <p class="hint">Total for the week: ${money(p.owed)}.</p>
   <div class="actions"><button class="btn big wide" data-act="markpaid">I sent both, mark as paid</button></div>`, { onClose: refresh });
   }
   sheet(`<h3>Pay ${esc(p.name.split(' ')[0])} with Zelle</h3><p class="lede">Copy these into Zelle in your bank’s app, send it, then come back and tap Mark as paid.</p>
+  ${chaseBtn(p.owed)}
   <div class="card list">${p.zelle ? row('Send to', p.zelle, p.zelle) : `<div class="item"><div class="main"><div class="s">Send to</div><div class="t warn">No Zelle info yet</div><div class="s">Add ${esc(p.name.split(' ')[0])}’s Zelle phone or email on the Team tab.</div></div></div>`}${row('Amount', money(p.owed), p.owed.toFixed(2))}${row('Memo', memo, memo)}</div>
   <p class="hint">${fmtH(p.hours)} at ${money(p.rate)}/hr = ${money(p.wages)}${p.expenses ? ', plus ' + money(p.expenses) + ' in expenses' : ''}.</p>
   <div class="actions"><button class="btn big wide" data-act="markpaid">I sent it, mark as paid</button></div>`, { onClose: refresh });
@@ -1847,6 +1850,11 @@ const A = {
   edituser: (b) => userForm(findIn(S.data.users, b.dataset.id)),
   deactivate: async (b) => { await api('users/' + encodeURIComponent(b.dataset.id), 'PATCH', { active: false }); closeSheet(); toast('Access removed. Their past records are kept.'); refresh(); },
   reactivate: async (b) => { await api('users/' + encodeURIComponent(b.dataset.id), 'PATCH', { active: true }); closeSheet(); toast('Access restored'); refresh(); },
+  chasepay: async (b) => {
+    try { await navigator.clipboard.writeText(b.dataset.amt); toast('Amount copied. Opening Chase…'); } catch (e) { toast('Couldn’t copy. The amount is ' + b.dataset.amt); }
+    const t0 = Date.now(); location.href = 'chase://';
+    setTimeout(() => { if (!document.hidden && Date.now() - t0 < 2500) toast('Open the Chase app yourself, then Pay & transfer → Zelle. The amount is copied.'); }, 1500);
+  },
   copy: async (b) => { try { await navigator.clipboard.writeText(b.dataset.text); toast('Copied'); } catch (e) { toast('Couldn’t copy. Select the text and copy it instead.'); } },
 };
 document.addEventListener('click', async (e) => {
