@@ -539,13 +539,11 @@ async function missingHours(db, from, to) {
   }
   return out.sort((p, q) => p.date.localeCompare(q.date));
 }
-// Hours to chase on the Overview: only shifts dated in the week being viewed, each shown once its pay period has closed
-// (Monday to Friday before 12 PM: after this Friday 12 PM; Friday after 12 PM to Sunday: after next Friday 12 PM)
+// Hours to chase on the Overview: shifts from Monday to Friday before 12 PM of the week being viewed, once Friday 12 PM has passed
 async function payPeriodMissing(db, w) {
   const now = nyNow(), fri = addDays(w, 4), closed = (f) => now.date > f || (now.date === f && now.min >= 720);
   if (!closed(fri)) return [];
-  const nextOk = closed(addDays(fri, 7));
-  return (await missingHours(db, w, addDays(w, 6))).filter((m) => (m.date < fri || (m.date === fri && m.t_in < '12:00')) || nextOk);
+  return (await missingHours(db, w, fri)).filter((m) => m.date < fri || m.t_in < '12:00'); // Friday afternoon and the weekend belong to next week
 }
 export async function hoursNag(env, db, nowOverride) {
   const now = nowOverride || nyNow(), mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
@@ -879,7 +877,7 @@ async function route(req, db, p, url, env, ctx) {
       const hrs = raw === '' ? 0 : Math.round(Number(raw) * 100) / 100;
       if (!(hrs >= 0 && hrs <= 48)) bad('Hours for one shift must be between 0 and 48.'); // overnight and double shifts are logged on the day they start
       const open = await isOpenWeek(db, uid, monday(b.date));
-      if (open && hrs > 24) bad('Enter up to 24 hours for one day.');
+      if (open && hrs > 24 && hrs > planned + 4) bad('Enter up to 24 hours for one day.');
       if (hrs && !scheduled && !open && uid === me.id) fail(409, 'You can only log hours on days you’re scheduled. Ask Keighly to add the shift.');
       if (hrs && !open && uid === me.id && R === 'aide' && (hrs < planned - 4 || hrs > planned + 4)) bad(`Enter between ${Math.max(0.5, planned - 4)} and ${planned + 4} hours for this shift. For anything else, ask Keighly.`);
       if (!hrs) await db.prepare('DELETE FROM hours WHERE user_id = ? AND date = ?').bind(uid, b.date).run();

@@ -737,7 +737,8 @@ const hm = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m 
 // hours dropdown: half-hour steps up to 48 (overnight and double shifts); the scheduled amount is marked
 const hrsOpts = (v, planned, top) => { const cur = Number(v) || 0; let o = `<option value=""${cur ? '' : ' selected'}>Enter hours</option>`;
   // 4 hours less to 4 hours more than the scheduled shift
-  const lo = top ? 0.5 : planned ? Math.max(0.5, planned - 4) : 0.5, hi = top || (planned ? Math.min(48, planned + 4) : 12);
+  // a scheduled shift always gets 4 hours below to 4 hours above the scheduled length, in half hours (even past 24 for long shifts)
+  const lo = planned ? Math.max(0.5, planned - 4) : 0.5, hi = planned ? Math.min(48, planned + 4) : top || 12;
   for (let h = lo; h <= hi; h += 0.5) o += `<option value="${h}"${h === cur ? ' selected' : ''}>${h} hrs${h === planned ? (curLang() === 'en' ? ' (scheduled)' : ' ✓') : ''}</option>`;
   if (cur && (cur * 2 !== Math.round(cur * 2) || cur < lo || cur > hi)) o += `<option value="${cur}" selected>${cur} hrs</option>`; return o; };
 const shiftHrs = (s) => (hm(s.t_out) - hm(s.t_in) + (over(s) ? 1440 : 0)) / 60;
@@ -1277,7 +1278,7 @@ async function vWeek() {
 
 // Josh and Casey: scheduled shifts with no hours entered, or hours never submitted, from the last few weeks
 const MISS_TXT = { none: 'No hours entered', unsent: 'Hours entered, not submitted', admin_none: 'Admin hours not entered', admin_unsent: 'Admin hours entered, not submitted' };
-const missCard = (miss) => !miss.length ? '' : `<h2 class="sec">Hours to chase</h2><p class="hint plede">Shifts this week whose hours weren’t entered or submitted by the Friday 12 PM pay deadline. Friday afternoon and weekend shifts show up after next Friday 12 PM, when their pay period closes. Tap one to fill them in and submit. They drop off this list once that’s done.</p><div class="card list misscard">${miss.map((m) => `<button class="item" data-act="chase" data-id="${esc(m.user_id)}" data-date="${m.date}"><span class="avatar" style="background:${colorOf(m.user_id)}">${esc(initials(m.name))}</span><div class="main"><div class="t">${esc(m.name)}</div><div class="s">${m.admin ? 'Admin hours · week of ' + esc(weekLabel(m.date)) : `${esc(dayName(m.date))}, ${esc(short(m.date))} · ${esc(t12(m.t_in))}–${esc(t12(m.t_out) + nextTag(m))}`}</div><div class="chips left"><span class="chip miss">⚠ ${MISS_TXT[m.flag]}</span></div></div>${I.chev}</button>`).join('')}</div>`;
+const missCard = (miss) => !miss.length ? '' : `<h2 class="sec">Hours to chase</h2><p class="hint plede">Shifts from Monday to Friday 12 PM whose hours weren’t entered or submitted by the Friday 12 PM pay deadline. Tap one to fill them in and submit. They drop off this list once that’s done.</p><div class="card list misscard">${miss.map((m) => `<button class="item" data-act="chase" data-id="${esc(m.user_id)}" data-date="${m.date}"><span class="avatar" style="background:${colorOf(m.user_id)}">${esc(initials(m.name))}</span><div class="main"><div class="t">${esc(m.name)}</div><div class="s">${m.admin ? 'Admin hours · week of ' + esc(weekLabel(m.date)) : `${esc(dayName(m.date))}, ${esc(short(m.date))} · ${esc(t12(m.t_in))}–${esc(t12(m.t_out) + nextTag(m))}`}</div><div class="chips left"><span class="chip miss">⚠ ${MISS_TXT[m.flag]}</span></div></div>${I.chev}</button>`).join('')}</div>`;
 const missLine = (x) => x.flag ? `<p class="missline">⚠ ${MISS_TXT[x.flag]} for this shift.</p>` : '';
 
 const visitBtns = () => (viewOnly() ? '' : `<div class="row-btns gbtns"><button class="btn" data-act="addvisit" data-name="Ken">Ken’s coming</button><button class="btn" data-act="addvisit" data-name="Eva">Eva’s coming</button><button class="btn gray" data-act="addevent">Add appointment</button></div>`);
@@ -1589,9 +1590,12 @@ function fillIn(d, id) {
   const st = d.status, u = d.user;
   if (st.hours_sub || st.paid_at || expOnly(u)) return '';
   const first = esc(u.name.split(' ')[0]), mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
-  const dates = [...new Set([...(d.shifts || []).map((x) => x.date), ...Object.keys(d.days)])].sort();
+  // this pay week: Monday to Friday before 12 PM (Friday afternoon and the weekend are paid next week)
+  const fri = addDays(S.week, 4), inWeek = (x) => x.date < fri || (x.date === fri && x.t_in < '12:00');
+  const wsh = (d.shifts || []).filter(inWeek);
+  const dates = [...new Set([...wsh.map((x) => x.date), ...Object.keys(d.days).filter((x) => x < fri)])].sort();
   const rows = dates.map((day) => {
-    const sh = (d.shifts || []).filter((x) => x.date === day), planned = sh.reduce((a, x) => a + (mm(x.t_out) - mm(x.t_in) + (over(x) ? 1440 : 0)) / 60, 0);
+    const sh = wsh.filter((x) => x.date === day), planned = sh.reduce((a, x) => a + (mm(x.t_out) - mm(x.t_in) + (over(x) ? 1440 : 0)) / 60, 0);
     return `<div class="item"><div class="main"><div class="t">${dayName(day)}, ${short(day)}</div><div class="s">${sh.length ? sh.map((x) => esc(t12(x.t_in)) + '–' + esc(t12(x.t_out) + nextTag(x))).join(', ') : 'Not scheduled'}</div></div><label class="hrs hsel"><select data-pxhrs="${day}" data-u="${esc(id)}" aria-label="Hours for ${esc(dayName(day))}">${hrsOpts(d.days[day], planned, 24)}</select></label></div>`;
   }).join('');
   const mv = Number(d.mgmt) || 0;
