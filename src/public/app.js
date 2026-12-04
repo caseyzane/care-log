@@ -1240,14 +1240,14 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', async (e) => {
   const px = e.target.dataset?.pxhrs; if (!px) return;
   const u = e.target.dataset.u, v = e.target.value;
-  S.pxSave = (async () => {
+  const p = (async () => {
     try {
       if (px === 'mgmt') await api('mgmt', 'PUT', { user_id: u, week: S.week, hrs: Number(v) || 0 });
       else await api('hours', 'PUT', { user_id: u, date: px, hrs: v });
       toast('Saved');
     } catch (err) { toast(err.message); }
   })();
-  await S.pxSave;
+  (S.pxSaves = S.pxSaves || new Set()).add(p); await p; S.pxSaves.delete(p);
 });
 document.addEventListener('change', (e) => {
   if (e.target.dataset?.pl === undefined) return;
@@ -1743,7 +1743,14 @@ const A = {
   delexp: async (b) => { await api('expenses/' + encodeURIComponent(b.dataset.id), 'DELETE'); closeSheet(); toast('Expense removed'); refresh(); },
   _np: null,
   review: (b) => reviewSheet(b.dataset.id).catch((e) => toast(e.message)),
-  pxok: async (b) => { b.disabled = true; await (S.pxSave || Promise.resolve()); reviewSheet(b.dataset.u).catch((e) => toast(e.message)); },
+  pxok: async (b) => { // ✓ saves every day being edited (not just this one), then greys them all out
+    b.disabled = true; const u = b.dataset.u;
+    await Promise.all([...(S.pxSaves || [])]);
+    const sels = [...(b.closest('.pxcard') || document).querySelectorAll('.item:not(.pxlock) select[data-pxhrs]')].filter((s) => s.value !== '' && s.value !== '0');
+    try { await Promise.all(sels.map((s) => (s.dataset.pxhrs === 'mgmt' ? api('mgmt', 'PUT', { user_id: u, week: S.week, hrs: Number(s.value) || 0 }) : api('hours', 'PUT', { user_id: u, date: s.dataset.pxhrs, hrs: s.value })))); if (sels.length > 1) toast(`Saved ${sels.length} days`); }
+    catch (e) { toast(e.message); }
+    reviewSheet(u).catch((e) => toast(e.message));
+  },
   pxedit: (b) => { const r = b.closest('.item'); r.classList.remove('pxlock'); r.querySelector('select')?.focus(); },
   pxsubmit: async (b) => {
     const u = b.dataset.u, d = await api('week?user=' + encodeURIComponent(u) + '&week=' + S.week);
