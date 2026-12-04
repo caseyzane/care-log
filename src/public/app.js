@@ -1584,19 +1584,18 @@ async function reviewSheet(id) {
 }
 // the pay period a week's Friday pays: last Friday 12 PM to this Friday 12 PM
 const periodLabel = (w) => `Fri ${short(addDays(w, -3))}, 12 PM – Fri ${short(addDays(w, 4))}, 12 PM`;
-const periodDays = (d) => (d.bill && d.bill.period) || Array.from({ length: 7 }, (_, i) => addDays(S.week, i)).map((date) => ({ date, hrs: d.days[date] || 0 }));
+const periodDays = (d) => ((d.bill && d.bill.period) || Array.from({ length: 7 }, (_, i) => addDays(S.week, i)).map((date) => ({ date, hrs: d.days[date] || 0 }))).filter((x) => x.date <= today() && (x.hrs || (d.pshifts || []).some((s) => s.date === x.date))); // only past days that matter for this pay period
 // Josh or Casey filling in and submitting a week for an aide who forgot
 function fillIn(d, id) {
   const st = d.status, u = d.user;
   if (st.hours_sub || st.paid_at || expOnly(u)) return '';
   const first = esc(u.name.split(' ')[0]), mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
-  // this pay week: Monday to Friday before 12 PM (Friday afternoon and the weekend are paid next week)
-  const fri = addDays(S.week, 4), inWeek = (x) => x.date < fri || (x.date === fri && x.t_in < '12:00');
-  const wsh = (d.shifts || []).filter(inWeek);
-  const dates = [...new Set([...wsh.map((x) => x.date), ...Object.keys(d.days).filter((x) => x < fri)])].sort();
+  // this pay period: last Friday after 12 PM, the weekend, then Monday to this Friday before 12 PM
+  const wsh = d.pshifts || [], hrsOn = (day) => (day < S.week ? (d.pdays || {})[day] : d.days[day]);
+  const dates = [...new Set([...wsh.map((x) => x.date), ...Object.keys(d.pdays || {}).filter((x) => x > addDays(S.week, -3)), ...Object.keys(d.days).filter((x) => x < addDays(S.week, 4))])].filter((x) => x <= today()).sort(); // no future days
   const rows = dates.map((day) => {
     const sh = wsh.filter((x) => x.date === day), planned = sh.reduce((a, x) => a + (mm(x.t_out) - mm(x.t_in) + (over(x) ? 1440 : 0)) / 60, 0);
-    return `<div class="item"><div class="main"><div class="t">${dayName(day)}, ${short(day)}</div><div class="s">${sh.length ? sh.map((x) => esc(t12(x.t_in)) + '–' + esc(t12(x.t_out) + nextTag(x))).join(', ') : 'Not scheduled'}</div></div><label class="hrs hsel"><select data-pxhrs="${day}" data-u="${esc(id)}" aria-label="Hours for ${esc(dayName(day))}">${hrsOpts(d.days[day], planned, 24)}</select></label></div>`;
+    return `<div class="item"><div class="main"><div class="t">${dayName(day)}, ${short(day)}</div><div class="s">${sh.length ? sh.map((x) => esc(t12(x.t_in)) + '–' + esc(t12(x.t_out) + nextTag(x))).join(', ') : 'Not scheduled'}</div></div><label class="hrs hsel"><select data-pxhrs="${day}" data-u="${esc(id)}" aria-label="Hours for ${esc(dayName(day))}">${hrsOpts(hrsOn(day), planned, 24)}</select></label></div>`;
   }).join('');
   const mv = Number(d.mgmt) || 0;
   const adm = u.mgmt ? `<div class="item"><div class="main"><div class="t">Admin hours</div><div class="s">Managing and coordinating this week</div></div><label class="hrs hsel"><select data-pxhrs="mgmt" data-u="${esc(id)}" aria-label="Admin hours this week"><option value="0"${mv ? '' : ' selected'}>0 hrs</option>${Array.from({ length: 28 }, (_, i) => (i + 1) / 2).map((h) => `<option value="${h}"${h === mv ? ' selected' : ''}>${h} hrs</option>`).join('')}</select></label></div>` : '';

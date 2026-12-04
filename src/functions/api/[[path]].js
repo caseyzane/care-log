@@ -861,10 +861,14 @@ async function route(req, db, p, url, env, ctx) {
       const expenses = (await all(db.prepare('SELECT e.*, (r.expense_id IS NOT NULL) AS has_receipt FROM expenses e LEFT JOIN receipts r ON r.expense_id = e.id WHERE e.user_id = ? AND e.week = ? ORDER BY e.date').bind(uid, w)))
         .map((e) => ({ id: e.id, date: e.date, amount: e.cents / 100, category: e.category, description: e.description, receipt: !!e.has_receipt }));
       const shifts = await all(db.prepare('SELECT * FROM shifts WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date, t_in').bind(uid, w, addDays(w, 6)));
+      // the pay period this Friday pays: last Friday 12 PM to this Friday 12 PM (for the timecard and filling in for someone)
+      const pshifts = (await all(db.prepare('SELECT * FROM shifts WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date, t_in').bind(uid, addDays(w, -3), addDays(w, 4))))
+        .filter((x) => (x.date === addDays(w, -3) ? x.t_in >= '12:00' : x.date === addDays(w, 4) ? x.t_in < '12:00' : true));
+      const pdays = {}; for (const x of await all(db.prepare('SELECT date, hrs FROM hours WHERE user_id = ? AND date >= ? AND date < ?').bind(uid, addDays(w, -3), w))) pdays[x.date] = x.hrs;
       const s = await weekStatus(db, uid, w);
       const open = await isOpenWeek(db, uid, w);
       const bill = uid === me.id && me.id === 'preview-helper' ? null : await billOf(db, u, w);
-      return json({ week: w, user: see(u), days, mgmt: u.role === 'admin' ? (s.mgmt_hrs || 0) : 0, bill, expenses, shifts, open, status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } });
+      return json({ week: w, user: see(u), days, pshifts, pdays, mgmt: u.role === 'admin' ? (s.mgmt_hrs || 0) : 0, bill, expenses, shifts, open, status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } });
     }
     case 'PUT hours': {
       const uid = who(b.user_id);
