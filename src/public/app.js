@@ -21,7 +21,7 @@ const t12 = (t) => { if (!/^\d{2}:\d{2}$/.test(t || '')) return ''; let [h, m] =
 const sumHours = (days) => Object.values(days || {}).reduce((a, h) => a + (Number(h) || 0), 0);
 // a week's hours including Keighly's admin hours (a weekly number, not tied to a day)
 const wkHrs = (d) => sumHours(d.days) + (Number(d.mgmt) || 0);
-const viaLabel = (u) => (u && u.payVia === 'sidekick' ? 'Sidekick + Zelle' : 'Zelle');
+const viaLabel = () => 'Zelle'; // everyone Josh pays is paid with Zelle (Keighly's shifts are paid by Sidekick, not Josh)
 // pay periods: Friday's pay covers last week's Friday 12 PM to this Friday 12 PM; Friday after noon, Saturday and Sunday roll over
 const LATE = (w, day) => day >= addDays(w, 4); // Friday to Sunday stay open after the week is submitted
 const billParts = (b) => [b.inHrs || b.inExp ? `${b.inHrs ? fmtH(b.inHrs) : ''}${b.inHrs && b.inExp ? ' + ' : ''}${b.inExp ? money(b.inExp) + ' expenses' : ''} carried over from last week` : '',
@@ -1025,7 +1025,7 @@ async function vHours(part) {
   }).join('');
   const rate = d.user.rate;
   let action;
-  if (st.paid_at) action = `<span class="chip ok">Paid ${money(st.paid_amount)}</span><span class="hint">${d.user.payVia === 'sidekick' ? 'Paid through Sidekick and Zelle' : 'Sent with Zelle'} ${esc(when(st.paid_at))}.</span>`;
+  if (st.paid_at) action = `<span class="chip ok">Paid ${money(st.paid_amount)}</span><span class="hint">Sent with Zelle ${esc(when(st.paid_at))}.</span>`;
   else if (st.hours_ok) action = `<span class="chip ok">Approved</span><span class="hint">The family approved this week.</span>`;
   else if (locked) action = `<span class="chip wait">Submitted</span><span class="hint">Sent ${esc(when(st.hours_sub))}.</span><button class="btn gray" data-act="editweek">Edit</button>`;
   else if (sd.length || mg) action = part ? '' : `<button class="btn big" data-act="submit" data-k="hours" id="subhrs" ${total ? '' : 'disabled'}>Submit hours</button><span class="hint">Your hours save as you type. Submit once at the end of the week.</span>`;
@@ -1282,7 +1282,7 @@ async function vWeek() {
       <div class="main"><div class="t">${esc(a.name)}</div><div class="s">${a.expenses ? money(a.expenses) + ' expenses' : 'No expenses this week'}</div>
       <div class="chips left">${S.me.canPay ? (s.paid_at ? `<span class="chip ok">Paid ${money(s.paid_amount)}</span>` : (a.expenses ? `<span class="chip owe">Owed ${money(a.expenses)}</span>` : '')) : ''}${a.expenseCount || s.exp_sub ? chip(s.exp_sub, s.exp_ok, 'Reimbursed', 'Expenses') : ''}</div></div>${I.chev}</button>`;
     return `<button class="item" data-act="review" data-id="${esc(a.id)}"><span class="avatar" style="background:${colorOf(a.id)}">${esc(initials(a.name))}</span>
-      <div class="main"><div class="t">${esc(a.name)}</div><div class="s">${fmtH(h)}${a.mgmtHrs ? ' (' + fmtH(a.mgmtHrs) + ' admin)' : ''}${bl.inHrs ? ' · +' + fmtH(bl.inHrs) + ' from last week' : ''}${bl.outHrs ? ' · ' + fmtH(bl.outHrs) + ' to next week' : ''}${a.payVia === 'sidekick' ? ' · <b>shifts via Sidekick, admin via Zelle</b>' : ''}</div>
+      <div class="main"><div class="t">${esc(a.name)}</div><div class="s">${fmtH(h)}${a.mgmtHrs ? ' (' + fmtH(a.mgmtHrs) + ' admin)' : ''}${bl.inHrs ? ' · +' + fmtH(bl.inHrs) + ' from last week' : ''}${bl.outHrs ? ' · ' + fmtH(bl.outHrs) + ' to next week' : ''}${a.payVia === 'sidekick' ? ' · admin hours via Zelle' : ''}</div>
       <div class="chips left">${S.me.canPay ? (s.paid_at ? `<span class="chip ok">Paid ${money(s.paid_amount)}</span>` : (bl.owed ? `<span class="chip owe">Owed ${money(bl.owed)} Friday</span>` : '')) : ''}${a.role === 'admin' ? hrsChip(s, a.mgmtHrs, 'Admin hours', false, a.subBy) : hrsChip(s, h, 'Hours', !!missChip(a.id), a.subBy)}${missChip(a.id)}${a.expenseCount || s.exp_sub ? chip(s.exp_sub, s.exp_ok, 'Reimbursed', 'Expenses') : ''}</div>${a.role === 'admin' ? okChip(s, a.mgmtHrs, 'Admin hours') : okChip(s, h, 'Hours')}${(a.enteredBy || []).length ? `<div class="chips left okline"><span class="chip by">✎ Some hours entered by ${esc(a.enteredBy.join(' and '))}</span></div>` : ''}</div>${I.chev}</button>`;
   }).join('');
   return hero(S.me.role === 'payer' ? 'Overview.' : 'This week.', S.me.role === 'payer' ? 'What each worker is owed this week. Tap a name to approve and pay.' : 'Hours, wages and expenses for each worker. Tap a name to review and approve.', `<div class="row-btns"><button class="btn gray" data-act="summary">Email this week</button><button class="btn gray" data-act="yearly">Year-end summary</button></div>`) + weekNav() +
@@ -1595,7 +1595,7 @@ async function reviewSheet(id) {
   S.data.pay = { id, name: u.name, zelle: u.zelle, owed, hours: bl.hours, wages: bl.wages, expenses: bl.expenses, rate: u.rate, via: u.payVia, mgmt: bl.mgmt };
   const pay = !S.me.canPay ? '' : st.paid_at
     ? `<div class="paybox paid"><div><div class="l">Paid ${via === 'Zelle' ? 'with Zelle' : 'through Sidekick + Zelle'}</div><div class="n">${money(st.paid_amount)}</div><div class="hint">${esc(when(st.paid_at))}${st.paid_by ? ' by ' + esc(st.paid_by.split(' ')[0]) : ''}</div></div><button class="link" data-act="unpay" data-u="${esc(id)}">Undo</button></div>`
-    : `<div class="paybox"><div><div class="l">Owed this Friday</div><div class="n">${money(owed)}</div><div class="hint">${esc(billParts(bl))}${!st.hours_sub ? ' · not submitted yet' : ''}</div>${bl.outHrs || bl.outExp ? `<div class="hint">Next week: ${fmtH(bl.outHrs)}${bl.outExp ? ' + ' + money(bl.outExp) + ' expenses' : ''} (${money(bl.outWages + bl.outExp)}) from Friday after 12 PM to Sunday</div>` : ''}${u.payVia === 'sidekick' ? splitHint({ ...splitPay(bl.shiftHrs, bl.mgmt, u.rate, bl.expenses), exp: bl.expenses }) : ''}</div><button class="btn" data-act="paysheet" ${owed ? '' : 'disabled'}>Pay ${via === 'Zelle' ? 'with Zelle' : 'Sidekick + Zelle'}</button></div>`;
+    : `<div class="paybox"><div><div class="l">Owed this Friday</div><div class="n">${money(owed)}</div><div class="hint">${esc(billParts(bl))}${!st.hours_sub ? ' · not submitted yet' : ''}</div>${bl.outHrs || bl.outExp ? `<div class="hint">Next week: ${fmtH(bl.outHrs)}${bl.outExp ? ' + ' + money(bl.outExp) + ' expenses' : ''} (${money(bl.outWages + bl.outExp)}) from Friday after 12 PM to Sunday</div>` : ''}</div><button class="btn" data-act="paysheet" ${owed ? '' : 'disabled'}>Pay ${via === 'Zelle' ? 'with Zelle' : 'Sidekick + Zelle'}</button></div>`;
   if (expOnly(u)) return sheet(`<h3>${esc(u.name)}</h3><p class="lede">Week of ${weekLabel(S.week)}</p>${pay.replace(/<div class="hint">[^<]*<\/div>/, '')}
   <h4>Expenses</h4>${ex ? `<p class="hint">Tap a receipt to open it full size.</p><table class="table">${ex}<tr><td></td><td><b>Total</b></td><td class="r"><b>${money(extot)}</b></td></tr></table>` : '<p class="hint">No expenses this week.</p>'}<div class="actions">${eAct}</div>`, { wide: true, onClose: refresh });
   sheet(`<h3>${esc(u.name)}</h3><p class="lede">Week of ${weekLabel(S.week)}</p>${pay}
@@ -1653,17 +1653,17 @@ async function simpleReview(id) {
   else action = `<div class="actions"><span class="chip ok">Approved</span><button class="btn big wide" data-act="paysheet" ${owed ? '' : 'disabled'}>Pay ${money(owed)} ${vw} ${via}</button></div>`;
   if (!xo) action = fillIn(d, id) + action;
   sheet(`<h3>${esc(u.name)}</h3><p class="lede">Week of ${weekLabel(S.week)}</p>
-  <div class="paybox"><div><div class="l">${xo ? 'Expenses to pay back' : 'Owed this Friday'}</div><div class="n">${money(owed)}</div>${xo ? '' : `<div class="hint">${esc(billParts(bl))}</div>${bl.outHrs || bl.outExp ? `<div class="hint">Carries over to next week: ${fmtH(bl.outHrs)}${bl.outExp ? ' + ' + money(bl.outExp) + ' expenses' : ''} (${money(bl.outWages + bl.outExp)})</div>` : ''}`}${u.payVia === 'sidekick' ? splitHint(sp) : ''}</div></div>
+  <div class="paybox"><div><div class="l">${xo ? 'Expenses to pay back' : 'Owed this Friday'}</div><div class="n">${money(owed)}</div>${xo ? '' : `<div class="hint">${esc(billParts(bl))}</div>${bl.outHrs || bl.outExp ? `<div class="hint">Carries over to next week: ${fmtH(bl.outHrs)}${bl.outExp ? ' + ' + money(bl.outExp) + ' expenses' : ''} (${money(bl.outWages + bl.outExp)})</div>` : ''}`}</div></div>
   ${!xo && bl.inExp ? `<div class="card list"><div class="item"><div class="main"><div class="t">Weekend expenses from last week</div><div class="s">Friday after 12 PM to Sunday</div></div><div class="r">${money(bl.inExp)}</div></div></div>` : ''}
   ${(xo ? expRows : dayRows || expRows) ? `<div class="card list">${xo ? '' : dayRows}${expRows}</div>` : `<p class="hint">${xo ? 'No expenses this week.' : 'Nothing logged this week.'}</p>`}${expRows ? '<p class="hint">Tap a receipt to see it full size.</p>' : ''}
   ${action}`, { wide: true, onClose: refresh });
 }
 // Josh pays from Chase: copy the amount, then open the Chase app (Zelle lives inside it; no app can pre-fill a Zelle payment)
-const chaseBtn = (amt) => `<div class="actions"><button class="btn big wide" data-act="chasepay" data-amt="${amt.toFixed(2)}">Copy ${money(amt)} and open Chase</button><span class="hint">In Chase, tap Pay &amp; transfer → Send | Zelle®, pick the person and paste the amount.</span></div>`;
+const chaseBtn = (amt) => `<div class="actions"><button class="btn big wide" data-act="chasepay" data-amt="${amt.toFixed(2)}">Copy ${money(amt)} for Zelle</button><span class="hint">Then open the Chase app, tap Pay &amp; transfer → Send | Zelle®, pick the person and paste the amount.</span></div>`;
 function paySheet() {
   const p = S.data.pay, memo = `Lisina care, ${weekLabel(S.week)}`;
   const row = (label, value, copy) => `<div class="item"><div class="main"><div class="s">${label}</div><div class="t">${esc(value)}</div></div>${copy ? `<button class="btn gray" data-act="copy" data-text="${esc(copy)}">Copy</button>` : ''}</div>`;
-  if (p.via === 'sidekick') { // Keighly: shifts through Sidekick (the service she works through), admin hours + expenses with Zelle
+  if (false) { // (old two-part Sidekick + Zelle sheet; Keighly's shifts aren't paid by Josh any more) Keighly: shifts through Sidekick (the service she works through), admin hours + expenses with Zelle
     const first = esc(p.name.split(' ')[0]), sp = splitPay(p.hours - p.mgmt, p.mgmt, p.rate, p.expenses);
     return sheet(`<h3>Pay ${first}</h3><p class="lede">${first}’s pay is split in two. Send each part, then come back and tap Mark as paid.</p>
   <h4>1. Shift hours through Sidekick</h4><div class="card list">${sp.sk ? row(`Shift hours (${fmtH(p.hours - p.mgmt)} at ${money(p.rate)}/hr)`, money(sp.sk), sp.sk.toFixed(2)) : `<div class="item"><div class="main"><div class="t">No shift hours this week</div><div class="s">Nothing to send through Sidekick.</div></div></div>`}</div>
@@ -1858,9 +1858,7 @@ const A = {
   deactivate: async (b) => { await api('users/' + encodeURIComponent(b.dataset.id), 'PATCH', { active: false }); closeSheet(); toast('Access removed. Their past records are kept.'); refresh(); },
   reactivate: async (b) => { await api('users/' + encodeURIComponent(b.dataset.id), 'PATCH', { active: true }); closeSheet(); toast('Access restored'); refresh(); },
   chasepay: async (b) => {
-    try { await navigator.clipboard.writeText(b.dataset.amt); toast('Amount copied. Opening Chase…'); } catch (e) { toast('Couldn’t copy. The amount is ' + b.dataset.amt); }
-    const t0 = Date.now(); location.href = 'chase://';
-    setTimeout(() => { if (!document.hidden && Date.now() - t0 < 2500) toast('Open the Chase app yourself, then Pay & transfer → Zelle. The amount is copied.'); }, 1500);
+    try { await navigator.clipboard.writeText(b.dataset.amt); toast('Copied ' + b.dataset.amt + '. Now open Chase → Pay & transfer → Zelle.'); } catch (e) { toast('Couldn’t copy. The amount is ' + b.dataset.amt); }
   },
   copy: async (b) => { try { await navigator.clipboard.writeText(b.dataset.text); toast('Copied'); } catch (e) { toast('Couldn’t copy. Select the text and copy it instead.'); } },
 };

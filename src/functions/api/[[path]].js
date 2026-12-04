@@ -207,6 +207,8 @@ async function weekSplit(db, u, w) { // this week's own part (paid this Friday) 
 }
 async function billOf(db, u, w) { // what Josh pays this Friday: rolled over from last week + this week's own part
   const cur = await weekSplit(db, u, w), prev = await weekSplit(db, u, addDays(w, -7)), rate = (u.rate_cents || 0) / 100, r = (n) => Math.round(n * 100) / 100;
+  const sk = u.pay_via === 'sidekick'; // Keighly: Sidekick pays her shifts, so Josh only pays admin hours (and expenses) with Zelle
+  if (sk) { cur.ownHrs = 0; cur.outHrs = 0; prev.outHrs = 0; }
   const inHrs = prev.outHrs, inExp = prev.outCents / 100, ownExp = cur.ownCents / 100;
   const shiftHrs = r(inHrs + cur.ownHrs), hours = r(shiftHrs + cur.mgmt), expenses = r(inExp + ownExp);
   // the timecard for this pay period, day by day: last Friday after 12 PM, Saturday, Sunday, then Monday to this Friday before 12 PM
