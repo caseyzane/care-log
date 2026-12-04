@@ -827,3 +827,10 @@ html.typing .tabbar { display: none !important; }
 .mpill.flag { outline: 2px solid var(--red); outline-offset: -1px; }
 .missline { color: var(--red); font-weight: 600; margin: 0 0 12px; }
 .misscard .chips { margin-top: 4px; }
+
+/* filling in for an aide: entered but not submitted hours are yellow */
+.pxcard .hsel select { color: var(--yellow, #b38600); }
+.pxcard .hsel select:has(option[value='']:checked) { color: var(--red); }
+.pxwarn { color: var(--yellow, #b38600); font-weight: 600; margin: 0 0 6px; }
+:root { --yellow: #9a7400; }
+@media (prefers-color-scheme: dark) { :root { --yellow: #ffd60a; } }

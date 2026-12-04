@@ -1259,7 +1259,7 @@ async function vWeek() {
   let th = 0, tp = 0, te = 0;
   const miss = d.missing || [], wEnd = addDays(S.week, 6), missWk = (id) => miss.filter((m) => m.user_id === id);
   const missChip = (id) => { const l = missWk(id).filter((m) => !m.admin), none = l.filter((m) => m.flag === 'none').length, uns = l.length - none, s = (n) => `${n} shift${n > 1 ? 's' : ''}`;
-    return [none ? `<span class="chip miss">⚠ ${s(none)} with no hours</span>` : '', uns ? `<span class="chip miss">⚠ ${s(uns)} not submitted</span>` : ''].join(''); };
+    return none ? `<span class="chip miss">⚠ ${s(none)} with no hours</span>` : ''; }; // not submitted shows inside their week instead
   const rows = d.aides.map((a) => {
     const h = a.hours, bl = a.bill || { owed: h * a.rate + a.expenses, wages: h * a.rate, expenses: a.expenses, hours: h }; th += h; tp += bl.wages; te += bl.expenses;
     const s = a.status, xo = expOnly(a); // Eva: expenses only, no hours
@@ -1601,7 +1601,7 @@ function fillIn(d, id) {
   const mv = Number(d.mgmt) || 0;
   const adm = u.mgmt ? `<div class="item"><div class="main"><div class="t">Admin hours</div><div class="s">Managing and coordinating this week</div></div><label class="hrs hsel"><select data-pxhrs="mgmt" data-u="${esc(id)}" aria-label="Admin hours this week"><option value="0"${mv ? '' : ' selected'}>0 hrs</option>${Array.from({ length: 28 }, (_, i) => (i + 1) / 2).map((h) => `<option value="${h}"${h === mv ? ' selected' : ''}>${h} hrs</option>`).join('')}</select></label></div>` : '';
   if (!rows && !adm) return '';
-  return `<h4>Fill in for ${first}</h4><p class="hint">If ${first} forgot, enter the hours here and submit the week for them. Each change saves right away.</p><div class="card list">${rows}${adm}</div>
+  return `<h4>Fill in for ${first}</h4><p class="pxwarn">⚠ ${first} hasn’t submitted this week. Hours in yellow are entered but not submitted yet.</p><p class="hint">If ${first} forgot, enter the hours here and submit the week for them. Each change saves right away.</p><div class="card list pxcard">${rows}${adm}</div>
   <div class="actions"><button class="btn big wide" data-act="pxsubmit" data-u="${esc(id)}">Submit ${first}’s week</button></div>`;
 }
 async function simpleReview(id) {
