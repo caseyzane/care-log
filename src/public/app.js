@@ -1157,7 +1157,7 @@ async function vGrid(one) {
   const mins = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0); };
   const items = [];
   for (const x of sh.shifts) {
-    const a = mins(x.t_in), b = mins(x.t_out), base = { k: 'shift', id: x.id, uid: x.user_id, color: colorOf(x.user_id), name: x.name || nameOf(x.user_id), label: (x.name || nameOf(x.user_id)).split(' ')[0], sub: shortT(x.t_in) + '–' + shortT(x.t_out) + (nextTag(x) ? ' +1' : '') };
+    const a = mins(x.t_in), b = mins(x.t_out), base = { k: 'shift', id: x.id, uid: x.user_id, flag: x.flag, color: colorOf(x.user_id), name: x.name || nameOf(x.user_id), label: (x.name || nameOf(x.user_id)).split(' ')[0], sub: shortT(x.t_in) + '–' + shortT(x.t_out) + (nextTag(x) ? ' +1' : '') };
     if (!over(x)) items.push({ ...base, date: x.date, a, b });
     else { items.push({ ...base, date: x.date, a, b: 24 * 60 }); if (b > 0) items.push({ ...base, date: addDays(x.date, 1), a: 0, b, cont: 1 }); } // overnight
   }
@@ -1173,7 +1173,7 @@ async function vGrid(one) {
     for (const x of shifts) { let l = lanes.findIndex((e) => e <= x.a); if (l < 0) { l = lanes.length; lanes.push(0); } lanes[l] = x.b; x.lane = l; }
     const n = Math.max(1, lanes.length);
     const pos = (x) => (x.k === 'shift' ? `left:calc(${x.lane / n * 100}% + 1px);width:calc(${100 / n}% - 2px)` : 'left:30%;width:calc(70% - 1px);z-index:1');
-    return [...shifts, ...its.filter((x) => x.k !== 'shift')].map((x) => `<button type="button" class="gblk ${x.k}${x.k === 'shift' && S.me.role === 'aide' && x.uid !== S.me.id ? ' other' : ''}" data-act="gopen" data-k="${x.k}" data-id="${esc(x.id)}" style="top:${(x.a - h0 * 60) / 60 * H}px;height:${Math.max(22, (x.b - x.a) / 60 * H - 2)}px;${pos(x)};background:${x.color}"><b>${x.k === 'event' ? ux(x.label) : esc(one && x.k === 'shift' ? x.name || nameOf(x.uid) || x.label : x.label)}</b><span>${esc(x.sub)}${x.cont ? ' ↑' : ''}</span></button>`).join('');
+    return [...shifts, ...its.filter((x) => x.k !== 'shift')].map((x) => `<button type="button" class="gblk ${x.k}${x.k === 'shift' && S.me.role === 'aide' && x.uid !== S.me.id ? ' other' : ''}${x.flag ? ' flag' : ''}" data-act="gopen" data-k="${x.k}" data-id="${esc(x.id)}" style="top:${(x.a - h0 * 60) / 60 * H}px;height:${Math.max(22, (x.b - x.a) / 60 * H - 2)}px;${pos(x)};background:${x.color}"><b>${x.flag ? '⚠ ' : ''}${x.k === 'event' ? ux(x.label) : esc(one && x.k === 'shift' ? x.name || nameOf(x.uid) || x.label : x.label)}</b><span>${esc(x.sub)}${x.cont ? ' ↑' : ''}</span></button>`).join('');
   };
   const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes(), td = today();
   const title = one ? (w === td ? 'Today' : w === addDays(td, 1) ? 'Tomorrow' : w === addDays(td, -1) ? 'Yesterday' : dayName(w)) + ' · ' + MON[parse(w).getMonth()].slice(0, 3) + ' ' + parse(w).getDate() : w === td ? 'Next 7 days' : w === addDays(td, 7) ? 'The 7 days after' : w === addDays(td, -7) ? 'Last 7 days' : MON[parse(w).getMonth()].slice(0, 3) + ' ' + parse(w).getDate() + ' – ' + MON[parse(end).getMonth()].slice(0, 3) + ' ' + parse(end).getDate();
@@ -1203,7 +1203,7 @@ async function vMonth() {
     const out = d.slice(0, 7) !== m0.slice(0, 7), list = sh.shifts.filter((s) => s.date === d);
     const extra = evs.events.filter((e) => e.date === d).length + visits.filter((v) => v.date === d).length;
     cells.push(`<button type="button" class="mcell${out ? ' out' : ''}${d === today() ? ' now' : ''}" data-act="mday" data-date="${d}" aria-label="${esc(dayName(d) + ' ' + MON[parse(d).getMonth()] + ' ' + parse(d).getDate())}">
-      <span class="mnum">${parse(d).getDate()}</span>${list.slice(0, 3).map((s) => `<span class="mpill" style="background:${colorOf(s.user_id)}">${esc((s.name || nameOf(s.user_id)).split(' ')[0])}</span>`).join('')}${list.length > 3 ? `<span class="mmore">+${list.length - 3}</span>` : ''}${extra ? `<span class="mev">${extra > 1 ? extra + ' ' : ''}●</span>` : ''}</button>`);
+      <span class="mnum">${parse(d).getDate()}</span>${list.slice(0, 3).map((s) => `<span class="mpill${s.flag ? ' flag' : ''}" style="background:${colorOf(s.user_id)}">${s.flag ? '⚠ ' : ''}${esc((s.name || nameOf(s.user_id)).split(' ')[0])}</span>`).join('')}${list.length > 3 ? `<span class="mmore">+${list.length - 3}</span>` : ''}${extra ? `<span class="mev">${extra > 1 ? extra + ' ' : ''}●</span>` : ''}</button>`);
   }
   const prev = ymd(new Date(d0.getFullYear(), d0.getMonth() - 1, 1)), next = ymd(new Date(d0.getFullYear(), d0.getMonth() + 1, 1));
   return `<div class="mnav"><button class="btn gray" data-act="mgo" data-m="${prev}" aria-label="Previous month">‹</button><b>${MON[d0.getMonth()]} ${d0.getFullYear()}</b><button class="btn gray" data-act="mgo" data-m="${next}" aria-label="Next month">›</button></div>
@@ -1213,7 +1213,7 @@ async function vMonth() {
 const nameOf = (id) => (S.people || []).find((u) => u.id === id)?.name || '';
 function monthDay(d) {
   const M = S.data.month, list = M.shifts.filter((s) => s.date === d), evs = M.events.filter((e) => e.date === d), vis = M.visits.filter((v) => v.date === d);
-  const rows = [...list.map((s) => `<div class="item"><span class="dot" style="background:${colorOf(s.user_id)}"></span><div class="main"><div class="t">${esc(s.name || nameOf(s.user_id))}</div><div class="s">${esc(t12(s.t_in))}–${esc(t12(s.t_out) + nextTag(s))}</div></div></div>`),
+  const rows = [...list.map((s) => `<div class="item"><span class="dot" style="background:${colorOf(s.user_id)}"></span><div class="main"><div class="t">${esc(s.name || nameOf(s.user_id))}</div><div class="s">${esc(t12(s.t_in))}–${esc(t12(s.t_out) + nextTag(s))}</div>${s.flag ? `<div class="chips left"><span class="chip miss">⚠ ${MISS_TXT[s.flag]}</span></div>` : ''}</div></div>`),
     ...evs.map((e) => `<${S.me.canSchedule || S.me.isOwner || S.me.role === 'payer' ? `button type="button" data-act="editevent" data-id="${esc(e.id)}"` : 'div'} class="item"><span class="dot" style="background:var(--ink3)"></span><div class="main"><div class="t">${ux(e.title)}</div><div class="s">${e.time ? esc(t12(e.time)) : 'Any time'}${e.place ? ' · ' + ux(e.place) : ''}</div></div></${S.me.canSchedule || S.me.isOwner || S.me.role === 'payer' ? 'button' : 'div'}>`),
     ...vis.map((v) => `<div class="item"><span class="dot" style="background:var(--orange)"></span><div class="main"><div class="t">${esc(v.name)} visiting</div><div class="s">${v.time ? esc(t12(v.time)) : 'Time not set'}</div></div></div>`)];
   sheet(`<h3>${esc(dayName(d))}, ${esc(MON[parse(d).getMonth()])} ${parse(d).getDate()}</h3>${rows.length ? `<div class="card list">${rows.join('')}</div>` : '<p class="lede">Nobody scheduled and nothing on the calendar.</p>'}
@@ -1247,6 +1247,7 @@ async function vWeek() {
   S.data.ov = d;
   if (!d.aides.length) return hero('This week.', '') + emptyCard('No aides yet.', 'Add your aides on the Team tab. They’ll each get their own username and password.') + `<div class="actions"><button class="btn" data-go="team">Go to Team</button></div>`;
   let th = 0, tp = 0, te = 0;
+  const miss = d.missing || [], wEnd = addDays(S.week, 6), missWk = (id) => miss.filter((m) => m.user_id === id && m.date >= S.week && m.date <= wEnd).length;
   const rows = d.aides.map((a) => {
     const h = a.hours, bl = a.bill || { owed: h * a.rate + a.expenses, wages: h * a.rate, expenses: a.expenses, hours: h }; th += h; tp += bl.wages; te += bl.expenses;
     const s = a.status, xo = expOnly(a); // Eva: expenses only, no hours
@@ -1255,13 +1256,19 @@ async function vWeek() {
       <div class="chips left">${S.me.canPay ? (s.paid_at ? `<span class="chip ok">Paid ${money(s.paid_amount)}</span>` : (a.expenses ? `<span class="chip owe">Owed ${money(a.expenses)}</span>` : '')) : ''}${a.expenseCount || s.exp_sub ? chip(s.exp_sub, s.exp_ok, 'Reimbursed', 'Expenses') : ''}</div></div>${I.chev}</button>`;
     return `<button class="item" data-act="review" data-id="${esc(a.id)}"><span class="avatar" style="background:${colorOf(a.id)}">${esc(initials(a.name))}</span>
       <div class="main"><div class="t">${esc(a.name)}</div><div class="s">${fmtH(h)}${a.mgmtHrs ? ' (' + fmtH(a.mgmtHrs) + ' admin)' : ''}${bl.inHrs ? ' · +' + fmtH(bl.inHrs) + ' from last week' : ''}${bl.outHrs ? ' · ' + fmtH(bl.outHrs) + ' to next week' : ''}${a.payVia === 'sidekick' ? ' · <b>shifts via Sidekick, admin via Zelle</b>' : ''}</div>
-      <div class="chips left">${S.me.canPay ? (s.paid_at ? `<span class="chip ok">Paid ${money(s.paid_amount)}</span>` : (bl.owed ? `<span class="chip owe">Owed ${money(bl.owed)} Friday</span>` : '')) : ''}${chip(s.hours_sub, s.hours_ok, 'Hours approved', 'Hours')}${a.expenseCount || s.exp_sub ? chip(s.exp_sub, s.exp_ok, 'Reimbursed', 'Expenses') : ''}</div></div>${I.chev}</button>`;
+      <div class="chips left">${S.me.canPay ? (s.paid_at ? `<span class="chip ok">Paid ${money(s.paid_amount)}</span>` : (bl.owed ? `<span class="chip owe">Owed ${money(bl.owed)} Friday</span>` : '')) : ''}${chip(s.hours_sub, s.hours_ok, 'Hours approved', 'Hours')}${missWk(a.id) ? `<span class="chip miss">⚠ ${missWk(a.id)} shift${missWk(a.id) > 1 ? 's' : ''} missing hours</span>` : ''}${a.expenseCount || s.exp_sub ? chip(s.exp_sub, s.exp_ok, 'Reimbursed', 'Expenses') : ''}</div></div>${I.chev}</button>`;
   }).join('');
   return hero(S.me.role === 'payer' ? 'Overview.' : 'This week.', S.me.role === 'payer' ? 'What each worker is owed this week. Tap a name to approve and pay.' : 'Hours, wages and expenses for each worker. Tap a name to review and approve.', `<div class="row-btns"><button class="btn gray" data-act="summary">Email this week</button><button class="btn gray" data-act="yearly">Year-end summary</button></div>`) + weekNav() +
+    missCard(miss) +
     `<p class="hint sendnote">A summary of each week goes to ${esc(S.settings.summaryEmail || 'joshsimonsays5@gmail.com')} automatically on Sunday evening.</p>` +
     `<div class="stats"><div class="card stat"><div class="l">Hours worked</div><div class="n">${Math.round(th * 100) / 100} <small>hrs</small></div></div><div class="card stat"><div class="l">Wages owed Friday</div><div class="n">${money(tp)}</div></div><div class="card stat"><div class="l">Expenses to pay back</div><div class="n">${money(te)}</div></div></div>
     <div class="card list">${rows}</div>`;
 }
+
+// Josh and Casey: scheduled shifts with no hours entered, or hours never submitted, from the last few weeks
+const MISS_TXT = { none: 'No hours entered', unsent: 'Hours entered, not submitted' };
+const missCard = (miss) => !miss.length ? '' : `<h2 class="sec">Hours to chase</h2><p class="hint plede">Scheduled shifts that are over but the aide hasn’t entered or submitted hours. They drop off this list once the aide does it.</p><div class="card list misscard">${miss.map((m) => `<button class="item" data-act="chase" data-id="${esc(m.user_id)}" data-date="${m.date}"><span class="avatar" style="background:${colorOf(m.user_id)}">${esc(initials(m.name))}</span><div class="main"><div class="t">${esc(m.name)}</div><div class="s">${esc(dayName(m.date))}, ${esc(short(m.date))} · ${esc(t12(m.t_in))}–${esc(t12(m.t_out) + nextTag(m))}</div><div class="chips left"><span class="chip miss">⚠ ${MISS_TXT[m.flag]}</span></div></div>${I.chev}</button>`).join('')}</div>`;
+const missLine = (x) => x.flag ? `<p class="missline">⚠ ${MISS_TXT[x.flag]} for this shift.</p>` : '';
 
 const visitBtns = () => (viewOnly() ? '' : `<div class="row-btns gbtns"><button class="btn" data-act="addvisit" data-name="Ken">Ken’s coming</button><button class="btn" data-act="addvisit" data-name="Eva">Eva’s coming</button><button class="btn gray" data-act="addevent">Add appointment</button></div>`);
 async function vSchedule() {
@@ -1668,6 +1675,7 @@ const A = {
   delexp: async (b) => { await api('expenses/' + encodeURIComponent(b.dataset.id), 'DELETE'); closeSheet(); toast('Expense removed'); refresh(); },
   _np: null,
   review: (b) => reviewSheet(b.dataset.id).catch((e) => toast(e.message)),
+  chase: (b) => { S.week = mondayOf(b.dataset.date); go(S.tab, true).then(() => reviewSheet(b.dataset.id)).catch((e) => toast(e.message)); },
   rev: async (b) => { await api('review', 'POST', { user_id: b.dataset.u, week: S.week, kind: b.dataset.k, action: b.dataset.a }); await reviewSheet(b.dataset.u); toast(b.dataset.a === 'approve' ? 'Done' : b.dataset.a === 'return' ? 'Sent back so they can make changes' : 'Undone'); },
   addtodo: async () => { if (!S.data.users) S.data.users = (await api('users')).users; todoForm(); },
   setlang: async (b) => { const l = ['ka', 'he'].includes(b.dataset.v) ? b.dataset.v : 'en'; if (!S.viewAs) lsSet('cl_lang', l); if (!S.me) { location.reload(); return; } if (!S.viewAs) await api('lang', 'POST', { lang: l }); S.me.lang = l; setDir(); closeSheet(); if (S.gate) { renderGate(); return; } shell(); await go(S.tab); if (S.tourI != null) showGuide(S.tourI); },
@@ -1722,7 +1730,7 @@ const A = {
     if (k === 'event') { const e = findIn(S.data.events, id); if (!e) return; return viewOnly() && e.created_by !== S.me.id ? sheet(`<h3>${ux(e.title)}</h3><p class="lede">${esc(evWhen(e))}${e.place ? '<br>' + ux(e.place) : ''}${e.note ? '<br>' + ux(e.note) : ''}</p>`) : eventForm(e); }
     if (k === 'visit') return A.editvisit(b);
     const x = findIn(S.data.gridShifts || [], id); if (!x) return;
-    sheet(`<h3><span class="dot" style="background:${colorOf(x.user_id)};display:inline-block;margin-right:8px"></span>${esc(x.name || nameOf(x.user_id))}</h3><p class="lede">${esc(dayName(x.date))}, ${esc(MON[parse(x.date).getMonth()])} ${parse(x.date).getDate()} · ${esc(t12(x.t_in))}–${esc(t12(x.t_out) + nextTag(x))}${x.note ? '<br>' + ux(x.note) : ''}</p>${S.me.canSchedule ? `<div class="actions"><button class="btn big wide" data-act="mweek" data-date="${x.date}">Edit this week</button></div>` : ''}`);
+    sheet(`<h3><span class="dot" style="background:${colorOf(x.user_id)};display:inline-block;margin-right:8px"></span>${esc(x.name || nameOf(x.user_id))}</h3><p class="lede">${esc(dayName(x.date))}, ${esc(MON[parse(x.date).getMonth()])} ${parse(x.date).getDate()} · ${esc(t12(x.t_in))}–${esc(t12(x.t_out) + nextTag(x))}${x.note ? '<br>' + ux(x.note) : ''}</p>${missLine(x)}${S.me.canSchedule ? `<div class="actions"><button class="btn big wide" data-act="mweek" data-date="${x.date}">Edit this week</button></div>` : ''}`);
   },
   mgo: (b) => { S.monthOf = b.dataset.m; refresh(); },
   mday: (b) => monthDay(b.dataset.date),

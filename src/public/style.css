@@ -820,3 +820,10 @@ html.typing .tabbar { display: none !important; }
 .nextpay { font-size: 12px; font-weight: 600; color: var(--orange, #ff9f0a); margin-top: 2px; white-space: nowrap; }
 .item.off .nextpay { display: none; }
 .nextpay .npc { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 9px; background: rgba(255, 159, 10, .18); font-variant-numeric: tabular-nums; }
+
+/* Josh and Casey: shifts whose hours are missing or not submitted */
+.chip.miss { background: color-mix(in srgb, var(--red) 13%, transparent); color: var(--red); }
+.gblk.flag { box-shadow: 0 0 0 2px var(--red), 0 0 0 3.5px var(--card); }
+.mpill.flag { outline: 2px solid var(--red); outline-offset: -1px; }
+.missline { color: var(--red); font-weight: 600; margin: 0 0 12px; }
+.misscard .chips { margin-top: 4px; }

@@ -513,6 +513,26 @@ const NAG = {
   ka: (days) => ['არ დაგავიწყდეს საათები', `${days} — საათები ჯერ არ შეგიყვანია.`],
 };
 const KA_DAY = ['კვ', 'ორშ', 'სამ', 'ოთხ', 'ხუთ', 'პარ', 'შაბ'], EN_DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+// Shifts Josh and Casey should chase: ended 6+ hours ago with no hours entered,
+// or hours entered but the week still not submitted once Friday 12 PM (pay day) has passed
+async function missingHours(db, from, to) {
+  const now = nyNow(), mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  const dayIdx = (d) => Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(now.date + 'T00:00:00Z')) / 864e5);
+  const last = to < now.date ? to : now.date;
+  if (from > last) return [];
+  const rows = await all(db.prepare("SELECT s.id, s.user_id, s.date, s.t_in, s.t_out, s.next_day, u.name FROM shifts s JOIN users u ON u.id = s.user_id WHERE u.active = 1 AND (u.role = 'aide' OR u.works = 1) AND s.date >= ? AND s.date <= ? ORDER BY s.date, s.t_in").bind(from, last));
+  const logged = new Set((await all(db.prepare('SELECT user_id, date FROM hours WHERE date >= ? AND date <= ? AND hrs > 0').bind(from, last))).map((x) => x.user_id + '|' + x.date));
+  const sent = new Set((await all(db.prepare('SELECT user_id, week FROM weeks WHERE week >= ? AND week <= ? AND hours_sub IS NOT NULL').bind(monday(from), last))).map((x) => x.user_id + '|' + x.week));
+  const out = [];
+  for (const r of rows) {
+    const end = dayIdx(r.date) * 1440 + mm(r.t_out) + (r.next_day || r.t_out <= r.t_in ? 1440 : 0);
+    if (end + 360 > now.min) continue; // still going, or just ended
+    const w = monday(r.date), sub = sent.has(r.user_id + '|' + w), late = r.date >= addDays(w, 4);
+    if (!logged.has(r.user_id + '|' + r.date)) { if (!sub || late) out.push({ ...r, flag: 'none' }); }
+    else if (!sub && dayIdx(addDays(w, 4)) * 1440 + 720 <= now.min) out.push({ ...r, flag: 'unsent' });
+  }
+  return out;
+}
 export async function hoursNag(env, db, nowOverride) {
   const now = nowOverride || nyNow(), mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
   if (now.min < 9 * 60 || now.min >= 21 * 60) return { quiet: true };
@@ -791,6 +811,7 @@ async function route(req, db, p, url, env, ctx) {
       const rows = team
         ? await all(db.prepare('SELECT s.*, u.name FROM shifts s JOIN users u ON u.id = s.user_id WHERE s.date >= ? AND s.date <= ? AND u.active = 1 ORDER BY s.date, s.t_in LIMIT 500').bind(from, to))
         : await all(db.prepare('SELECT * FROM shifts WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date, t_in LIMIT 200').bind(who(q.get('user')), from, to));
+      if (canApprove && team) { const miss = new Map((await missingHours(db, from === '0000-01-01' ? addDays(nyNow().date, -60) : from, to)).map((x) => [x.id, x.flag])); for (const r of rows) if (miss.has(r.id)) r.flag = miss.get(r.id); }
       return json({ shifts: admin ? rows : rows.map((x) => (x.user_id === me.id ? x : { ...x, note: '' })) });
     }
     case 'POST shifts': {
@@ -943,6 +964,7 @@ async function route(req, db, p, url, env, ctx) {
       const bills = {}; for (const a of aides) bills[a.id] = await billOf(db, a, w);
       return json({
         week: w,
+        missing: await missingHours(db, addDays(w, -28), addDays(w, 6)),
         aides: aides.map((a) => {
           const s = st.find((x) => x.user_id === a.id) || {}, e = ex.find((x) => x.user_id === a.id);
           const mg = a.role === 'admin' ? (s.mgmt_hrs || 0) : 0;
