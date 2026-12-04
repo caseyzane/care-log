@@ -1256,7 +1256,7 @@ async function vWeek() {
   S.data.ov = d;
   if (!d.aides.length) return hero('This week.', '') + emptyCard('No aides yet.', 'Add your aides on the Team tab. They’ll each get their own username and password.') + `<div class="actions"><button class="btn" data-go="team">Go to Team</button></div>`;
   let th = 0, tp = 0, te = 0;
-  const miss = d.missing || [], wEnd = addDays(S.week, 6), missWk = (id) => miss.filter((m) => m.user_id === id && m.date >= S.week && m.date <= wEnd);
+  const miss = d.missing || [], wEnd = addDays(S.week, 6), missWk = (id) => miss.filter((m) => m.user_id === id);
   const missChip = (id) => { const l = missWk(id), n = l.filter((m) => !m.admin).length; return l.length ? `<span class="chip miss">⚠ ${n ? `${n} shift${n > 1 ? 's' : ''} missing hours` : 'Admin hours not submitted'}</span>` : ''; };
   const rows = d.aides.map((a) => {
     const h = a.hours, bl = a.bill || { owed: h * a.rate + a.expenses, wages: h * a.rate, expenses: a.expenses, hours: h }; th += h; tp += bl.wages; te += bl.expenses;
@@ -1269,7 +1269,7 @@ async function vWeek() {
       <div class="chips left">${S.me.canPay ? (s.paid_at ? `<span class="chip ok">Paid ${money(s.paid_amount)}</span>` : (bl.owed ? `<span class="chip owe">Owed ${money(bl.owed)} Friday</span>` : '')) : ''}${a.role === 'admin' ? chip(s.hours_sub, s.hours_ok, 'Admin hours approved', 'Admin hours') : chip(s.hours_sub, s.hours_ok, 'Hours approved', 'Hours')}${missChip(a.id)}${a.expenseCount || s.exp_sub ? chip(s.exp_sub, s.exp_ok, 'Reimbursed', 'Expenses') : ''}</div></div>${I.chev}</button>`;
   }).join('');
   return hero(S.me.role === 'payer' ? 'Overview.' : 'This week.', S.me.role === 'payer' ? 'What each worker is owed this week. Tap a name to approve and pay.' : 'Hours, wages and expenses for each worker. Tap a name to review and approve.', `<div class="row-btns"><button class="btn gray" data-act="summary">Email this week</button><button class="btn gray" data-act="yearly">Year-end summary</button></div>`) + weekNav() +
-    missCard(miss.filter((m) => m.date >= S.week && m.date <= wEnd)) +
+    missCard(miss) +
     `<p class="hint sendnote">A summary of each week goes to ${esc(S.settings.summaryEmail || 'joshsimonsays5@gmail.com')} automatically on Sunday evening.</p>` +
     `<div class="stats"><div class="card stat"><div class="l">Hours worked</div><div class="n">${Math.round(th * 100) / 100} <small>hrs</small></div></div><div class="card stat"><div class="l">Wages owed Friday</div><div class="n">${money(tp)}</div></div><div class="card stat"><div class="l">Expenses to pay back</div><div class="n">${money(te)}</div></div></div>
     <div class="card list">${rows}</div>`;
@@ -1277,7 +1277,7 @@ async function vWeek() {
 
 // Josh and Casey: scheduled shifts with no hours entered, or hours never submitted, from the last few weeks
 const MISS_TXT = { none: 'No hours entered', unsent: 'Hours entered, not submitted', admin_none: 'Admin hours not entered', admin_unsent: 'Admin hours entered, not submitted' };
-const missCard = (miss) => !miss.length ? '' : `<h2 class="sec">Hours to chase</h2><p class="hint plede">Shifts this week that are over but the hours haven’t been entered or submitted. Tap one to fill them in and submit. They drop off this list once that’s done.</p><div class="card list misscard">${miss.map((m) => `<button class="item" data-act="chase" data-id="${esc(m.user_id)}" data-date="${m.date}"><span class="avatar" style="background:${colorOf(m.user_id)}">${esc(initials(m.name))}</span><div class="main"><div class="t">${esc(m.name)}</div><div class="s">${m.admin ? 'Admin hours · week of ' + esc(weekLabel(m.date)) : `${esc(dayName(m.date))}, ${esc(short(m.date))} · ${esc(t12(m.t_in))}–${esc(t12(m.t_out) + nextTag(m))}`}</div><div class="chips left"><span class="chip miss">⚠ ${MISS_TXT[m.flag]}</span></div></div>${I.chev}</button>`).join('')}</div>`;
+const missCard = (miss) => !miss.length ? '' : `<h2 class="sec">Hours to chase</h2><p class="hint plede">Shifts in the pay period that ended Friday ${esc(short(addDays(S.week, 4)))} at 12 PM (it started the Friday before at 12 PM) whose hours weren’t entered or submitted in time. Tap one to fill them in and submit. They drop off this list once that’s done.</p><div class="card list misscard">${miss.map((m) => `<button class="item" data-act="chase" data-id="${esc(m.user_id)}" data-date="${m.date}"><span class="avatar" style="background:${colorOf(m.user_id)}">${esc(initials(m.name))}</span><div class="main"><div class="t">${esc(m.name)}</div><div class="s">${m.admin ? 'Admin hours · week of ' + esc(weekLabel(m.date)) : `${esc(dayName(m.date))}, ${esc(short(m.date))} · ${esc(t12(m.t_in))}–${esc(t12(m.t_out) + nextTag(m))}`}</div><div class="chips left"><span class="chip miss">⚠ ${MISS_TXT[m.flag]}</span></div></div>${I.chev}</button>`).join('')}</div>`;
 const missLine = (x) => x.flag ? `<p class="missline">⚠ ${MISS_TXT[x.flag]} for this shift.</p>` : '';
 
 const visitBtns = () => (viewOnly() ? '' : `<div class="row-btns gbtns"><button class="btn" data-act="addvisit" data-name="Ken">Ken’s coming</button><button class="btn" data-act="addvisit" data-name="Eva">Eva’s coming</button><button class="btn gray" data-act="addevent">Add appointment</button></div>`);
