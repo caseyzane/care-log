@@ -60,7 +60,9 @@ const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY
   // pay periods: this week's own part, frozen when Josh marks it paid
   'ALTER TABLE weeks ADD COLUMN own_hrs REAL', 'ALTER TABLE weeks ADD COLUMN own_cents INTEGER',
   // how someone's shift hours get paid: '' or 'zelle' = Zelle, 'sidekick' = through Sidekick (Keighly; her admin hours and expenses still go by Zelle)
-  "ALTER TABLE users ADD COLUMN pay_via TEXT DEFAULT ''", "UPDATE users SET pay_via = 'sidekick' WHERE role = 'admin' AND (pay_via IS NULL OR pay_via = '')"];
+  "ALTER TABLE users ADD COLUMN pay_via TEXT DEFAULT ''", "UPDATE users SET pay_via = 'sidekick' WHERE role = 'admin' AND (pay_via IS NULL OR pay_via = '')",
+  // who entered hours and who submitted a week, when it was Josh or Casey doing it for the aide ('' = the aide)
+  "ALTER TABLE hours ADD COLUMN by_id TEXT DEFAULT ''", "ALTER TABLE weeks ADD COLUMN mgmt_by TEXT DEFAULT ''", "ALTER TABLE weeks ADD COLUMN sub_by TEXT DEFAULT ''"];
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
@@ -869,7 +871,11 @@ async function route(req, db, p, url, env, ctx) {
       const open = await isOpenWeek(db, uid, w);
       const bill = uid === me.id && me.id === 'preview-helper' ? null : await billOf(db, u, w);
       const psub = !!(await weekStatus(db, uid, addDays(w, -7))).hours_sub; // last week's weekend days were submitted with last week
-      return json({ week: w, user: see(u), days, pshifts, pdays, psub, mgmt: u.role === 'admin' ? (s.mgmt_hrs || 0) : 0, bill, expenses, shifts, open, status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } });
+      const nm = {}; for (const x of await all(db.prepare('SELECT id, name FROM users'))) nm[x.id] = x.name.split(' ')[0];
+      const by = {}; for (const x of await all(db.prepare("SELECT date, by_id FROM hours WHERE user_id = ? AND date >= ? AND date <= ? AND by_id != ''").bind(uid, addDays(w, -3), addDays(w, 6)))) by[x.date] = nm[x.by_id] || 'Family';
+      const sw = await weekStatus(db, uid, w), pw = await weekStatus(db, uid, addDays(w, -7));
+      const who = { by, mgmtBy: sw.mgmt_by ? nm[sw.mgmt_by] || 'Family' : '', subBy: sw.sub_by ? nm[sw.sub_by] || 'Family' : '', psubBy: pw.sub_by ? nm[pw.sub_by] || 'Family' : '' };
+      return json({ week: w, user: see(u), days, pshifts, pdays, psub, who: canApprove ? who : null, mgmt: u.role === 'admin' ? (s.mgmt_hrs || 0) : 0, bill, expenses, shifts, open, status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } });
     }
     case 'PUT hours': {
       const uid = who(b.user_id);
@@ -886,7 +892,7 @@ async function route(req, db, p, url, env, ctx) {
       if (hrs && !scheduled && !open && uid === me.id) fail(409, 'You can only log hours on days you’re scheduled. Ask Keighly to add the shift.');
       if (hrs && !open && uid === me.id && R === 'aide' && (hrs < planned - 4 || hrs > planned + 4)) bad(`Enter between ${Math.max(0.5, planned - 4)} and ${planned + 4} hours for this shift. For anything else, ask Keighly.`);
       if (!hrs) await db.prepare('DELETE FROM hours WHERE user_id = ? AND date = ?').bind(uid, b.date).run();
-      else await db.prepare('INSERT INTO hours (user_id, date, hrs) VALUES (?, ?, ?) ON CONFLICT (user_id, date) DO UPDATE SET hrs = excluded.hrs').bind(uid, b.date, hrs).run();
+      else await db.prepare('INSERT INTO hours (user_id, date, hrs, by_id) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, date) DO UPDATE SET hrs = excluded.hrs, by_id = excluded.by_id').bind(uid, b.date, hrs, uid === me.id ? '' : me.id).run();
       return json({ ok: true, hrs });
     }
     case 'PUT mgmt': { // Keighly's admin hours for the week: 0 to 14, half-hour steps
@@ -897,7 +903,7 @@ async function route(req, db, p, url, env, ctx) {
       const hrs = Math.round((Number(b.hrs) || 0) * 2) / 2;
       if (!(hrs >= 0 && hrs <= 14)) bad('Pick up to 14 hours.');
       await db.prepare('INSERT OR IGNORE INTO weeks (user_id, week) VALUES (?, ?)').bind(uid, w).run();
-      await db.prepare('UPDATE weeks SET mgmt_hrs = ? WHERE user_id = ? AND week = ?').bind(hrs, uid, w).run();
+      await db.prepare('UPDATE weeks SET mgmt_hrs = ?, mgmt_by = ? WHERE user_id = ? AND week = ?').bind(hrs, uid === me.id ? '' : me.id, uid, w).run();
       return json({ ok: true, hrs });
     }
 
@@ -944,11 +950,13 @@ async function route(req, db, p, url, env, ctx) {
         const uid = String(b.user_id), w = monday(b.week), s = await weekStatus(db, uid, w);
         if (!b.on && s[k[1]]) fail(409, 'This week is already approved.');
         await setWeek(db, uid, w, { [k[0]]: b.on ? new Date().toISOString() : null });
+        if (b.kind === 'hours') await db.prepare('UPDATE weeks SET sub_by = ? WHERE user_id = ? AND week = ?').bind(b.on ? me.id : '', uid, w).run();
         return json({ ok: true });
       }
       const w = monday(b.week), s = await weekStatus(db, me.id, w);
       if (!b.on && s[k[1]]) fail(409, 'The family already signed off on this week.');
       await setWeek(db, me.id, w, { [k[0]]: b.on ? new Date().toISOString() : null });
+      if (b.kind === 'hours') await db.prepare("UPDATE weeks SET sub_by = '' WHERE user_id = ? AND week = ?").bind(me.id, w).run();
       if (b.on) {
         const link = url.origin + '/#week';
         let subject, lines;
@@ -985,6 +993,7 @@ async function route(req, db, p, url, env, ctx) {
       const ex = await all(db.prepare('SELECT user_id, SUM(cents) AS c, COUNT(*) AS n FROM expenses WHERE week = ? GROUP BY user_id').bind(w));
       const st = await all(db.prepare('SELECT * FROM weeks WHERE week = ?').bind(w));
       const bills = {}; for (const a of aides) bills[a.id] = await billOf(db, a, w);
+      const nmAll = {}; for (const x of await all(db.prepare('SELECT id, name FROM users'))) nmAll[x.id] = x.name.split(' ')[0];
       return json({
         week: w,
         missing: await payPeriodMissing(db, w),
@@ -993,6 +1002,7 @@ async function route(req, db, p, url, env, ctx) {
           const mg = a.role === 'admin' ? (s.mgmt_hrs || 0) : 0;
           return { ...pub(a), hours: days.filter((d) => d.user_id === a.id).reduce((s, d) => s + d.hrs, 0) + mg, mgmtHrs: mg, bill: bills[a.id],
             expenses: (e?.c || 0) / 100, expenseCount: e?.n || 0,
+            subBy: s.sub_by ? (nmAll[s.sub_by] || 'Family') : '',
             status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } };
         }),
       });
