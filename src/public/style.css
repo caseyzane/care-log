@@ -839,7 +839,7 @@ td.hs-miss, .s.hs-miss { color: var(--red) !important; font-weight: 600; }
 /* fill-in: hours the aide already logged are greyed out until Edit */
 .item:not(.pxlock) .pxval { display: none; }
 .item.pxlock .hsel { display: none; }
-.item.pxlock .main > * { opacity: .45; }
+.item.pxlock .main > * { opacity: .45 !important; }
 .pxval { grid-column: 2 / -1; grid-row: 1; display: flex; gap: 10px; align-items: center; justify-self: end; }
 .pxval span { font-size: 16px; font-weight: 600; color: var(--ink2); }
 .pxval .btn { min-height: 36px; padding: 6px 14px; font-size: 15px; }
