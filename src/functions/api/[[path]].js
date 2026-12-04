@@ -994,6 +994,9 @@ async function route(req, db, p, url, env, ctx) {
       const st = await all(db.prepare('SELECT * FROM weeks WHERE week = ?').bind(w));
       const bills = {}; for (const a of aides) bills[a.id] = await billOf(db, a, w);
       const nmAll = {}; for (const x of await all(db.prepare('SELECT id, name FROM users'))) nmAll[x.id] = x.name.split(' ')[0];
+      // hours someone else (Josh or Casey) entered for an aide in this pay period (last Friday to this Friday)
+      const byRows = await all(db.prepare("SELECT DISTINCT user_id, by_id FROM hours WHERE date >= ? AND date <= ? AND by_id != ''").bind(addDays(w, -3), addDays(w, 4)));
+      const mgBy = await all(db.prepare("SELECT user_id, mgmt_by FROM weeks WHERE week = ? AND mgmt_by != '' AND mgmt_hrs > 0").bind(w));
       return json({
         week: w,
         missing: await payPeriodMissing(db, w),
@@ -1003,6 +1006,7 @@ async function route(req, db, p, url, env, ctx) {
           return { ...pub(a), hours: days.filter((d) => d.user_id === a.id).reduce((s, d) => s + d.hrs, 0) + mg, mgmtHrs: mg, bill: bills[a.id],
             expenses: (e?.c || 0) / 100, expenseCount: e?.n || 0,
             subBy: s.sub_by ? (nmAll[s.sub_by] || 'Family') : '',
+            enteredBy: [...new Set([...byRows.filter((x) => x.user_id === a.id).map((x) => x.by_id), ...mgBy.filter((x) => x.user_id === a.id).map((x) => x.mgmt_by)])].map((x) => nmAll[x] || 'Family'),
             status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } };
         }),
       });
