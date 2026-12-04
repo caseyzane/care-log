@@ -1602,19 +1602,22 @@ const pxVal = (h) => (h ? `<div class="pxval"><span>${fmtH(h)}</span><button typ
 // Josh or Casey filling in and submitting a week for an aide who forgot
 function fillIn(d, id) {
   const st = d.status, u = d.user;
-  if (st.hours_sub || st.paid_at || expOnly(u)) return '';
+  if (st.paid_at || expOnly(u)) return '';
+  // greyed rows: hours already logged (green = submitted, yellow = not submitted); open rows: yellow once picked, red while empty
   const first = esc(u.name.split(' ')[0]), mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
   // this pay period: last Friday after 12 PM, the weekend, then Monday to this Friday before 12 PM
   const wsh = d.pshifts || [], hrsOn = (day) => (day < S.week ? (d.pdays || {})[day] : d.days[day]);
   const dates = [...new Set([...wsh.map((x) => x.date), ...Object.keys(d.pdays || {}).filter((x) => x > addDays(S.week, -3)), ...Object.keys(d.days).filter((x) => x < addDays(S.week, 4))])].filter((x) => x <= today()).sort(); // no future days
   const rows = dates.map((day) => {
     const sh = wsh.filter((x) => x.date === day), planned = sh.reduce((a, x) => a + (mm(x.t_out) - mm(x.t_in) + (over(x) ? 1440 : 0)) / 60, 0);
-    return `<div class="item${hrsOn(day) ? ' pxlock' : ''}"><div class="main"><div class="t">${dayName(day)}, ${short(day)}</div><div class="s">${sh.length ? sh.map((x) => esc(t12(x.t_in)) + '–' + esc(t12(x.t_out) + nextTag(x))).join(', ') : 'Not scheduled'}</div></div>${pxVal(hrsOn(day))}<label class="hrs hsel"><select data-pxhrs="${day}" data-u="${esc(id)}" aria-label="Hours for ${esc(dayName(day))}">${hrsOpts(hrsOn(day), planned, 24)}</select></label></div>`;
+    const done = day < S.week ? d.psub : st.hours_sub;
+    return `<div class="item${hrsOn(day) ? ' pxlock ' + (done ? 'px-ok' : 'px-wait') : ''}"><div class="main"><div class="t">${dayName(day)}, ${short(day)}</div><div class="s">${sh.length ? sh.map((x) => esc(t12(x.t_in)) + '–' + esc(t12(x.t_out) + nextTag(x))).join(', ') : 'Not scheduled'}</div></div>${pxVal(hrsOn(day))}<label class="hrs hsel"><select data-pxhrs="${day}" data-u="${esc(id)}" aria-label="Hours for ${esc(dayName(day))}">${hrsOpts(hrsOn(day), planned, 24)}</select></label></div>`;
   }).join('');
   const mv = Number(d.mgmt) || 0;
-  const adm = u.mgmt ? `<div class="item${mv ? ' pxlock' : ''}"><div class="main"><div class="t">Admin hours</div><div class="s">Managing and coordinating this week</div></div>${pxVal(mv)}<label class="hrs hsel"><select data-pxhrs="mgmt" data-u="${esc(id)}" aria-label="Admin hours this week"><option value="0"${mv ? '' : ' selected'}>0 hrs</option>${Array.from({ length: 28 }, (_, i) => (i + 1) / 2).map((h) => `<option value="${h}"${h === mv ? ' selected' : ''}>${h} hrs</option>`).join('')}</select></label></div>` : '';
+  const adm = u.mgmt ? `<div class="item${mv ? ' pxlock ' + (st.hours_sub ? 'px-ok' : 'px-wait') : ''}"><div class="main"><div class="t">Admin hours</div><div class="s">Managing and coordinating this week</div></div>${pxVal(mv)}<label class="hrs hsel"><select data-pxhrs="mgmt" data-u="${esc(id)}" aria-label="Admin hours this week"><option value="0"${mv ? '' : ' selected'}>0 hrs</option>${Array.from({ length: 28 }, (_, i) => (i + 1) / 2).map((h) => `<option value="${h}"${h === mv ? ' selected' : ''}>${h} hrs</option>`).join('')}</select></label></div>` : '';
   if (!rows && !adm) return '';
-  return `<h4>Fill in for ${first}</h4><p class="pxwarn">⚠ ${first} hasn’t submitted this week.</p><p class="hint">Greyed-out days are hours ${first} already logged; tap Edit to change one. Fill in the red days, then submit the week. Each change saves right away.</p><div class="card list pxcard">${rows}${adm}</div>
+  if (st.hours_sub) return `<h4>${first}’s hours</h4><p class="hint">Submitted. Tap Edit on a day to change it.</p><div class="card list pxcard">${rows}${adm}</div>`;
+  return `<h4>Fill in for ${first}</h4><p class="pxwarn">⚠ ${first} hasn’t submitted this week.</p><p class="hint">Greyed-out days were logged by ${first}: green is submitted, yellow isn’t yet. Tap Edit to change one. Red days have nothing logged; fill them in, then submit the week. Each change saves right away.</p><div class="card list pxcard">${rows}${adm}</div>
   <div class="actions"><button class="btn big wide" data-act="pxsubmit" data-u="${esc(id)}">Submit ${first}’s week</button></div>`;
 }
 async function simpleReview(id) {
@@ -1630,9 +1633,10 @@ async function simpleReview(id) {
   const submitted = st.hours_sub || st.exp_sub, approved = (!st.hours_sub || st.hours_ok) && (!st.exp_sub || st.exp_ok) && submitted;
   let action;
   if (st.paid_at) action = `<div class="paybox paid"><div><div class="l">Paid ${vw} ${via}</div><div class="n">${money(st.paid_amount)}</div><div class="hint">${esc(when(st.paid_at))}</div></div><button class="link" data-act="unpay" data-u="${esc(id)}">Undo</button></div>`;
-  else if (!submitted) action = xo && !d.expenses.length ? '' : xo ? `<p class="hint">${esc(u.name.split(' ')[0])} hasn’t submitted this week yet. This is what’s logged so far.</p>` : `<p class="hint">${esc(u.name.split(' ')[0])} hasn’t submitted this week yet.</p>` + fillIn(d, id);
+  else if (!submitted) action = xo && !d.expenses.length ? '' : xo ? `<p class="hint">${esc(u.name.split(' ')[0])} hasn’t submitted this week yet. This is what’s logged so far.</p>` : '';
   else if (!approved) action = `<div class="actions"><button class="btn big wide" data-act="approveall" data-u="${esc(id)}">Approve the week</button><button class="btn gray" data-act="returnall" data-u="${esc(id)}">Send back for changes</button></div>`;
   else action = `<div class="actions"><span class="chip ok">Approved</span><button class="btn big wide" data-act="paysheet" ${owed ? '' : 'disabled'}>Pay ${money(owed)} ${vw} ${via}</button></div>`;
+  if (!xo) action = fillIn(d, id) + action;
   sheet(`<h3>${esc(u.name)}</h3><p class="lede">Week of ${weekLabel(S.week)}</p>
   <div class="paybox"><div><div class="l">${xo ? 'Expenses to pay back' : 'Owed this Friday'}</div><div class="n">${money(owed)}</div>${xo ? '' : `<div class="hint">${esc(billParts(bl))}</div>${bl.outHrs || bl.outExp ? `<div class="hint">Carries over to next week: ${fmtH(bl.outHrs)}${bl.outExp ? ' + ' + money(bl.outExp) + ' expenses' : ''} (${money(bl.outWages + bl.outExp)})</div>` : ''}`}${u.payVia === 'sidekick' ? splitHint(sp) : ''}</div></div>
   ${!xo && bl.inExp ? `<div class="card list"><div class="item"><div class="main"><div class="t">Weekend expenses from last week</div><div class="s">Friday after 12 PM to Sunday</div></div><div class="r">${money(bl.inExp)}</div></div></div>` : ''}
