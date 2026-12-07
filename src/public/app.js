@@ -1936,7 +1936,12 @@ const stackND = (root) => {
   const hits = []; while (w.nextNode()) hits.push(w.currentNode);
   for (const n of hits) {
     const f = document.createDocumentFragment();
-    n.nodeValue.split(/(\s?next day)/i).forEach((part) => { if (/next day/i.test(part)) { const sp = document.createElement('span'); sp.className = 'nd'; sp.innerHTML = '<span>next</span><span>day</span>'; sp.setAttribute('aria-label', 'next day'); f.appendChild(sp); } else if (part) f.appendChild(document.createTextNode(part)); });
+    // the end time right before "next day" takes the same color, so the whole thing reads as one
+    n.nodeValue.split(/((?:\d{1,2}(?::\d{2})?\s?(?:[AP]M)?)?\s?next day)/i).forEach((part) => {
+      const m = part && part.match(/^(\d{1,2}(?::\d{2})?\s?(?:[AP]M)?)?(\s?)next day$/i);
+      if (m) { if (m[1]) { const t = document.createElement('span'); t.className = 'ndt'; t.textContent = m[1]; f.appendChild(t); } const sp = document.createElement('span'); sp.className = 'nd'; sp.innerHTML = '<span>next</span><span>day</span>'; sp.setAttribute('aria-label', 'next day'); f.appendChild(sp); }
+      else if (part) f.appendChild(document.createTextNode(part));
+    });
     n.parentNode.replaceChild(f, n);
   }
 };
