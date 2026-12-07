@@ -202,12 +202,14 @@ const fridayAM = (hrs, shifts) => { // hours of Friday that count before 12 PM
 };
 async function weekSplit(db, u, w) { // this week's own part (paid this Friday) and the part that rolls over to next week
   const fri = addDays(w, 4), sun = addDays(w, 6);
-  const days = await all(db.prepare('SELECT date, hrs FROM hours WHERE user_id = ? AND date >= ? AND date <= ?').bind(u.id, w, sun));
-  const exps = await all(db.prepare('SELECT date, cents FROM expenses WHERE user_id = ? AND week = ?').bind(u.id, w));
-  const st = await weekStatus(db, u.id, w);
+  const [days, exps, st, friShifts] = await Promise.all([ // in parallel: one round trip instead of four
+    all(db.prepare('SELECT date, hrs FROM hours WHERE user_id = ? AND date >= ? AND date <= ?').bind(u.id, w, sun)),
+    all(db.prepare('SELECT date, cents FROM expenses WHERE user_id = ? AND week = ?').bind(u.id, w)),
+    weekStatus(db, u.id, w),
+    all(db.prepare('SELECT t_in, t_out, next_day FROM shifts WHERE user_id = ? AND date = ?').bind(u.id, fri))]);
   const mg = u.role === 'admin' ? (st.mgmt_hrs || 0) : 0;
   const fh = (days.find((d) => d.date === fri) || {}).hrs || 0;
-  const am = fridayAM(fh, fh ? await all(db.prepare('SELECT t_in, t_out, next_day FROM shifts WHERE user_id = ? AND date = ?').bind(u.id, fri)) : []);
+  const am = fridayAM(fh, fh ? friShifts : []);
   const shiftTotal = days.reduce((a, d) => a + d.hrs, 0), expTotal = exps.reduce((a, e) => a + e.cents, 0);
   const xo = u.role === 'helper' && !u.works; // Eva: receipts only, no pay periods
   let ownH = days.filter((d) => d.date < fri).reduce((a, d) => a + d.hrs, 0) + am, ownC = xo ? expTotal : exps.filter((e) => e.date <= fri).reduce((a, e) => a + e.cents, 0);
@@ -218,7 +220,7 @@ async function weekSplit(db, u, w) { // this week's own part (paid this Friday) 
   return { shiftTotal: r(shiftTotal), mgmt: mg, ownHrs: r(ownH), ownCents: ownC, outHrs: r(Math.max(0, shiftTotal - ownH)), outCents: Math.max(0, expTotal - ownC), friAm: am, friPm: r(fh - am) };
 }
 async function billOf(db, u, w) { // what Josh pays this Friday: rolled over from last week + this week's own part
-  const cur = await weekSplit(db, u, w), prev = await weekSplit(db, u, addDays(w, -7)), rate = (u.rate_cents || 0) / 100, r = (n) => Math.round(n * 100) / 100;
+  const [cur, prev] = await Promise.all([weekSplit(db, u, w), weekSplit(db, u, addDays(w, -7))]), rate = (u.rate_cents || 0) / 100, r = (n) => Math.round(n * 100) / 100;
   const sk = u.pay_via === 'sidekick'; // Keighly: Sidekick pays her shifts, so Josh only pays admin hours (and expenses) with Zelle
   if (sk) { cur.ownHrs = 0; cur.outHrs = 0; prev.outHrs = 0; }
   const inHrs = prev.outHrs, inExp = prev.outCents / 100, ownExp = cur.ownCents / 100;
@@ -1020,17 +1022,22 @@ async function route(req, db, p, url, env, ctx) {
       need(canApprove, 'Only Josh or Casey can see wages.');
       const w = monday(isDate(q.get('week')) ? q.get('week') : new Date().toISOString().slice(0, 10));
       const aides = await all(db.prepare("SELECT * FROM users u WHERE (u.role IN ('aide', 'helper') OR u.works = 1) AND u.active = 1 ORDER BY u.name"));
-      const days = await all(db.prepare('SELECT * FROM hours WHERE date >= ? AND date <= ?').bind(w, addDays(w, 6)));
-      const ex = await all(db.prepare('SELECT user_id, SUM(cents) AS c, COUNT(*) AS n FROM expenses WHERE week = ? GROUP BY user_id').bind(w));
-      const st = await all(db.prepare('SELECT * FROM weeks WHERE week = ?').bind(w));
-      const bills = {}; for (const a of aides) bills[a.id] = await billOf(db, a, w);
-      const nmAll = {}; for (const x of await all(db.prepare('SELECT id, name FROM users'))) nmAll[x.id] = x.name.split(' ')[0];
+      // everything at once instead of one query after another
       // hours someone else (Josh or Casey) entered for an aide in this pay period (last Friday to this Friday)
-      const byRows = await all(db.prepare("SELECT DISTINCT user_id, by_id FROM hours WHERE date >= ? AND date <= ? AND by_id != ''").bind(addDays(w, -3), addDays(w, 4)));
-      const mgBy = await all(db.prepare("SELECT user_id, mgmt_by FROM weeks WHERE week = ? AND mgmt_by != '' AND mgmt_hrs > 0").bind(w));
+      const [days, ex, st, billList, users, byRows, mgBy, missing] = await Promise.all([
+        all(db.prepare('SELECT * FROM hours WHERE date >= ? AND date <= ?').bind(w, addDays(w, 6))),
+        all(db.prepare('SELECT user_id, SUM(cents) AS c, COUNT(*) AS n FROM expenses WHERE week = ? GROUP BY user_id').bind(w)),
+        all(db.prepare('SELECT * FROM weeks WHERE week = ?').bind(w)),
+        Promise.all(aides.map((a) => billOf(db, a, w))),
+        all(db.prepare('SELECT id, name FROM users')),
+        all(db.prepare("SELECT DISTINCT user_id, by_id FROM hours WHERE date >= ? AND date <= ? AND by_id != ''").bind(addDays(w, -3), addDays(w, 4))),
+        all(db.prepare("SELECT user_id, mgmt_by FROM weeks WHERE week = ? AND mgmt_by != '' AND mgmt_hrs > 0").bind(w)),
+        payPeriodMissing(db, w)]);
+      const bills = {}; aides.forEach((a, i) => (bills[a.id] = billList[i]));
+      const nmAll = {}; for (const x of users) nmAll[x.id] = x.name.split(' ')[0];
       return json({
         week: w,
-        missing: await payPeriodMissing(db, w),
+        missing,
         aides: aides.map((a) => {
           const s = st.find((x) => x.user_id === a.id) || {}, e = ex.find((x) => x.user_id === a.id);
           const mg = a.role === 'admin' ? (s.mgmt_hrs || 0) : 0;
