@@ -885,8 +885,9 @@ async function route(req, db, p, url, env, ctx) {
     case 'PUT hours': {
       const uid = who(b.user_id);
       if (!isDate(b.date)) bad('Pick a date.');
-      const late = b.date >= addDays(monday(b.date), 4); // Friday to Sunday roll over into next week's bill, so they stay open after Friday's submit
-      if ((await weekStatus(db, uid, monday(b.date))).hours_sub && uid === me.id && !late) fail(409, 'This week’s hours are already submitted. Tap “Make changes” first.');
+      // Friday to Sunday belong to the next pay period (Friday 12 PM to Friday 12 PM), so they lock when that one is submitted
+      const late = b.date >= addDays(monday(b.date), 4), owner = late ? addDays(monday(b.date), 7) : monday(b.date);
+      if ((await weekStatus(db, uid, owner)).hours_sub && uid === me.id) fail(409, 'These hours are already submitted. Tap “Edit” first.');
       const dayShifts = await all(db.prepare('SELECT t_in, t_out, next_day FROM shifts WHERE user_id = ? AND date = ?').bind(uid, b.date)), scheduled = dayShifts.length > 0;
       const mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5), planned = dayShifts.reduce((a, s) => a + (mm(s.t_out) - mm(s.t_in) + (s.next_day || s.t_out <= s.t_in ? 1440 : 0)) / 60, 0);
       const raw = String(b.hrs ?? '').trim();

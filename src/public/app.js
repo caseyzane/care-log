@@ -16,10 +16,14 @@ const short = (s) => MON[parse(s).getMonth()].slice(0, 3) + ' ' + parse(s).getDa
 const dayName = (s) => DOW[parse(s).getDay()];
 const longDate = (s) => dayName(s) + ', ' + MON[parse(s).getMonth()] + ' ' + parse(s).getDate();
 const relDay = (s) => s === today() ? 'Today' : s === addDays(today(), 1) ? 'Tomorrow' : s === addDays(today(), -1) ? 'Yesterday' : longDate(s);
-const weekLabel = (w) => { const e = addDays(w, 6); return parse(w).getMonth() === parse(e).getMonth() ? short(w) + ' – ' + parse(e).getDate() : short(w) + ' – ' + short(e); };
+// weeks follow the pay period: Friday 12 PM to Friday 12 PM (stored by the Monday in between)
+const weekLabel = (w) => { const a = addDays(w, -3), e = addDays(w, 4); return 'Fri ' + (parse(a).getMonth() === parse(e).getMonth() ? short(a) + ' – ' + parse(e).getDate() : short(a) + ' – ' + short(e)); };
+// the pay period someone is in right now: from Friday 12 PM on, aides are already in next week's; Josh and Casey still see the one being paid until Monday
+const curWeek = () => { const m = mondayOf(today()); if (!S.me || !['aide', 'admin'].includes(S.me.role)) return m; const n = new Date(), late = today() > addDays(m, 4) || (today() === addDays(m, 4) && n.getHours() >= 12); return late ? addDays(m, 7) : m; };
 const t12 = (t) => { if (!/^\d{2}:\d{2}$/.test(t || '')) return ''; let [h, m] = t.split(':').map(Number); const ap = h >= 12 ? 'PM' : 'AM'; return (h % 12 || 12) + ':' + pad(m) + ' ' + ap; };
 const sumHours = (days) => Object.values(days || {}).reduce((a, h) => a + (Number(h) || 0), 0);
 // a week's hours including Keighly's admin hours (a weekly number, not tied to a day)
+const perHrs = (d) => (d.user && d.user.payVia === 'sidekick') || !d.bill ? wkHrs(d) : d.bill.hours; // hours in the pay period
 const wkHrs = (d) => sumHours(d.days) + (Number(d.mgmt) || 0);
 const viaLabel = () => 'Zelle'; // everyone Josh pays is paid with Zelle (Keighly's shifts are paid by Sidekick, not Josh)
 // pay periods: Friday's pay covers last week's Friday 12 PM to this Friday 12 PM; Friday after noon, Saturday and Sunday roll over
@@ -41,7 +45,9 @@ const billCard = (d) => { const b = d.bill; if (!b || expOnly(d.user)) return ''
 const payNote = (tab) => { if (!S.me || S.me.role === 'helper' || S.viewAs || lsGet('cl_paynote1')) return ''; const aide = S.me.role === 'aide';
   if (!(aide ? ['shifts', 'hours'] : ['shifts', 'week', 'hours']).includes(tab)) return '';
   return `<div class="card pushbar paynote"><div class="main"><b>How pay works now</b><span>${aide ? 'Keep entering your hours every day and submit on Friday. Friday’s pay covers your hours up to Friday 12 PM. Anything after that, plus Saturday and Sunday, rolls into the next Friday’s pay. Your Hours tab shows what’s paid this Friday and what carries over.' : 'Each Friday’s pay now runs from the previous Friday at 12 PM to this Friday at 12 PM. Hours after Friday noon, plus Saturday and Sunday, roll into the next week automatically. The amounts owed already include it.'}</span></div><div class="actions"><button class="btn" data-act="paynoteok">Got it</button></div></div>`; };
-async function refreshBill() { try { const d = await api('week?week=' + S.week); S.data.wk.bill = d.bill; const c = $('#billcard'); if (c) c.outerHTML = billCard(d); const bp = $('#bpay'); if (bp && d.bill) bp.textContent = money(d.bill.owed); } catch (e) { /* the totals refresh on the next visit */ } }
+async function refreshBill() { try { const d = await api('week?week=' + S.week); S.data.wk.bill = d.bill; const c = $('#billcard'); if (c) c.outerHTML = billCard(d); const bp = $('#bpay'); if (bp && d.bill) bp.textContent = money(d.bill.owed);
+  const t = perHrs(d), ht = $('#htot'), bt = $('#btot'), sb = $('#subhrs'); if (ht) ht.textContent = round2(t); if (bt) bt.textContent = round2(t); if (sb) sb.disabled = !t;
+  const pp = document.getElementById('np-' + addDays(S.week, -3)); if (pp && d.bill && d.bill.period) pp.innerHTML = npCount(d.bill.period[0].hrs); } catch (e) { /* the totals refresh on the next visit */ } }
 // Keighly: shift hours are paid through Sidekick; admin hours and expenses are paid with Zelle
 const r2c = (n) => Math.round(n * 100) / 100;
 const splitPay = (shiftHrs, adminHrs, rate, exp) => ({ sk: r2c(shiftHrs * rate), zl: r2c(adminHrs * rate + exp) });
@@ -172,7 +178,7 @@ const KA = {
   'Hours after Friday 12 PM, Saturday and Sunday get paid next Friday.': 'პარასკევის 12 საათის შემდეგ, შაბათისა და კვირის საათები მომდევნო პარასკევს გადაიხდება.',
   'After 12 PM → next week’s pay': '12 საათის შემდეგ → მომდევნო კვირის ანაზღაურება', '→ Next week’s pay': '→ მომდევნო კვირის ანაზღაურება',
   'Add a weekend receipt': 'შაბათ-კვირის ქვითრის დამატება', 'Saturday and Sunday receipts are paid back next Friday': 'შაბათ-კვირის ქვითრები მომდევნო პარასკევს ანაზღაურდება',
-  'You can still add hours for Friday, Saturday and Sunday. They’re paid next Friday. To change anything else, tap Edit.': 'პარასკევის, შაბათისა და კვირის საათების დამატება ისევ შეგიძლია. ისინი მომდევნო პარასკევს გადაიხდება. სხვა ცვლილებისთვის დააჭირე „რედაქტირებას“.',
+  'You can still add hours for Friday after 12 PM. They’re paid next Friday. To change anything else, tap Edit.': 'პარასკევის 12 საათის შემდეგ საათების დამატება ისევ შეგიძლია. ისინი მომდევნო პარასკევს გადაიხდება. სხვა ცვლილებისთვის დააჭირე „რედაქტირებას“.', 'Only after 12 PM counts here': 'აქ მხოლოდ 12 საათის შემდეგ ითვლება', 'Total this pay period': 'სულ ამ პერიოდში',
   'Submit on Friday': 'პარასკევს გაგზავნე', 'Every Friday, tap Submit my week. Josh checks it and pays you with Zelle.': 'ყოველ პარასკევს დააჭირე „ჩემი კვირის გაგზავნა“-ს. Josh შეამოწმებს და Zelle-ით გადაგიხდის.',
   'Leave a note': 'დატოვე შენიშვნა', 'Before you leave, write a note here for the next person. They see it when they start.': 'წასვლამდე აქ დაწერე შენიშვნა შემდეგი ადამიანისთვის. დაწყებისას ნახავს.',
   'Talk to the team': 'ესაუბრე გუნდს', 'Write to everyone here: the aides, Keighly and Josh. Then tap Send.': 'აქ მისწერე ყველას: აიდებს, Keighly-ს და Josh-ს. შემდეგ დააჭირე „გაგზავნა“-ს.',
@@ -258,7 +264,7 @@ const KA_P = [
   [/^Done by (.+)$/, 'შეასრულა: $1'],
   [/^Sent with Zelle (.+)\.$/, 'გაიგზავნა Zelle-ით $1.'],
   [/^Sent (.+)\.$/, 'გაიგზავნა $1.'],
-  [/^Week of (.+)$/, 'კვირა: $1'],
+  [/^Week of (.+)$/, 'კვირა: $1'], [/^Pay period (.+)$/, 'ანაზღაურების პერიოდი: $1'],
   [/^to (.+)$/, '→ $1'],
   [/^Choose a username and password for the care log( for (.+))?\.$/, 'აირჩიე მომხმარებლის სახელი და პაროლი მოვლის ჟურნალისთვის.'],
   [/^Hours worked (.+)$/, 'ნამუშევარი საათები: $1'],
@@ -706,11 +712,13 @@ window.addEventListener('hashchange', () => { if (S.me && !S.gate) go(location.h
 
 /* ---------- shared bits ---------- */
 const hero = (title, lede, right = '', kicker = '') => `<section class="hero"><div class="hero-row"><div>${kicker ? `<p class="kicker">${kicker}</p>` : ''}<h1>${title}</h1>${lede ? `<p class="lede">${lede}</p>` : ''}</div>${right}</div></section>`;
-const weekNav = () => `<div class="week"><button data-act="wprev" aria-label="Previous week">${I.left}</button><span class="lbl">${weekLabel(S.week)}</span><button data-act="wnext" aria-label="Next week">${I.right}</button>${S.week !== mondayOf(today()) ? '<button class="now" data-act="wnow">This week</button>' : ''}</div>`;
+const weekNav = () => `<div class="week"><button data-act="wprev" aria-label="Previous week">${I.left}</button><span class="lbl">${weekLabel(S.week)}</span><button data-act="wnext" aria-label="Next week">${I.right}</button>${S.week !== curWeek() ? '<button class="now" data-act="wnow">This week</button>' : ''}</div>`;
 // Eva (helper who doesn't work shifts) only turns in expenses
 const expOnly = (u) => u.role === 'helper' && !u.works;
 // second line under it: grey until Josh approves, then green with a check
-const okChip = (s, h, kind) => (s.hours_sub || s.hours_ok || h ? `<div class="chips left okline">${s.hours_ok ? `<span class="chip ok">✓ ${kind} approved</span>` : `<span class="chip">${kind} not approved</span>`}</div>` : '');
+// approved, then paid: grey until done, green with a check after (paid shows for Josh and Casey)
+const paidChip = (s, owed) => !(S.me.canPay || S.me.canApprove) ? '' : s.paid_at ? `<span class="chip ok">✓ Paid ${money(s.paid_amount)} · ${esc(short(ymd(new Date(s.paid_at))))}</span>` : owed ? '<span class="chip">Not paid yet</span>' : '';
+const okChip = (s, h, kind, owed) => (s.hours_sub || s.hours_ok || h || s.paid_at ? `<div class="chips left okline">${s.hours_ok ? `<span class="chip ok">✓ ${kind} approved</span>` : `<span class="chip">${kind} not approved</span>`}${paidChip(s, owed)}</div>` : '');
 const chip = (sub, ok, okText, kind) => ok ? `<span class="chip ok">${okText}</span>` : sub ? `<span class="chip ok">${kind} submitted</span>` : `<span class="chip">${kind} not submitted</span>`;
 // Overview hours: submitted green, entered but not submitted yellow, nothing entered red
 const hrsChip = (s, h, kind, hideEmpty, by) => s.hours_sub || s.hours_ok ? `<span class="chip ok">${kind} submitted${by ? ' by ' + esc(by) : ''}</span>` : h ? `<span class="chip yel">${kind} not submitted</span>` : hideEmpty ? '' : `<span class="chip miss">No ${kind.toLowerCase()} entered</span>`;
@@ -1006,14 +1014,16 @@ async function vShifts() {
 async function vHours(part) {
   const d = await api('week?week=' + S.week);
   S.data.wk = d;
-  const st = d.status, locked = !!st.hours_sub, total = wkHrs(d), open = !!d.open, sd = open ? weekDays(S.week) : schedDates(d), mg = !!d.user.mgmt;
-  const sched = {}; d.shifts.forEach((s) => (sched[s.date] = sched[s.date] || []).push(s));
   const sk = d.user.payVia === 'sidekick';
-  const rows = Array.from({ length: 7 }, (_, i) => addDays(S.week, i)).map((day, i) => {
-    const v = d.days[day] || '', on = !!sched[day], locked = st.hours_sub && i < 4; // Fri–Sun stay open: they're next week's pay
+  const st = d.status, locked = !!st.hours_sub, total = perHrs(d), open = !!d.open, sd = open ? weekDays(S.week) : schedDates(d), mg = !!d.user.mgmt;
+  const sched = {}; d.shifts.forEach((s) => (sched[s.date] = sched[s.date] || []).push(s)); (d.pshifts || []).filter((s) => s.date < S.week).forEach((s) => (sched[s.date] = sched[s.date] || []).push(s));
+  // the pay period, in order: last Friday (after 12 PM), Saturday, Sunday, Monday to Thursday, this Friday (until 12 PM)
+  const pf = addDays(S.week, -3), tf = addDays(S.week, 4), prevPm = d.bill && d.bill.period ? d.bill.period[0].hrs : 0;
+  const rows = (sk ? Array.from({ length: 7 }, (_, i) => addDays(S.week, i)) : Array.from({ length: 8 }, (_, i) => addDays(pf, i))).map((day) => {
+    const prev = day < S.week, v = (prev ? (d.pdays || {})[day] : d.days[day]) || '', on = !!sched[day], locked = st.hours_sub && day !== tf; // this Friday stays open: after 12 PM is next week's
     const sh0 = sched[day] || [], planned = round2(sh0.reduce((a, s) => a + shiftHrs(s), 0)), night = sh0.some(over);
     const sc = on ? 'Scheduled ' + sh0.map((s) => ts(s.t_in) + '–' + ts(s.t_out)).join(', ') + ' · ' + planned + ' hrs' : 'Not scheduled';
-    const np = i === 4 ? `<div class="nextpay"><span>After 12 PM → next week’s pay</span><span id="np-${day}">${npCount(friPm(v, sh0))}</span></div>` : i > 4 ? `<div class="nextpay"><span>→ Next week’s pay</span><span id="np-${day}">${npCount(round2(Number(v) || 0))}</span></div>` : '';
+    const np = sk ? '' : day === tf ? `<div class="nextpay"><span>After 12 PM → next week’s pay</span><span id="np-${day}">${npCount(friPm(v, sh0))}</span></div>` : day === pf ? `<div class="nextpay thispay"><span>Only after 12 PM counts here</span><span id="np-${day}">${npCount(prevPm)}</span></div>` : '';
     // one tap fills in the scheduled hours; they can still type more or less if they stayed longer or left early
     const asSched = on && !open && !locked && Number(v) !== planned ? `<button type="button" class="link asched" data-act="assched" data-day="${day}" data-h="${planned}">Use ${planned} hrs</button>` : '';
     const nightTip = on && night && !locked ? `<div class="s ntip fit1"><b>Overnight:</b> <span>put all hours here on the day it started.</span></div>` : '';
@@ -1035,7 +1045,7 @@ async function vHours(part) {
   const mv = Number(d.mgmt) || 0;
   const mgCard = !mg ? '' : `<div class="card list${locked ? ' wk-locked' : ''}"><div class="item"><div class="main"><div class="t">Admin hours</div><div class="s">Managing and coordinating this week, any day</div></div>${locked ? `<div class="r${mv ? '' : ' s'}">${mv ? fmtH(mv) : '—'}</div>` : `<label class="hrs hsel"><select data-hrs="mgmt" aria-label="Admin hours this week"><option value="0"${mv ? '' : ' selected'}>0 hrs</option>${Array.from({ length: 28 }, (_, i) => (i + 1) / 2).map((h) => `<option value="${h}"${h === mv ? ' selected' : ''}>${h} hrs</option>`).join('')}</select></label>`}</div></div>`;
   return (part ? `<h2 class="sec first hsec">Hours</h2><p class="hint plede">${lede}</p>` : hero((S.me.role !== 'aide' ? 'My hours.' : 'Hours.'), lede) + weekNav()) +
-    `<div class="stats hstats"><div class="card stat"><div class="l">Total this week</div><div class="n"><span id="htot">${round2(total)}</span> <small>hrs</small></div></div>${rate ? `<div class="card stat"><div class="l">Your rate</div><div class="n">${money(rate)}</div><div class="hint">per hour</div></div>` : ''}</div>${billCard(d)}
+    `<div class="stats hstats"><div class="card stat"><div class="l">Total this pay period</div><div class="n"><span id="htot">${round2(total)}</span> <small>hrs</small></div></div>${rate ? `<div class="card stat"><div class="l">Your rate</div><div class="n">${money(rate)}</div><div class="hint">per hour</div></div>` : ''}</div>${billCard(d)}
     <div class="card list">${rows}</div>${mgCard}${action ? `<div class="actions">${action}</div>` : ''}`;
 }
 
@@ -1046,12 +1056,12 @@ async function vPay() {
 }
 async function vPay0() {
   const h = await vHours(true), e = await vExpenses(true), d = S.data.wk, st = d.status;
-  const needH = !st.hours_sub && wkHrs(d) > 0, needE = !st.exp_sub && d.expenses.length > 0;
-  const done = !!(st.hours_sub || st.exp_sub) && (st.hours_sub || !wkHrs(d)) && (st.exp_sub || !d.expenses.length);
+  const needH = !st.hours_sub && perHrs(d) > 0, needE = !st.exp_sub && d.expenses.length > 0;
+  const done = !!(st.hours_sub || st.exp_sub) && (st.hours_sub || !perHrs(d)) && (st.exp_sub || !d.expenses.length);
   const signed = st.hours_ok || st.exp_ok || st.paid_at;
-  const lockBar = done && !signed ? `<div class="card wk-sent"><div><span class="chip wait">Submitted</span><div class="t">Your week is submitted.</div><div class="hint">You can still add hours for Friday, Saturday and Sunday. They’re paid next Friday. To change anything else, tap Edit.</div></div><button class="btn big" data-act="editweek">Edit</button></div>` : '';
-  const tot = wkHrs(d), rate = d.user.rate;
-  const totals = `<div class="card wk-total"><div><div class="l">Total this week</div><div class="n"><span id="btot">${round2(tot)}</span> <small>hrs</small></div></div>${rate && d.bill ? `<div class="r"><div class="l">Paid this Friday</div><div class="n"><span id="bpay">${money(d.bill.owed)}</span></div></div>` : ''}</div>`;
+  const lockBar = done && !signed ? `<div class="card wk-sent"><div><span class="chip wait">Submitted</span><div class="t">Your week is submitted.</div><div class="hint">You can still add hours for Friday after 12 PM. They’re paid next Friday. To change anything else, tap Edit.</div></div><button class="btn big" data-act="editweek">Edit</button></div>` : '';
+  const tot = perHrs(d), rate = d.user.rate;
+  const totals = `<div class="card wk-total"><div><div class="l">Total this pay period</div><div class="n"><span id="btot">${round2(tot)}</span> <small>hrs</small></div></div>${rate && d.bill ? `<div class="r"><div class="l">Paid this Friday</div><div class="n"><span id="bpay">${money(d.bill.owed)}</span></div></div>` : ''}</div>`;
   const sub = done ? '' : !st.hours_sub || needE ? `<div class="actions psub"${needH || needE ? '' : ' hidden'}>${totals}<button class="btn big wide" data-act="submitweek">Submit my week</button><span class="hint">Everything saves as you go. Submit once at the end of the week so you get paid.</span></div>` : '';
   return hero(S.me.role !== 'aide' ? 'My Hours & Expenses.' : 'Hours & Expenses.', '') + weekNav() + lockBar + `<div class="${done ? 'wk-sentwrap' : ''}">` + h + e + '</div>' + sub;
 }
@@ -1283,7 +1293,7 @@ async function vWeek() {
       <div class="chips left">${S.me.canPay ? (s.paid_at ? `<span class="chip ok">Paid ${money(s.paid_amount)}</span>` : (a.expenses ? `<span class="chip owe">Owed ${money(a.expenses)}</span>` : '')) : ''}${a.expenseCount || s.exp_sub ? chip(s.exp_sub, s.exp_ok, 'Reimbursed', 'Expenses') : ''}</div></div>${I.chev}</button>`;
     return `<button class="item" data-act="review" data-id="${esc(a.id)}"><span class="avatar" style="background:${colorOf(a.id)}">${esc(initials(a.name))}</span>
       <div class="main"><div class="t">${esc(a.name)}</div><div class="s">${fmtH(h)}${a.mgmtHrs ? ' (' + fmtH(a.mgmtHrs) + ' admin)' : ''}${bl.inHrs ? ' · +' + fmtH(bl.inHrs) + ' from last week' : ''}${bl.outHrs ? ' · ' + fmtH(bl.outHrs) + ' to next week' : ''}${a.payVia === 'sidekick' ? ' · admin hours via Zelle' : ''}</div>
-      <div class="chips left">${S.me.canPay ? (s.paid_at ? `<span class="chip ok">Paid ${money(s.paid_amount)}</span>` : (bl.owed ? `<span class="chip owe">Owed ${money(bl.owed)} Friday</span>` : '')) : ''}${a.role === 'admin' ? hrsChip(s, a.mgmtHrs, 'Admin hours', false, a.subBy) : hrsChip(s, h, 'Hours', !!missChip(a.id), a.subBy)}${missChip(a.id)}${a.expenseCount || s.exp_sub ? chip(s.exp_sub, s.exp_ok, 'Reimbursed', 'Expenses') : ''}</div>${a.role === 'admin' ? okChip(s, a.mgmtHrs, 'Admin hours') : okChip(s, h, 'Hours')}${(a.enteredBy || []).length ? `<div class="chips left okline"><span class="chip by">✎ Some hours entered by ${esc(a.enteredBy.join(' and '))}</span></div>` : ''}</div>${I.chev}</button>`;
+      <div class="chips left">${S.me.canPay ? (s.paid_at ? '' : (bl.owed ? `<span class="chip owe">Owed ${money(bl.owed)} Friday</span>` : '')) : ''}${a.role === 'admin' ? hrsChip(s, a.mgmtHrs, 'Admin hours', false, a.subBy) : hrsChip(s, h, 'Hours', !!missChip(a.id), a.subBy)}${missChip(a.id)}${a.expenseCount || s.exp_sub ? chip(s.exp_sub, s.exp_ok, 'Reimbursed', 'Expenses') : ''}</div>${a.role === 'admin' ? okChip(s, a.mgmtHrs, 'Admin hours', bl.owed) : okChip(s, h, 'Hours', bl.owed)}${(a.enteredBy || []).length ? `<div class="chips left okline"><span class="chip by">✎ Some hours entered by ${esc(a.enteredBy.join(' and '))}</span></div>` : ''}</div>${I.chev}</button>`;
   }).join('');
   return hero(S.me.role === 'payer' ? 'Overview.' : 'This week.', S.me.role === 'payer' ? 'What each worker is owed this week. Tap a name to approve and pay.' : 'Hours, wages and expenses for each worker. Tap a name to review and approve.', `<div class="row-btns"><button class="btn gray" data-act="summary">Email this week</button><button class="btn gray" data-act="yearly">Year-end summary</button></div>`) + weekNav() +
     missCard(miss) +
@@ -1564,7 +1574,7 @@ const photoButtons = (extra = '') => `<button type="button" class="btn big wide"
 function expForm(prefill = '', manual = false) {
   const t = today(), sd0 = S.me.role === 'helper' || S.data.wk.open ? [...Array(7)].map((_, i) => addDays(S.week, i)).filter((x) => x <= t || x === S.week) : schedDates(S.data.wk);
   const sd = S.me.role !== 'helper' && S.data.wk.status?.exp_sub && sd0.some((x) => x >= addDays(S.week, 5)) ? sd0.filter((x) => x >= addDays(S.week, 5)) : sd0, def = sd.includes(t) ? t : (sd.filter((x) => x <= t).pop() || sd[0]);
-  sheet(`<h3>${manual ? 'Log an expense' : 'Add a receipt'}</h3><p class="lede">${manual ? 'No receipt? Type in what you paid and what it was for.' : 'Week of ' + weekLabel(S.week)}</p>
+  sheet(`<h3>${manual ? 'Log an expense' : 'Add a receipt'}</h3><p class="lede">${manual ? 'No receipt? Type in what you paid and what it was for.' : 'Pay period ' + weekLabel(S.week)}</p>
   <form data-form="exp"${manual ? ' data-nophoto="1"' : ''}>
     <div class="photo"${manual ? ' hidden' : ''}><div id="photoEmpty" class="photo-empty">${photoButtons()}</div>
       <div id="photoFull" class="photo-full" hidden><img id="photoImg" alt="Receipt preview"><button type="button" class="link" data-act="clearphoto">Retake photo</button></div>
@@ -1596,9 +1606,9 @@ async function reviewSheet(id) {
   const pay = !S.me.canPay ? '' : st.paid_at
     ? `<div class="paybox paid"><div><div class="l">Paid ${via === 'Zelle' ? 'with Zelle' : 'through Sidekick + Zelle'}</div><div class="n">${money(st.paid_amount)}</div><div class="hint">${esc(when(st.paid_at))}${st.paid_by ? ' by ' + esc(st.paid_by.split(' ')[0]) : ''}</div></div><button class="link" data-act="unpay" data-u="${esc(id)}">Undo</button></div>`
     : `<div class="paybox"><div><div class="l">Owed this Friday</div><div class="n">${money(owed)}</div><div class="hint">${esc(billParts(bl))}${!st.hours_sub ? ' · not submitted yet' : ''}</div>${bl.outHrs || bl.outExp ? `<div class="hint">Next week: ${fmtH(bl.outHrs)}${bl.outExp ? ' + ' + money(bl.outExp) + ' expenses' : ''} (${money(bl.outWages + bl.outExp)}) from Friday after 12 PM to Sunday</div>` : ''}</div><button class="btn" data-act="paysheet" ${owed ? '' : 'disabled'}>Pay ${via === 'Zelle' ? 'with Zelle' : 'Sidekick + Zelle'}</button></div>`;
-  if (expOnly(u)) return sheet(`<h3>${esc(u.name)}</h3><p class="lede">Week of ${weekLabel(S.week)}</p>${pay.replace(/<div class="hint">[^<]*<\/div>/, '')}
+  if (expOnly(u)) return sheet(`<h3>${esc(u.name)}</h3><p class="lede">Pay period ${weekLabel(S.week)}</p>${pay.replace(/<div class="hint">[^<]*<\/div>/, '')}
   <h4>Expenses</h4>${ex ? `<p class="hint">Tap a receipt to open it full size.</p><table class="table">${ex}<tr><td></td><td><b>Total</b></td><td class="r"><b>${money(extot)}</b></td></tr></table>` : '<p class="hint">No expenses this week.</p>'}<div class="actions">${eAct}</div>`, { wide: true, onClose: refresh });
-  sheet(`<h3>${esc(u.name)}</h3><p class="lede">Week of ${weekLabel(S.week)}</p>${pay}
+  sheet(`<h3>${esc(u.name)}</h3><p class="lede">Pay period ${weekLabel(S.week)}</p>${pay}
   <div class="stats"><div class="card stat"><div class="l">Hours</div><div class="n">${Math.round((d.bill ? d.bill.hours : total) * 100) / 100}</div></div><div class="card stat"><div class="l">${u.rate ? 'Pay at ' + money(u.rate) + '/hr' : 'Pay (set a rate in Team)'}</div><div class="n">${money((d.bill ? d.bill.hours : total) * u.rate)}</div></div></div>
   <h4>Timecard</h4><p class="hint">Pay period ${esc(periodLabel(S.week))}</p><table class="table">${days}<tr><td><b>Total</b></td><td></td><td class="r"><b>${fmtH(d.bill ? d.bill.hours : total)}</b></td></tr></table><div class="actions">${hAct}</div>${fillIn(d, id)}
   <h4>Expenses</h4>${ex ? `<p class="hint">Tap a receipt to open it full size.</p><table class="table">${ex}<tr><td></td><td><b>Total</b></td><td class="r"><b>${money(extot)}</b></td></tr></table>` : '<p class="hint">No expenses this week.</p>'}<div class="actions">${eAct}</div>`, { wide: true, onClose: refresh });
@@ -1654,7 +1664,7 @@ async function simpleReview(id) {
   if (!st.paid_at && owed && !(submitted && approved)) action += `<div class="actions"><button class="btn big wide" data-act="paysheet">Pay ${money(owed)} ${vw} ${via}</button></div>`;
   else action = `<div class="actions"><span class="chip ok">Approved</span><button class="btn big wide" data-act="paysheet" ${owed ? '' : 'disabled'}>Pay ${money(owed)} ${vw} ${via}</button></div>`;
   if (!xo) action = fillIn(d, id) + action;
-  sheet(`<h3>${esc(u.name)}</h3><p class="lede">Week of ${weekLabel(S.week)}</p>
+  sheet(`<h3>${esc(u.name)}</h3><p class="lede">Pay period ${weekLabel(S.week)}</p>
   <div class="paybox"><div><div class="l">${xo ? 'Expenses to pay back' : 'Owed this Friday'}</div><div class="n">${money(owed)}</div>${xo ? '' : `<div class="hint">${esc(billParts(bl))}</div>${bl.outHrs || bl.outExp ? `<div class="hint">Carries over to next week: ${fmtH(bl.outHrs)}${bl.outExp ? ' + ' + money(bl.outExp) + ' expenses' : ''} (${money(bl.outWages + bl.outExp)})</div>` : ''}`}</div></div>
   ${!xo && bl.inExp ? `<div class="card list"><div class="item"><div class="main"><div class="t">Weekend expenses from last week</div><div class="s">Friday after 12 PM to Sunday</div></div><div class="r">${money(bl.inExp)}</div></div></div>` : ''}
   ${(xo ? expRows : dayRows || expRows) ? `<div class="card list">${xo ? '' : dayRows}${expRows}</div>` : `<p class="hint">${xo ? 'No expenses this week.' : 'Nothing logged this week.'}</p>`}${expRows ? '<p class="hint">Tap a receipt to see it full size.</p>' : ''}
@@ -1726,8 +1736,8 @@ const A = {
   logout: async () => { await api('logout', 'POST'); S.me = null; closeSheet(); history.replaceState(null, '', location.pathname); showLogin(); },
   wprev: () => { S.week = addDays(S.week, -7); go(S.tab, true); },
   wnext: () => { S.week = addDays(S.week, 7); go(S.tab, true); },
-  wnow: () => { S.week = mondayOf(today()); go(S.tab, true); },
-  submitweek: async () => { document.activeElement?.blur?.(); await hoursSaving; const d = await api('week?week=' + S.week), st = d.status; if (!st.hours_sub && wkHrs(d) > 0) await api('submit', 'POST', { week: S.week, kind: 'hours', on: true }); if (!st.exp_sub && d.expenses.length) await api('submit', 'POST', { week: S.week, kind: 'exp', on: true }); toast('Your week is sent to Josh'); refresh(); },
+  wnow: () => { S.week = curWeek(); go(S.tab, true); },
+  submitweek: async () => { document.activeElement?.blur?.(); await hoursSaving; const d = await api('week?week=' + S.week), st = d.status; if (!st.hours_sub && perHrs(d) > 0) await api('submit', 'POST', { week: S.week, kind: 'hours', on: true }); if (!st.exp_sub && d.expenses.length) await api('submit', 'POST', { week: S.week, kind: 'exp', on: true }); toast('Your week is sent to Josh'); refresh(); },
   submit: async (b) => { document.activeElement?.blur?.(); await hoursSaving; await api('submit', 'POST', { week: S.week, kind: b.dataset.k, on: true }); toast(b.dataset.k === 'hours' ? 'Hours sent to the family' : 'Expenses sent to the family'); refresh(); },
   clrhrs: (b) => { const sel = document.querySelector(`[data-hrs="${b.dataset.day}"]`); if (!sel || !sel.value) return; sel.value = ''; sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); },
   editweek: async () => { const st = (await api('week?week=' + S.week)).status;
@@ -1825,7 +1835,7 @@ const A = {
   mday: (b) => monthDay(b.dataset.date),
   mweek: (b) => { closeSheet(); S.planW = mondayOf(b.dataset.date); S.schedMode = 'week'; refresh(); },
   gateadd: () => gateAdd(),
-  pview: async (b) => { S.viewAs = b.dataset.id || ''; const m = await api('me'); S.me = m.user; if (S.viewAs) S.me.lang = 'en'; setSettings(m); S.data = {}; setDir(); shell(); go(''); scrollTo(0, 0); },
+  pview: async (b) => { S.viewAs = b.dataset.id || ''; const m = await api('me'); S.me = m.user; if (S.viewAs) S.me.lang = 'en'; setSettings(m); S.data = {}; S.week = curWeek(); setDir(); shell(); go(''); scrollTo(0, 0); },
   noinstall: () => { lsSet('cl_noinstall', String(Date.now())); $('.installbar')?.remove(); },
   chatmore: (b) => { const o = $('#chatold'); if (!o) return; const h0 = document.body.scrollHeight, y0 = scrollY; o.hidden = false; b.hidden = true; S.chatAway = false; scrollTo(0, y0 + document.body.scrollHeight - h0); chatBackPill(); },
   chatback: async () => { S.chatGlide = true; $('#chatback')?.remove(); await Promise.race([glide(document.body.scrollHeight), wait(1600)]); S.chatGlide = false; chatFold(false); }, // glides down, then the earlier messages fold away
@@ -1867,7 +1877,7 @@ const A = {
 };
 document.addEventListener('click', async (e) => {
   const g = e.target.closest('[data-go],[data-tab]');
-  if (g) { closeSheet(); const tb = g.dataset.go || g.dataset.tab; if (tb === 'week' || tb === 'hours') S.week = mondayOf(today()); go(tb); return; } // tapping This Week / Overview / Hours jumps back to the current week
+  if (g) { closeSheet(); const tb = g.dataset.go || g.dataset.tab; if (tb === 'week' || tb === 'hours') S.week = curWeek(); go(tb); return; } // tapping This Week / Overview / Hours jumps back to the current week
   const b = e.target.closest('[data-act]');
   if (!b || b.disabled) return;
   const fn = A[b.dataset.act]; if (!fn) return;
@@ -1926,13 +1936,9 @@ document.addEventListener('reset', (e) => { const t = e.target.querySelector?.('
 let hoursSaving = Promise.resolve();
 document.addEventListener('input', (e) => {
   if (e.target.dataset?.hrs === undefined) return;
-  const tot = [...document.querySelectorAll('[data-hrs]')].reduce((a, i) => a + (Number(i.value) || 0), 0);
-  const ht = $('#htot'); if (ht) ht.textContent = round2(tot);
-  const bt = $('#btot'); if (bt) bt.textContent = round2(tot);
-  const sb = $('#subhrs'); if (sb) sb.disabled = !tot;
   // the hours that go to next week's pay, next to the yellow note: Friday after 12 PM, all of Saturday and Sunday
   const dd = e.target.dataset.hrs, np = document.getElementById('np-' + dd);
-  if (np) np.innerHTML = npCount(dd === addDays(S.week, 4) ? friPm(e.target.value, (S.data.wk.shifts || []).filter((x) => x.date === dd)) : round2(Number(e.target.value) || 0));
+  if (np && dd === addDays(S.week, 4)) np.innerHTML = npCount(friPm(e.target.value, (S.data.wk.shifts || []).filter((x) => x.date === dd)));
 });
 document.addEventListener('change', (e) => {
   const t = e.target; if (t.dataset?.hrs === undefined) return;
@@ -1945,7 +1951,7 @@ document.addEventListener('change', (e) => {
     return;
   }
   hoursSaving = hoursSaving.then(async () => {
-    try { const r = await api('hours', 'PUT', { date, hrs: val }); S.data.wk.days[date] = r.hrs; refreshBill(); t.classList.remove('bad'); t.classList.add('saved'); setTimeout(() => t.classList.remove('saved'), 1400); subNudge(!!val); }
+    try { const r = await api('hours', 'PUT', { date, hrs: val }); if (date < S.week) (S.data.wk.pdays = S.data.wk.pdays || {})[date] = r.hrs; else S.data.wk.days[date] = r.hrs; refreshBill(); t.classList.remove('bad'); t.classList.add('saved'); setTimeout(() => t.classList.remove('saved'), 1400); subNudge(!!val); }
     catch (err) { t.classList.add('bad'); toast(err.message); }
   });
 });
@@ -2011,7 +2017,7 @@ function setSettings(m) { S.settings = { summaryEmail: m.summaryEmail || '', ale
 async function loadColors() { try { S.people = (await api('people')).people; S.colors = Object.fromEntries(S.people.map((u) => [u.id, u.color])); } catch (e) { /* hashed colors still work */ } }
 let seenT = 0; const checkIn = () => { if (!S.me || S.viewAs || Date.now() - seenT < 6e5) return; seenT = Date.now(); api('seen', 'POST', { app: isApp() }).catch(() => {}); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkIn(); });
-async function start() { lsSet('cl_lang', curLang()); setDir(); checkIn(); if (mustInstall()) return showGate(); await loadColors(); pushSync(); if (S.me.role === 'owner') { S.owner = true; S.viewAs = ''; try { S.pv = (await api('users')).users.filter((u) => u.active && u.role !== 'owner'); } catch (e) { S.pv = []; } if (!S.pv.some((u) => u.role === 'helper')) S.pv.push({ id: 'preview-helper', name: 'Eva (preview)', role: 'helper' }); } shell(); await go(location.hash.slice(1)); if (!S.me.guided && S.me.role !== 'owner') showGuide(0); }
+async function start() { if (!S.weekFromLink) S.week = curWeek(); lsSet('cl_lang', curLang()); setDir(); checkIn(); if (mustInstall()) return showGate(); await loadColors(); pushSync(); if (S.me.role === 'owner') { S.owner = true; S.viewAs = ''; try { S.pv = (await api('users')).users.filter((u) => u.active && u.role !== 'owner'); } catch (e) { S.pv = []; } if (!S.pv.some((u) => u.role === 'helper')) S.pv.push({ id: 'preview-helper', name: 'Eva (preview)', role: 'helper' }); } shell(); await go(location.hash.slice(1)); if (!S.me.guided && S.me.role !== 'owner') showGuide(0); }
 function showJoin(tok, inv) {
   document.title = 'Join · Care Log';
   authShell(`<h1>Welcome, ${esc(inv.name.split(' ')[0])}.</h1><p class="lede">Your username is your name. Just choose a password.</p>
@@ -2024,7 +2030,7 @@ ${langPills(curLang(), 'setlang')}`);
 (async () => {
   try {
     const qwk = new URLSearchParams(location.search).get('week');
-    if (qwk && /^\d{4}-\d{2}-\d{2}$/.test(qwk)) { S.week = mondayOf(qwk); history.replaceState(null, '', '/' + location.hash); }
+    if (qwk && /^\d{4}-\d{2}-\d{2}$/.test(qwk)) { S.week = mondayOf(qwk); S.weekFromLink = true; history.replaceState(null, '', '/' + location.hash); }
     const qk = new URLSearchParams(location.search).get('k');
     if (qk) {
       history.replaceState(null, '', '/' + location.hash);
