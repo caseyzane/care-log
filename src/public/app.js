@@ -1929,6 +1929,18 @@ function subNudge(fresh = true) {
   subObs = new IntersectionObserver(([e]) => { const p = $('#subpill'); if (p) p.hidden = e.isIntersecting; });
   subObs.observe(btn);
 }
+/* ---------- "next day" after a time: small, stacked on two lines, the height of the text beside it ---------- */
+const stackND = (root) => {
+  if (!root || root.nodeType === 3 || !root.querySelectorAll && root.nodeType !== 1) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (/next day/i.test(n.nodeValue) && n.parentNode && !/^(OPTION|OPTGROUP|TEXTAREA|SCRIPT|STYLE|TITLE)$/.test(n.parentNode.nodeName) && !n.parentNode.closest('.nd, select') ? 1 : 2) });
+  const hits = []; while (w.nextNode()) hits.push(w.currentNode);
+  for (const n of hits) {
+    const f = document.createDocumentFragment();
+    n.nodeValue.split(/(\s?next day)/i).forEach((part) => { if (/next day/i.test(part)) { const sp = document.createElement('span'); sp.className = 'nd'; sp.innerHTML = '<span>next</span><span>day</span>'; f.appendChild(sp); } else if (part) f.appendChild(document.createTextNode(part)); });
+    n.parentNode.replaceChild(f, n);
+  }
+};
+new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) { if (n.nodeType === 1) stackND(n); else if (n.nodeType === 3 && n.parentNode && /next day/i.test(n.nodeValue)) stackND(n.parentNode); } }).observe(document.documentElement, { childList: true, subtree: true });
 /* ---------- chat: the message box grows as you type, so you can read it back before sending ---------- */
 const growBox = (t) => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, Math.round(innerHeight * 0.4)) + 'px'; t.style.overflowY = t.scrollHeight + 2 > innerHeight * 0.4 ? 'auto' : 'hidden'; };
 document.addEventListener('input', (e) => { if (e.target.matches?.('.composer textarea')) growBox(e.target); });
