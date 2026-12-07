@@ -20,6 +20,16 @@
 <div id="app"><div class="splash"></div></div>
 <div id="sheet" class="sheet-wrap" hidden><div class="sheet" role="dialog" aria-modal="true"></div></div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
+<script>
+// report crashes to the server (old phones that can't run the app say so here), and tell the person what to do
+(function () {
+  var sent = 0;
+  function report(msg) { if (sent++ > 5) return; try { var x = new XMLHttpRequest(); x.open('POST', '/api/clienterr'); x.setRequestHeader('content-type', 'application/json'); x.send(JSON.stringify({ msg: String(msg).slice(0, 900) })); } catch (e) {} }
+  window.addEventListener('error', function (e) { report((e.message || 'error') + ' @ ' + (e.filename || '') + ':' + (e.lineno || '')); });
+  window.addEventListener('unhandledrejection', function (e) { var r = e.reason; report('promise: ' + (r && r.message ? r.message : r)); });
+  window.__boot = setTimeout(function () { if (!window.__appOk) { report('app did not start'); var a = document.getElementById('app'); if (a && a.querySelector('.splash')) a.innerHTML = '<div style="padding:40px 24px;font:17px -apple-system,sans-serif;color:#888;text-align:center">The app couldn’t start on this phone.<br><br>Please update your phone (Settings → General → Software Update), then open the app again.</div>'; } }, 12000);
+})();
+</script>
 <script src="/app.js"></script>
 </body>
 </html>

@@ -1,3 +1,4 @@
+window.__appOk = true; // index.html shows an 'update your phone' note if this never runs
 'use strict';
 (() => {
 /* ---------- helpers ---------- */

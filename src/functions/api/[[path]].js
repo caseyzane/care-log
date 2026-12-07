@@ -56,7 +56,7 @@ const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY
   // Sofia had no proper schedule the week of Nov 23, 2026
   "INSERT OR IGNORE INTO open_weeks (user_id, week) VALUES ('c9db001521e74fa0', '2026-11-23')",
   // Keighly's admin/coordination hours: a weekly number (0–14), not tied to any day
-  'ALTER TABLE weeks ADD COLUMN mgmt_hrs REAL DEFAULT 0',
+  'ALTER TABLE weeks ADD COLUMN mgmt_hrs REAL DEFAULT 0', "ALTER TABLE users ADD COLUMN ua TEXT DEFAULT ''",
   // pay periods: this week's own part, frozen when Josh marks it paid
   'ALTER TABLE weeks ADD COLUMN own_hrs REAL', 'ALTER TABLE weeks ADD COLUMN own_cents INTEGER',
   // how someone's shift hours get paid: '' or 'zelle' = Zelle, 'sidekick' = through Sidekick (Keighly; her admin hours and expenses still go by Zelle)
@@ -694,6 +694,13 @@ async function route(req, db, p, url, env, ctx) {
     if (!c) fail(410, 'Please sign in.');
     return json({ ok: true }, 200, { 'set-cookie': await startSession(db, c.user_id) });
   }
+  if (key === 'POST clienterr') { // the app reports its own crashes (works before sign-in too), so a frozen phone can be diagnosed
+    const u = await currentUser(db, req).catch(() => null);
+    await db.prepare('CREATE TABLE IF NOT EXISTS client_errors (at TEXT, user_id TEXT, ua TEXT, msg TEXT)').run();
+    await db.prepare('INSERT INTO client_errors (at, user_id, ua, msg) VALUES (?, ?, ?, ?)').bind(new Date().toISOString(), u ? u.id : '', String(req.headers.get('user-agent') || '').slice(0, 300), String(b.msg || '').slice(0, 1000)).run();
+    await db.prepare('DELETE FROM client_errors WHERE rowid NOT IN (SELECT rowid FROM client_errors ORDER BY at DESC LIMIT 300)').run();
+    return json({ ok: true });
+  }
   if (key === 'POST login') {
     const username = uname(b.username), pw = String(b.password || '');
     const since = Date.now() - 15 * 60 * 1000;
@@ -788,9 +795,15 @@ async function route(req, db, p, url, env, ctx) {
       const pushed = canTeam ? new Set((await all(db.prepare('SELECT DISTINCT user_id FROM push_subs'))).map((r) => r.user_id)) : new Set();
       return json({ users: (await all(db.prepare('SELECT * FROM users ORDER BY active DESC, role DESC, name'))).map((u) => (canTeam ? { ...see(u), app: !!u.app_at || pushed.has(u.id), seen_at: u.seen_at || '' } : see(u))) });
     }
+    case 'GET clienterr': { // Casey: the app's own crash reports, newest first
+      need(me.role === 'owner', 'Only Casey can see this.');
+      const rows = await all(db.prepare('SELECT e.*, u.name FROM client_errors e LEFT JOIN users u ON u.id = e.user_id ORDER BY at DESC LIMIT 100')).catch(() => []);
+      return json({ errors: rows, devices: await all(db.prepare("SELECT name, ua, seen_at FROM users WHERE ua != ''")).catch(() => []) });
+    }
     case 'POST seen': { // the app checks in when it opens
       const now = new Date().toISOString();
       await db.prepare(b.app ? 'UPDATE users SET seen_at = ?, app_at = ? WHERE id = ?' : 'UPDATE users SET seen_at = ? WHERE id = ?').bind(...(b.app ? [now, now, me.id] : [now, me.id])).run();
+      await db.prepare('UPDATE users SET ua = ? WHERE id = ?').bind(String(req.headers.get('user-agent') || '').slice(0, 300), me.id).run().catch(() => {}); // which phone and iOS/Android version
       return json({ ok: true });
     }
     case 'POST users': {
