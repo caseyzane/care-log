@@ -28,7 +28,7 @@ const wkHrs = (d) => sumHours(d.days) + (Number(d.mgmt) || 0);
 const viaLabel = () => 'Zelle'; // everyone Josh pays is paid with Zelle (Keighly's shifts are paid by Sidekick, not Josh)
 // pay periods: Friday's pay covers last week's Friday 12 PM to this Friday 12 PM; Friday after noon, Saturday and Sunday roll over
 const LATE = (w, day) => day >= addDays(w, 4); // Friday to Sunday stay open after the week is submitted
-const billParts = (b) => [b.inHrs || b.inExp ? `${b.inHrs ? fmtH(b.inHrs) : ''}${b.inHrs && b.inExp ? ' + ' : ''}${b.inExp ? money(b.inExp) + ' expenses' : ''} carried over from last week` : '',
+const billParts = (b) => [b.inHrs || b.inExp ? `${b.inHrs ? fmtH(b.inHrs) : ''}${b.inHrs && b.inExp ? ' + ' : ''}${b.inExp ? money(b.inExp) + ' expenses' : ''} last Friday 12 PM to Sunday` : '',
   b.ownHrs ? `${fmtH(b.ownHrs)} Monday to Friday 12 PM` : '', b.mgmt ? `${fmtH(b.mgmt)} admin` : '', b.ownExp ? `${money(b.ownExp)} expenses` : ''].filter(Boolean).join(' + ') || 'Nothing yet';
 // Friday: how much of the day's hours fall after 12 PM (by the scheduled shift times), same math as the server
 const friPm = (hrs, shifts) => { hrs = Number(hrs) || 0; if (!hrs) return 0; let before = 0, all = 0;
@@ -37,7 +37,7 @@ const friPm = (hrs, shifts) => { hrs = Number(hrs) || 0; if (!hrs) return 0; let
 const npCount = (h) => `<span class="npc">${esc(fmtH(h || 0))}</span>`; // always shown, 0 hrs until hours are entered
 const spans = (parts) => parts.filter(Boolean).map((p) => `<span>${esc(p)}</span>`).join('<span> + </span>');
 const billCard = (d) => { const b = d.bill; if (!b || expOnly(d.user)) return ''; const m = (x) => (b.rate ? money(x) : '');
-  const inn = [b.inHrs ? `${fmtH(b.inHrs)} carried over from last week` : '', b.inExp ? `${money(b.inExp)} weekend expenses` : '', b.ownHrs ? `${fmtH(b.ownHrs)} Monday to Friday 12 PM` : '', b.mgmt ? `${fmtH(b.mgmt)} admin` : '', b.ownExp ? `${money(b.ownExp)} expenses` : ''];
+  const inn = [b.inHrs ? `${fmtH(b.inHrs)} last Friday 12 PM to Sunday` : '', b.inExp ? `${money(b.inExp)} weekend expenses` : '', b.ownHrs ? `${fmtH(b.ownHrs)} Monday to Friday 12 PM` : '', b.mgmt ? `${fmtH(b.mgmt)} admin` : '', b.ownExp ? `${money(b.ownExp)} expenses` : ''];
   const out = [b.outHrs ? `${fmtH(b.outHrs)} from Friday 12 PM to Sunday` : '', b.outExp ? `${money(b.outExp)} weekend expenses` : ''];
   return `<div class="card list billcard" id="billcard"><div class="item"><div class="main"><div class="t">Paid this Friday</div><div class="s">${inn.some(Boolean) ? spans(inn) : '<span>Nothing yet</span>'}</div></div><div class="r"><b>${b.rate ? money(b.owed) : fmtH(b.hours)}</b></div></div>
   <div class="item"><div class="main"><div class="t">Carries over to next week</div><div class="s">${out.some(Boolean) ? spans(out) : '<span>Hours after Friday 12 PM, Saturday and Sunday get paid next Friday.</span>'}</div></div><div class="r">${b.outHrs || b.outExp ? m(b.outWages + b.outExp) : ''}</div></div></div>`; };
@@ -231,7 +231,7 @@ const KA = {
   'Hours for a day must be between 0 and 24.': 'დღის საათები უნდა იყოს 0-დან 24-მდე.',
 };
 const KA_P = [
-  [/^(.+) carried over from last week$/, 'წინა კვირიდან გადმოსული: $1'], [/^(.+) Monday to Friday 12 PM$/, 'ორშაბათიდან პარასკევის 12 საათამდე: $1'],
+  [/^(.+) carried over from last week$/, 'წინა კვირიდან გადმოსული: $1'], [/^(.+) last Friday 12 PM to Sunday$/, 'წინა პარასკევის 12 საათიდან კვირამდე: $1'], [/^(.+) Monday to Friday 12 PM$/, 'ორშაბათიდან პარასკევის 12 საათამდე: $1'],
   [/^(.+) from Friday 12 PM to Sunday$/, 'პარასკევის 12 საათიდან კვირამდე: $1'], [/^(.+) weekend expenses$/, 'შაბათ-კვირის ხარჯები: $1'],
   [/^Use (.+) hrs$/, 'ჩაწერე $1 სთ'],
   [/^Read by (.+)$/, 'წაიკითხა: $1'], [/^To (.+)$/, 'ვის: $1'],
@@ -1292,7 +1292,7 @@ async function vWeek() {
       <div class="main"><div class="t">${esc(a.name)}</div><div class="s">${a.expenses ? money(a.expenses) + ' expenses' : 'No expenses this week'}</div>
       <div class="chips left">${S.me.canPay ? (s.paid_at ? `<span class="chip ok">Paid ${money(s.paid_amount)}</span>` : (a.expenses ? `<span class="chip owe">Owed ${money(a.expenses)}</span>` : '')) : ''}${a.expenseCount || s.exp_sub ? chip(s.exp_sub, s.exp_ok, 'Reimbursed', 'Expenses') : ''}</div></div>${I.chev}</button>`;
     return `<button class="item" data-act="review" data-id="${esc(a.id)}"><span class="avatar" style="background:${colorOf(a.id)}">${esc(initials(a.name))}</span>
-      <div class="main"><div class="t">${esc(a.name)}</div><div class="s">${fmtH(h)}${a.mgmtHrs ? ' (' + fmtH(a.mgmtHrs) + ' admin)' : ''}${bl.inHrs ? ' · +' + fmtH(bl.inHrs) + ' from last week' : ''}${bl.outHrs ? ' · ' + fmtH(bl.outHrs) + ' to next week' : ''}${a.payVia === 'sidekick' ? ' · admin hours via Zelle' : ''}</div>
+      <div class="main"><div class="t">${esc(a.name)}</div><div class="s">${fmtH(h)}${a.mgmtHrs ? ' (' + fmtH(a.mgmtHrs) + ' admin)' : ''}${bl.inHrs ? ' · incl. ' + fmtH(bl.inHrs) + ' Fri–Sun' : ''}${bl.outHrs ? ' · ' + fmtH(bl.outHrs) + ' to next week' : ''}${a.payVia === 'sidekick' ? ' · admin hours via Zelle' : ''}</div>
       <div class="chips left">${S.me.canPay ? (s.paid_at ? '' : (bl.owed ? `<span class="chip owe">Owed ${money(bl.owed)} Friday</span>` : '')) : ''}${a.role === 'admin' ? hrsChip(s, a.mgmtHrs, 'Admin hours', false, a.subBy) : hrsChip(s, h, 'Hours', !!missChip(a.id), a.subBy)}${missChip(a.id)}${a.expenseCount || s.exp_sub ? chip(s.exp_sub, s.exp_ok, 'Reimbursed', 'Expenses') : ''}</div>${a.role === 'admin' ? okChip(s, a.mgmtHrs, 'Admin hours', bl.owed) : okChip(s, h, 'Hours', bl.owed)}${(a.enteredBy || []).length ? `<div class="chips left okline"><span class="chip by">✎ Some hours entered by ${esc(a.enteredBy.join(' and '))}</span></div>` : ''}</div>${I.chev}</button>`;
   }).join('');
   return hero(S.me.role === 'payer' ? 'Overview.' : 'This week.', S.me.role === 'payer' ? 'What each worker is owed this week. Tap a name to approve and pay.' : 'Hours, wages and expenses for each worker. Tap a name to review and approve.', `<div class="row-btns"><button class="btn gray" data-act="summary">Email this week</button><button class="btn gray" data-act="yearly">Year-end summary</button></div>`) + weekNav() +
