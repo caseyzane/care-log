@@ -1936,7 +1936,7 @@ const stackND = (root) => {
   const hits = []; while (w.nextNode()) hits.push(w.currentNode);
   for (const n of hits) {
     const f = document.createDocumentFragment();
-    n.nodeValue.split(/(\s?next day)/i).forEach((part) => { if (/next day/i.test(part)) { const sp = document.createElement('span'); sp.className = 'nd'; sp.innerHTML = '<span>next</span><span>day</span>'; f.appendChild(sp); } else if (part) f.appendChild(document.createTextNode(part)); });
+    n.nodeValue.split(/(\s?next day)/i).forEach((part) => { if (/next day/i.test(part)) { const sp = document.createElement('span'); sp.className = 'nd'; sp.innerHTML = '<span>NEXT</span><span class="ndd"><i>D</i><i>A</i><i>Y</i></span>'; sp.setAttribute('aria-label', 'next day'); f.appendChild(sp); } else if (part) f.appendChild(document.createTextNode(part)); });
     n.parentNode.replaceChild(f, n);
   }
 };

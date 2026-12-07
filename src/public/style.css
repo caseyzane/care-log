@@ -857,3 +857,6 @@ td.hs-sk, .s.hs-sk { color: var(--ink3) !important; }
 /* "next day" after a shift time: two tiny lines stacked, together as tall as the text beside them */
 .nd { display: inline-block; font-size: .5em; line-height: .92; margin-left: .3em; vertical-align: baseline; text-align: left; font-weight: inherit; letter-spacing: .01em; }
 .nd > span { display: block; }
+.nd { text-transform: uppercase; }
+.nd .ndd { display: flex; justify-content: space-between; } /* DAY spread to the width of NEXT */
+.nd .ndd i { font-style: normal; }
