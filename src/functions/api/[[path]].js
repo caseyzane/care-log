@@ -180,6 +180,9 @@ async function setWeek(db, uid, w, fields) {
 // Friday after noon, Saturday and Sunday roll over into next week's bill. Expenses from Saturday and Sunday roll over too.
 // Once a week is paid, its own part is frozen (own_hrs / own_cents) so anything entered later rolls into the next bill.
 const NOON = 720;
+// schedule weeks run Friday to Thursday; older callers that send any other day get the Monday week
+const isFri = (d) => new Date(d + 'T00:00:00Z').getUTCDay() === 5;
+const schedWeek = (d) => { const x = isDate(d) ? d : new Date().toISOString().slice(0, 10); return isFri(x) ? x : monday(x); };
 const fridayAM = (hrs, shifts) => { // hours of Friday that count before 12 PM
   if (!hrs) return 0;
   const mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
@@ -1266,13 +1269,14 @@ async function route(req, db, p, url, env, ctx) {
 
 
     case 'GET schedstatus': {
-      const w = monday(isDate(q.get('week')) ? q.get('week') : new Date().toISOString().slice(0, 10));
-      return json({ submitted: (await setting(db, 'schedsub:' + w)) || null });
+      const w = schedWeek(q.get('week'));
+      // weeks now start on Friday; a schedule submitted under the old Monday weeks still counts
+      return json({ submitted: (await setting(db, 'schedsub:' + w)) || (isFri(w) ? await setting(db, 'schedsub:' + addDays(w, 3)) : null) || null });
     }
     case 'POST schedstatus': {
       need(canSchedule, 'Only Keighly or Casey can change the schedule.');
-      const w = monday(isDate(b.week) ? b.week : new Date().toISOString().slice(0, 10));
-      if (!b.submitted) { await db.prepare('DELETE FROM settings WHERE key = ?').bind('schedsub:' + w).run(); return json({ ok: true }); }
+      const w = schedWeek(b.week);
+      if (!b.submitted) { await db.prepare('DELETE FROM settings WHERE key IN (?, ?)').bind('schedsub:' + w, 'schedsub:' + addDays(w, 3)).run(); return json({ ok: true }); }
       const rows = await all(db.prepare("SELECT s.*, u.name, u.phone, u.lang FROM shifts s JOIN users u ON u.id = s.user_id WHERE s.date >= ? AND s.date <= ? AND u.active = 1 AND u.id != ? ORDER BY s.date, s.t_in").bind(w, addDays(w, 6), me.id));
       if (!rows.length) bad('Nobody else is on the schedule this week.');
       const EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], KD = ['კვ', 'ორშ', 'სამ', 'ოთხ', 'ხუთ', 'პარ', 'შაბ'];

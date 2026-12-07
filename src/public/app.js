@@ -1126,7 +1126,7 @@ const toOpts = (from, v) => TIMES.filter((t) => t > from).map((t) => `<option va
   `<optgroup label="Next day">` + TIMES.map((t) => `<option value="${t}+"${t + '+' === v ? ' selected' : ''}>${tLabel(t)} next day</option>`).join('') + '</optgroup>';
 const tOpts = (v) => TIMES.map((t) => `<option value="${t}"${t === v ? ' selected' : ''}>${t === '00:00' ? 'Midnight' : t === '12:00' ? 'Noon' : t12(t).replace(':00', '')}</option>`).join('');
 async function vPlan() {
-  const w = S.planW || (S.planW = mondayOf(today())), end = addDays(w, 6);
+  const w = S.planW || (S.planW = fridayOf(today())), end = addDays(w, 6);
   const [sh, us, vs, evs, ss] = await Promise.all([api('shifts?from=' + addDays(w, -1) + '&to=' + end), api('users'), api('visits?from=' + w), api('events?from=' + w + '&to=' + end), api('schedstatus?week=' + w)]);
   S.data.users = us.users; S.data.events = evs.events; S.data.visits = vs.visits; S.data.shifts = sh.shifts;
   const lock = !!ss.submitted, dis = lock ? ' disabled' : '';
@@ -1151,7 +1151,7 @@ async function vPlan() {
       ${extras.length ? `<div class="pextra">${extras.join(' · ')}</div>` : ''}${carry}
       ${list.map((s) => row(d, s)).join('')}${(def = defFor(list), '')}${lock ? (list.length ? '' : '<div class="pnone">Nobody</div>') : !list.length || S.planExtra[d] ? row(d, null) : `<button class="padd" data-act="planadd" data-date="${d}">+ Add someone</button>`}</div>`;
   }).join('');
-  const thisW = mondayOf(today()), label = w === thisW ? 'This week' : w === addDays(thisW, 7) ? 'Next week' : MON[parse(w).getMonth()].slice(0, 3) + ' ' + parse(w).getDate() + ' – ' + MON[parse(end).getMonth()].slice(0, 3) + ' ' + parse(end).getDate();
+  const thisW = fridayOf(today()), label = w === thisW ? 'This week' : w === addDays(thisW, 7) ? 'Next week' : MON[parse(w).getMonth()].slice(0, 3) + ' ' + parse(w).getDate() + ' – ' + MON[parse(end).getMonth()].slice(0, 3) + ' ' + parse(end).getDate();
   const sub = lock ? `<div class="psub2"><p class="hint">Submitted ${esc(when(ss.submitted))}. Everyone on it got their shifts.</p><button class="btn gray big wide" data-act="schedreopen">Change schedule</button></div>`
     : `<div class="psub2"><button class="btn big wide" data-act="schedsubmit">Submit schedule</button><p class="hint">Everyone on this week gets their shifts on their app and by text.</p></div>`;
   return legend(people) + `<div class="plan"><div class="pmore ptop"><button class="btn" data-act="addvisit" data-name="Ken">Ken’s coming</button><button class="btn" data-act="addvisit" data-name="Eva">Eva’s coming</button><button class="btn gray pwide" data-act="addevent">Add appointment</button></div><div class="pnav"><button class="pbtn" data-act="planw" data-n="-7" aria-label="Previous week">‹</button><h1>${esc(label)}</h1><button class="pbtn" data-act="planw" data-n="7" aria-label="Next week">›</button></div>
@@ -1229,9 +1229,9 @@ async function vMonth() {
     <div class="mgrid">${(aideWeek() ? ['Fri', 'Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']).map((x) => `<span class="mdow">${x}</span>`).join('')}${cells.join('')}</div>
     ${legend(people)}<p class="hint mhint">● appointment or visitor. Tap a day to see it.</p>`;
 }
-// aides see the schedule week from Friday to Thursday (the pay week); everyone else keeps "next 7 days"
+// everyone's schedule week runs Friday to Thursday, like the pay period
 const fridayOf = (s) => { const d = parse(s); d.setDate(d.getDate() - ((d.getDay() + 2) % 7)); return ymd(d); };
-const aideWeek = () => S.me && S.me.role === 'aide';
+const aideWeek = () => !!S.me;
 const weekStart = () => (aideWeek() ? fridayOf(today()) : today());
 const nameOf = (id) => (S.people || []).find((u) => u.id === id)?.name || '';
 function monthDay(d) {
@@ -1778,7 +1778,7 @@ const A = {
   rev: async (b) => { await api('review', 'POST', { user_id: b.dataset.u, week: S.week, kind: b.dataset.k, action: b.dataset.a }); await reviewSheet(b.dataset.u); toast(b.dataset.a === 'approve' ? 'Done' : b.dataset.a === 'return' ? 'Sent back so they can make changes' : 'Undone'); },
   addtodo: async () => { if (!S.data.users) S.data.users = (await api('users')).users; todoForm(); },
   setlang: async (b) => { const l = ['ka', 'he'].includes(b.dataset.v) ? b.dataset.v : 'en'; if (!S.viewAs) lsSet('cl_lang', l); if (!S.me) { location.reload(); return; } if (!S.viewAs) await api('lang', 'POST', { lang: l }); S.me.lang = l; setDir(); closeSheet(); if (S.gate) { renderGate(); return; } shell(); await go(S.tab); if (S.tourI != null) showGuide(S.tourI); },
-  planw: (b) => { S.planW = addDays(S.planW || mondayOf(today()), Number(b.dataset.n)); S.planExtra = {}; go('schedule'); },
+  planw: (b) => { S.planW = addDays(S.planW || fridayOf(today()), Number(b.dataset.n)); S.planExtra = {}; go('schedule'); },
   schedsubmit: async () => {
     const gaps = await weekGaps(S.planW);
     if (!gaps.length) return A.schedsubmitgo();
@@ -1833,7 +1833,7 @@ const A = {
   },
   mgo: (b) => { S.monthOf = b.dataset.m; refresh(); },
   mday: (b) => monthDay(b.dataset.date),
-  mweek: (b) => { closeSheet(); S.planW = mondayOf(b.dataset.date); S.schedMode = 'week'; refresh(); },
+  mweek: (b) => { closeSheet(); S.planW = fridayOf(b.dataset.date); S.schedMode = 'week'; refresh(); },
   gateadd: () => gateAdd(),
   pview: async (b) => { S.viewAs = b.dataset.id || ''; const m = await api('me'); S.me = m.user; if (S.viewAs) S.me.lang = 'en'; setSettings(m); S.data = {}; S.week = curWeek(); setDir(); shell(); go(''); scrollTo(0, 0); },
   noinstall: () => { lsSet('cl_noinstall', String(Date.now())); $('.installbar')?.remove(); },
