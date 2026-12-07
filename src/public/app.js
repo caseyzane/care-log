@@ -1,5 +1,5 @@
-window.__appOk = true; // index.html shows an 'update your phone' note if this never runs
 'use strict';
+window.__appOk = true; // index.html shows an 'update your phone' note if this never runs
 (() => {
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);

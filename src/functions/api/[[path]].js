@@ -56,7 +56,10 @@ const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY
   // Sofia had no proper schedule the week of Nov 23, 2026
   "INSERT OR IGNORE INTO open_weeks (user_id, week) VALUES ('c9db001521e74fa0', '2026-11-23')",
   // Keighly's admin/coordination hours: a weekly number (0–14), not tied to any day
-  'ALTER TABLE weeks ADD COLUMN mgmt_hrs REAL DEFAULT 0', "ALTER TABLE users ADD COLUMN ua TEXT DEFAULT ''",
+  'ALTER TABLE weeks ADD COLUMN mgmt_hrs REAL DEFAULT 0',
+  // speed: the lookups the app makes most
+  'CREATE INDEX IF NOT EXISTS shifts_by_user_date ON shifts (user_id, date)', 'CREATE INDEX IF NOT EXISTS expenses_by_user_week ON expenses (user_id, week)',
+  'CREATE INDEX IF NOT EXISTS chat_by_at ON chat (at)', 'CREATE INDEX IF NOT EXISTS notes_by_at ON notes (at)', 'CREATE INDEX IF NOT EXISTS sessions_by_user ON sessions (user_id)', "ALTER TABLE users ADD COLUMN ua TEXT DEFAULT ''",
   // pay periods: this week's own part, frozen when Josh marks it paid
   'ALTER TABLE weeks ADD COLUMN own_hrs REAL', 'ALTER TABLE weeks ADD COLUMN own_cents INTEGER',
   // how someone's shift hours get paid: '' or 'zelle' = Zelle, 'sidekick' = through Sidekick (Keighly; her admin hours and expenses still go by Zelle)
@@ -67,8 +70,14 @@ async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
   // Josh's address changed: swap the old one anywhere it was saved (no-op once done)
-  for (const m of ["UPDATE settings SET value = replace(value, 'simonsays@nyc.rr.com', 'joshsimonsays5@gmail.com') WHERE value LIKE '%simonsays@nyc.rr.com%'", "UPDATE users SET email = 'joshsimonsays5@gmail.com' WHERE lower(email) = 'simonsays@nyc.rr.com'"]) { try { await db.prepare(m).run(); } catch (e) { /* ignore */ } }
-  for (const m of MIGRATIONS) { try { await db.prepare(m).run(); } catch (e) { /* column already there */ } }
+  // migrations run once per version, not on every cold start (that was ~50 database round trips before the first answer)
+  const ver = 'v' + MIGRATIONS.length + ':' + MIGRATIONS.join('|').length;
+  const done = await db.prepare("SELECT value FROM settings WHERE key = 'schema_v'").first().catch(() => null);
+  if (!done || done.value !== ver) {
+    for (const m of ["UPDATE settings SET value = replace(value, 'simonsays@nyc.rr.com', 'joshsimonsays5@gmail.com') WHERE value LIKE '%simonsays@nyc.rr.com%'", "UPDATE users SET email = 'joshsimonsays5@gmail.com' WHERE lower(email) = 'simonsays@nyc.rr.com'"]) { try { await db.prepare(m).run(); } catch (e) { /* ignore */ } }
+    for (const m of MIGRATIONS) { try { await db.prepare(m).run(); } catch (e) { /* column already there */ } }
+    await db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('schema_v', ?)").bind(ver).run();
+  }
   schemaReady = true;
 }
 
