@@ -1452,18 +1452,22 @@ async function rxSet(id, e) {
     if (t) { clearTimeout(t); t = null; } else if (fired && Date.now() - fired < 2000 && tg(e)) { fired = 0; e.preventDefault(); return; } // the hold opened the bar: don't also open the photo
     const el = tg(e); if (!el) return;
     const id = el.closest('.msg').dataset.mid;
-    if (id === lid && Date.now() - lt < 300) { lt = 0; e.preventDefault(); rxOpen(el.closest('.msg')); } else { lt = Date.now(); lid = id; }
+    if (id === lid && Date.now() - lt < 300) { lt = 0; e.preventDefault(); } else { lt = Date.now(); lid = id; }
   });
   document.addEventListener('touchcancel', () => { clearTimeout(t); t = null; });
   document.addEventListener('contextmenu', (e) => { const el = tg(e); if (el) { e.preventDefault(); rxOpen(el.closest('.msg')); } });
   document.addEventListener('selectstart', (e) => { if (e.target.closest && e.target.closest('#chatlog .msg')) e.preventDefault(); }, true);
-  document.addEventListener('dblclick', (e) => { const el = tg(e); if (el) rxOpen(el.closest('.msg')); });
+  
   document.addEventListener('click', (e) => {
     const c = e.target.closest && e.target.closest('[data-rxcopy]');
     if (c) { const m = S.chatMsgs[c.dataset.rxcopy]; rxClose(); if (m) { try { navigator.clipboard.writeText(m.body).then(() => toast('Copied'), () => {}); } catch (err) { /* old phone */ } } return; }
     const b = e.target.closest && e.target.closest('[data-rxe]');
     if (b) { e.preventDefault(); rxSet(b.dataset.rxid, b.dataset.rxe); return; }
+    const open = !!$('#rxpick');
     if (!(e.target.closest && e.target.closest('#rxpick'))) rxClose();
+    // a plain tap on a message's text opens the bar too (tapping translated text still flips it to the original)
+    const bb = e.target.closest && e.target.closest('#chatlog .msg .b');
+    if (bb && !open && !e.target.closest('.txd')) rxOpen(bb.closest('.msg'));
   }, true);
   addEventListener('scroll', rxClose, { passive: true });
 }
