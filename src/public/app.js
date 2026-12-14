@@ -1435,12 +1435,13 @@ function rxRow(m) {
 }
 let rxY = 0;
 const rxClose = () => { const p = $('#rxpick'); if (p) p.remove(); document.querySelectorAll('.msg.rxsel').forEach((x) => x.classList.remove('rxsel')); };
-function rxOpen(el) {
+function rxOpen(el, tap) {
   rxClose(); try { getSelection().removeAllRanges(); } catch (e) { /* nothing selected */ }
   const m = S.chatMsgs[el.dataset.mid]; if (!m) return;
-  const react = canReact(m); if (!react && !m.body) return;
+  const react = canReact(m); if (!react && (tap || !m.body)) return; // a tap on a message you can't react to does nothing
   const d = document.createElement('div'); d.id = 'rxpick'; d.className = 'notr';
-  d.innerHTML = (react ? RX.map((e) => `<button type="button" class="${(m.rx || {})[S.me.id] === e ? 'on' : ''}" data-rxid="${esc(m.id)}" data-rxe="${e}" aria-label="React ${e}">${e}</button>`).join('') : '') + (m.body ? `<button type="button" class="rxcopy" data-rxcopy="${esc(m.id)}">Copy</button>` : '');
+  const why = S.viewAs ? 'Switch back to Me to react' : 'Private chat · you can’t react';
+  d.innerHTML = (react ? '' : `<span class="rxwhy">${why}</span>`) + (react ? RX.map((e) => `<button type="button" class="${(m.rx || {})[S.me.id] === e ? 'on' : ''}" data-rxid="${esc(m.id)}" data-rxe="${e}" aria-label="React ${e}">${e}</button>`).join('') : '') + (m.body ? `<button type="button" class="rxcopy" data-rxcopy="${esc(m.id)}">Copy</button>` : '');
   document.body.appendChild(d); el.classList.add('rxsel'); rxY = scrollY;
   const tgt = el.querySelector('.b, .pic') || el, b = tgt.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight;
   d.style.left = Math.max(8, Math.min(innerWidth - w - 8, el.classList.contains('mine') ? b.right - w : b.left)) + 'px';
@@ -1476,7 +1477,7 @@ async function rxSet(id, e) {
     if (!(e.target.closest && e.target.closest('#rxpick'))) rxClose();
     // a plain tap on a message's text opens the bar too (tapping translated text still flips it to the original)
     const bb = e.target.closest && e.target.closest('#chatlog .msg .b');
-    if (bb && !open && !e.target.closest('.txd') && Date.now() - moved > 400) rxOpen(bb.closest('.msg'));
+    if (bb && !open && !e.target.closest('.txd') && Date.now() - moved > 400) rxOpen(bb.closest('.msg'), true);
   }, true);
   addEventListener('scroll', () => { if ($('#rxpick') && Math.abs(scrollY - rxY) > 40) rxClose(); }, { passive: true });
 }
