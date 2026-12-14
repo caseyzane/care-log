@@ -65,7 +65,9 @@ const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY
   // how someone's shift hours get paid: '' or 'zelle' = Zelle, 'sidekick' = through Sidekick (Keighly; her admin hours and expenses still go by Zelle)
   "ALTER TABLE users ADD COLUMN pay_via TEXT DEFAULT ''", "UPDATE users SET pay_via = 'sidekick' WHERE role = 'admin' AND (pay_via IS NULL OR pay_via = '')",
   // who entered hours and who submitted a week, when it was Josh or Casey doing it for the aide ('' = the aide)
-  "ALTER TABLE hours ADD COLUMN by_id TEXT DEFAULT ''", "ALTER TABLE weeks ADD COLUMN mgmt_by TEXT DEFAULT ''", "ALTER TABLE weeks ADD COLUMN sub_by TEXT DEFAULT ''"];
+  "ALTER TABLE hours ADD COLUMN by_id TEXT DEFAULT ''", "ALTER TABLE weeks ADD COLUMN mgmt_by TEXT DEFAULT ''", "ALTER TABLE weeks ADD COLUMN sub_by TEXT DEFAULT ''",
+  // whether notifications are allowed on the phone each person last opened the app on ('granted', 'denied', 'default' = never asked, 'none' = phone can't)
+  "ALTER TABLE users ADD COLUMN notif TEXT DEFAULT ''"];
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
@@ -804,7 +806,7 @@ async function route(req, db, p, url, env, ctx) {
     case 'GET users': adminOnly(); {
       // Casey sees who has the app on their phone (opened from the home screen, or turned on notifications, which needs the app) and when they last used it
       const pushed = canTeam ? new Set((await all(db.prepare('SELECT DISTINCT user_id FROM push_subs'))).map((r) => r.user_id)) : new Set();
-      return json({ users: (await all(db.prepare('SELECT * FROM users ORDER BY active DESC, role DESC, name'))).map((u) => (canTeam ? { ...see(u), app: !!u.app_at || pushed.has(u.id), seen_at: u.seen_at || '' } : see(u))) });
+      return json({ users: (await all(db.prepare('SELECT * FROM users ORDER BY active DESC, role DESC, name'))).map((u) => (canTeam ? { ...see(u), app: !!u.app_at || pushed.has(u.id), seen_at: u.seen_at || '', notif: u.notif === 'granted' ? (pushed.has(u.id) ? 'on' : 'off') : u.notif ? 'off' : (pushed.has(u.id) ? 'on' : '') } : see(u))) });
     }
     case 'GET clienterr': { // Casey: the app's own crash reports, newest first
       need(me.role === 'owner', 'Only Casey can see this.');
@@ -814,6 +816,7 @@ async function route(req, db, p, url, env, ctx) {
     case 'POST seen': { // the app checks in when it opens
       const now = new Date().toISOString();
       await db.prepare(b.app ? 'UPDATE users SET seen_at = ?, app_at = ? WHERE id = ?' : 'UPDATE users SET seen_at = ? WHERE id = ?').bind(...(b.app ? [now, now, me.id] : [now, me.id])).run();
+      if (['granted', 'denied', 'default', 'none'].includes(b.notif)) await db.prepare('UPDATE users SET notif = ? WHERE id = ?').bind(b.notif, me.id).run().catch(() => {});
       await db.prepare('UPDATE users SET ua = ? WHERE id = ?').bind(String(req.headers.get('user-agent') || '').slice(0, 300), me.id).run().catch(() => {}); // which phone and iOS/Android version
       return json({ ok: true });
     }

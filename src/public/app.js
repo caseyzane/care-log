@@ -510,6 +510,7 @@ async function pushSubscribe() {
 async function pushOn(inTour) {
   let perm = 'denied';
   try { perm = await Notification.requestPermission(); } catch (e) { /* older phones */ }
+  if (!S.viewAs) api('seen', 'POST', { notif: perm }).catch(() => {});
   if (perm !== 'granted') { toast('Notifications are off. You can turn them on later in your phone’s Settings.'); if (!inTour) refresh(); return; }
   try { await pushSubscribe(); await api('pushtest', 'POST'); toast('Notifications are on.'); } catch (e) { toast('Couldn’t turn on notifications. Try again in a moment.'); }
   if (!inTour) refresh();
@@ -1346,7 +1347,7 @@ async function vTeam() {
   const [us, inv] = await Promise.all([api('users'), api('invites')]);
   S.data.users = us.users; S.data.invites = inv.invites;
   const own = S.me.isOwner;
-  const row = (u) => `<button class="item" data-act="edituser" data-id="${esc(u.id)}"><span class="avatar" style="background:${u.active ? colorOf(u.id) : 'var(--ink3)'}">${esc(initials(u.name))}</span><div class="main"><div class="t">${esc(u.name)}${u.id === S.me.id ? ' (you)' : ''}</div><div class="s">${u.role === 'aide' ? '' : esc(ROLE_LABEL[u.role] || '') + (u.works ? ' · works shifts' : '') + ' · '}${esc(u.username)}${u.phone ? ' · ' + esc(u.phone) : ''}</div>${(own || S.me.role === 'payer') && u.id !== S.me.id && u.active ? `<div class="s live${u.app ? ' on' : ''}">${u.app ? '● Has the app' + (u.seen_at ? ' · last used ' + esc(when(u.seen_at)) : '') : '○ Hasn’t added the app yet'}</div>` : ''}</div>${isWorker(u) ? `<div class="r">${u.rate ? money(u.rate) + '/hr' : '<span class="s">No rate set</span>'}</div>` : ''}${I.chev}</button>`;
+  const row = (u) => `<button class="item" data-act="edituser" data-id="${esc(u.id)}"><span class="avatar" style="background:${u.active ? colorOf(u.id) : 'var(--ink3)'}">${esc(initials(u.name))}</span><div class="main"><div class="t">${esc(u.name)}${u.id === S.me.id ? ' (you)' : ''}</div><div class="s">${u.role === 'aide' ? '' : esc(ROLE_LABEL[u.role] || '') + (u.works ? ' · works shifts' : '') + ' · '}${esc(u.username)}${u.phone ? ' · ' + esc(u.phone) : ''}</div>${(own || S.me.role === 'payer') && u.id !== S.me.id && u.active ? `<div class="s live${u.app ? ' on' : ''}">${u.app ? '● Has the app' + (u.seen_at ? ' · last used ' + esc(when(u.seen_at)) : '') : '○ Hasn’t added the app yet'}</div>${u.notif ? `<div class="s notif ${u.notif}">${u.notif === 'on' ? '🔔 Notifications on' : '🔕 Notifications off'}</div>` : ''}` : ''}</div>${isWorker(u) ? `<div class="r">${u.rate ? money(u.rate) + '/hr' : '<span class="s">No rate set</span>'}</div>` : ''}${I.chev}</button>`;
   const aides = us.users.filter((u) => u.active && (u.role === 'aide' || (!own && u.role === 'admin' && u.works))), fam = us.users.filter((u) => u.active && u.role !== 'aide'), off = us.users.filter((u) => !u.active && (own || u.role === 'aide'));
   const invites = inv.invites.map((x) => `<div class="item"><span class="avatar" style="background:var(--ink3)">${esc(initials(x.name))}</span><div class="main"><div class="t">${esc(x.name)}</div><div class="s">Invited ${esc(when(x.created))}${x.email ? ' · ' + esc(x.email) : ''}${x.phone ? ' · ' + esc(x.phone) : ''}</div></div><button class="link" data-act="delinvite" data-id="${esc(x.id)}">Cancel</button></div>`).join('');
   const btns = `<div class="row-btns">${own ? '<button class="btn gray" data-act="adduser">Add family</button>' : ''}<button class="btn" data-act="invite">Invite someone</button></div>`;
@@ -2052,7 +2053,7 @@ document.addEventListener('submit', async (e) => {
 /* ---------- boot ---------- */
 function setSettings(m) { S.settings = { summaryEmail: m.summaryEmail || '', alertEmail: m.alertEmail || '', emailCc: m.emailCc || '', emailReady: !!m.emailReady }; }
 async function loadColors() { try { S.people = (await api('people')).people; S.colors = Object.fromEntries(S.people.map((u) => [u.id, u.color])); } catch (e) { /* hashed colors still work */ } }
-let seenT = 0; const checkIn = () => { if (!S.me || S.viewAs || Date.now() - seenT < 6e5) return; seenT = Date.now(); api('seen', 'POST', { app: isApp() }).catch(() => {}); };
+let seenT = 0; const checkIn = () => { if (!S.me || S.viewAs || Date.now() - seenT < 6e5) return; seenT = Date.now(); api('seen', 'POST', { app: isApp(), ...(isApp() ? { notif: 'Notification' in window && 'PushManager' in window ? Notification.permission : 'none' } : {}) }).catch(() => {}); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkIn(); });
 async function start() { if (!S.weekFromLink) S.week = curWeek(); lsSet('cl_lang', curLang()); setDir(); checkIn(); if (mustInstall()) return showGate(); await loadColors(); pushSync(); if (S.me.role === 'owner') { S.owner = true; S.viewAs = ''; try { S.pv = (await api('users')).users.filter((u) => u.active && u.role !== 'owner'); } catch (e) { S.pv = []; } if (!S.pv.some((u) => u.role === 'helper')) S.pv.push({ id: 'preview-helper', name: 'Eva (preview)', role: 'helper' }); } shell(); await go(location.hash.slice(1)); if (!S.me.guided && S.me.role !== 'owner') showGuide(0); else pushNag(); }
 function showJoin(tok, inv) {
