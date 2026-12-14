@@ -69,7 +69,9 @@ const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY
   // whether notifications are allowed on the phone each person last opened the app on ('granted', 'denied', 'default' = never asked, 'none' = phone can't)
   "ALTER TABLE users ADD COLUMN notif TEXT DEFAULT ''",
   // chat reactions: {user id: emoji}, and when they last changed (so phones pick them up)
-  "ALTER TABLE chat ADD COLUMN rx TEXT DEFAULT ''", "ALTER TABLE chat ADD COLUMN rx_at TEXT DEFAULT ''"];
+  "ALTER TABLE chat ADD COLUMN rx TEXT DEFAULT ''", "ALTER TABLE chat ADD COLUMN rx_at TEXT DEFAULT ''",
+  // appointments can have an end time ('' = just a start time)
+  "ALTER TABLE events ADD COLUMN end_time TEXT DEFAULT ''"];
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
@@ -1182,11 +1184,11 @@ async function route(req, db, p, url, env, ctx) {
     }
     case 'POST events': {
       need(!isHelper, 'Only the care team can add appointments.'); // aides can add appointments too
-      const t = text(b.title, 120); if (!t) bad('Say what it is, like “Dr. Patel”.'); if (!isDate(b.date)) bad('Pick a day.'); if (b.time && !isTime(b.time)) bad('Enter a valid time.');
-      await db.prepare('INSERT INTO events (id, title, kind, date, time, place, note, created, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(rand(8), t, text(b.kind, 30) || 'Appointment', b.date, b.time || '', text(b.place, 200), text(b.note, 500), new Date().toISOString(), me.id).run();
+      const t = text(b.title, 120); if (!t) bad('Say what it is, like “Dr. Patel”.'); if (!isDate(b.date)) bad('Pick a day.'); if (b.time && !isTime(b.time)) bad('Enter a valid time.'); if (b.end_time && (!isTime(b.end_time) || !b.time)) bad(b.time ? 'Enter a valid end time.' : 'Pick a start time first.'); if (b.end_time && b.end_time <= b.time) bad('The end time has to be after the start time.');
+      await db.prepare('INSERT INTO events (id, title, kind, date, time, end_time, place, note, created, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(rand(8), t, text(b.kind, 30) || 'Appointment', b.date, b.time || '', b.end_time || '', text(b.place, 200), text(b.note, 500), new Date().toISOString(), me.id).run();
       if (R === 'aide') { // an aide added it: let Keighly and the family know
         const fam = await all(db.prepare("SELECT id, role FROM users WHERE active = 1 AND role IN ('admin', 'payer', 'owner') AND id != ?").bind(me.id));
-        const [hh, mm] = (b.time || '').split(':').map(Number), at = b.time ? ` at ${hh % 12 || 12}${mm ? ':' + String(mm).padStart(2, '0') : ''} ${hh < 12 ? 'AM' : 'PM'}` : '';
+        const h12 = (x) => { const [hh, mm] = x.split(':').map(Number); return `${hh % 12 || 12}${mm ? ':' + String(mm).padStart(2, '0') : ''} ${hh < 12 ? 'AM' : 'PM'}`; }, at = b.time ? ` at ${h12(b.time)}${b.end_time ? ' – ' + h12(b.end_time) : ''}` : '';
         const day = new Date(b.date + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
         ctx.waitUntil(pushTo(db, url.origin, fam.map((u) => ({ user: u.id, title: `${me.name.split(' ')[0]} added an appointment`, body: `${t} · ${day}${at}`, url: u.role === 'admin' ? '/#calendar' : '/#schedule', tag: 'event' }))));
       }
@@ -1195,8 +1197,8 @@ async function route(req, db, p, url, env, ctx) {
     case 'PATCH events': {
       const ev = await db.prepare('SELECT id, created_by FROM events WHERE id = ?').bind(p[1] || '').first(); if (!ev) fail(404, 'That appointment is gone.');
       need(admin || ev.created_by === me.id, 'Only Keighly or the family can change that one.');
-      const t = text(b.title, 120); if (!t) bad('Say what it is, like “Dr. Patel”.'); if (!isDate(b.date)) bad('Pick a day.'); if (b.time && !isTime(b.time)) bad('Enter a valid time.');
-      await db.prepare('UPDATE events SET title = ?, date = ?, time = ?, place = ?, note = ? WHERE id = ?').bind(t, b.date, b.time || '', text(b.place, 200), text(b.note, 500), ev.id).run();
+      const t = text(b.title, 120); if (!t) bad('Say what it is, like “Dr. Patel”.'); if (!isDate(b.date)) bad('Pick a day.'); if (b.time && !isTime(b.time)) bad('Enter a valid time.'); if (b.end_time && (!isTime(b.end_time) || !b.time)) bad(b.time ? 'Enter a valid end time.' : 'Pick a start time first.'); if (b.end_time && b.end_time <= b.time) bad('The end time has to be after the start time.');
+      await db.prepare('UPDATE events SET title = ?, date = ?, time = ?, end_time = ?, place = ?, note = ? WHERE id = ?').bind(t, b.date, b.time || '', b.end_time || '', text(b.place, 200), text(b.note, 500), ev.id).run();
       return json({ ok: true });
     }
     case 'DELETE events': { const ev = await db.prepare('SELECT created_by FROM events WHERE id = ?').bind(p[1] || '').first(); need(admin || (ev && ev.created_by === me.id), 'Only Keighly or the family can delete that one.'); }

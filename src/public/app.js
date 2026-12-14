@@ -121,7 +121,7 @@ const KA = {
   'Type the hours you actually worked. More or less than scheduled is fine.': 'ჩაწერე, რამდენი საათი რეალურად იმუშავე. დაგეგმილზე მეტი ან ნაკლები არაა პრობლემა.',
   'Overnight: put all the hours here, on the day it started.': 'ღამის ცვლა: ყველა საათი ჩაწერე აქ, იმ დღეს, როცა დაიწყო.', 'Overnight:': 'ღამის ცვლა:', 'put all hours here on the day it started.': 'ყველა საათი ჩაწერე აქ, იმ დღეს, როცა დაიწყო.',
   'To everyone': 'ყველას', 'Read by everyone': 'ყველამ წაიკითხა', 'Not read yet': 'ჯერ არ წაუკითხავთ', Read: 'წაკითხულია',
-  'Add appointment': 'ვიზიტის დამატება', 'Only Keighly or the family can change that one.': 'ამის შეცვლა მხოლოდ ქეილის ან ოჯახს შეუძლია.',
+  'Add appointment': 'ვიზიტის დამატება', Starts: 'იწყება', Ends: 'მთავრდება', 'Only Keighly or the family can change that one.': 'ამის შეცვლა მხოლოდ ქეილის ან ოჯახს შეუძლია.',
   'Your Home page shows who works after you. Before you leave, write them a note here.': 'მთავარ გვერდზე ჩანს, ვინ მუშაობს შენ შემდეგ. წასვლამდე დაუტოვე შენიშვნა აქ.',
   'All your shifts, by day, week or month. Overnight shifts carry on into the next morning.': 'ყველა შენი ცვლა დღის, კვირის ან თვის მიხედვით. ღამის ცვლა გრძელდება მეორე დილამდე.',
   'Who’s next': 'ვინ არის შემდეგი',
@@ -787,7 +787,7 @@ async function visitBanner(todayOnly = false) {
   const [d, wk, ho, ev] = await Promise.all([api('visits?from=' + today()), api('week?week=' + mondayOf(today())), api('handoffs'), api('events?from=' + today() + '&to=' + today())]);
   const who = esc(S.title || 'She');
   const handoffs = ho.handoffs.map((n) => uRow(n.tag === 'Schedule' ? 'Your schedule is ready' : `${esc(n.name.split(' ')[0])} left you a note`, (n.tag === 'Schedule' ? schedHtml(n.body) : `<span class="hb">${ux(n.body)}</span>`), 'Got it', ` data-act="seenhandoff" data-id="${esc(n.id)}"`, notePic(n))).join('');
-  const appts = ev.events.map((e) => uRow(`${who} has ${ux(e.title)}${e.time ? ' at ' + ts(e.time) : ' today'}`, ux([e.place, e.note].filter(Boolean).join(' · ')), '', '')).join('');
+  const appts = ev.events.map((e) => uRow(`${who} has ${ux(e.title)}${e.time ? ' at ' + evSpan(e, ts) : ' today'}`, ux([e.place, e.note].filter(Boolean).join(' · ')), '', '')).join('');
   const dow = new Date().getDay(), payday = dow === 5 || dow === 6 || dow === 0;
   const friday = payday && schedDates(wk).length && !wk.status.hours_sub && S.tab !== 'hours'
     ? uRow(dow === 5 ? 'It’s Friday. Log your hours to get paid' : 'Your hours aren’t in yet', 'Enter this week’s hours, then tap Submit', 'Hours', ' data-go="hours"') : '';
@@ -972,7 +972,8 @@ const dayLabel = (d) => (d === today() ? 'today' : d === addDays(today(), 1) ? '
 function eventForm(e, day) {
   sheet(`<h3>${e ? 'Edit appointment' : 'Add appointment'}</h3><form data-form="event"${e ? ` data-id="${esc(e.id)}"` : ''}>
   <label class="field"><span>What</span><input name="title" maxlength="120" required placeholder="Dr. Patel" value="${e ? esc(e.title) : ''}"></label>
-  <div class="two"><label class="field"><span>Day</span><select name="date" required>${dayOptions(e ? e.date : day || today())}</select></label><label class="field"><span>Time</span><input type="time" name="time" value="${e ? esc(e.time || '') : ''}"></label></div>
+  <label class="field"><span>Day</span><select name="date" required>${dayOptions(e ? e.date : day || today())}</select></label>
+  <div class="two"><label class="field"><span>Starts</span><input type="time" name="time" value="${e ? esc(e.time || '') : ''}"></label><label class="field"><span>Ends</span><input type="time" name="end_time" value="${e ? esc(e.end_time || '') : ''}"${e && e.end_time ? ' data-mine="1"' : ''}></label></div>
   <label class="field"><span>Where</span><input name="place" maxlength="200" placeholder="12 Main St, Kingston" value="${e ? esc(e.place || '') : ''}"></label>
   <label class="field"><span>Note</span><input name="note" maxlength="500" placeholder="Bring her insurance card" value="${e ? esc(e.note || '') : ''}"></label>
   <p class="err" id="err"></p><div class="actions"><button class="btn big wide">${e ? 'Save' : 'Add appointment'}</button>${e ? `<button type="button" class="btn danger" data-act="delevent" data-id="${esc(e.id)}">Delete</button>` : ''}</div></form>`);
@@ -990,7 +991,8 @@ const smsHref = (phone, body) => 'sms:' + String(phone || '').replace(/[^\d+]/g,
 const noteImg = (id) => (window.__noteImg ? window.__noteImg(id) : '/api/notephoto/' + encodeURIComponent(id));
 const notePic = (n) => n.photo ? `<a class="pic" href="${esc(noteImg(n.id))}" target="_blank" rel="noopener"><img src="${esc(noteImg(n.id))}" alt="Photo with the note" loading="lazy"></a>` : '';
 const photoField = () => `<div class="crow nphoto"><button type="button" class="camb" data-act="notepic" aria-label="Add a photo">${I.camera}</button><span class="hint" id="nprevtxt">Add a photo (optional)</span></div><div id="nprev"></div>`;
-const evWhen = (e) => `${relDay(e.date)}${e.time ? ' at ' + t12(e.time) : ''}`;
+const evSpan = (e, f = t12) => (e.time ? f(e.time) + (e.end_time ? ' – ' + f(e.end_time) : '') : ''); // 2:00 PM – 3:30 PM, or just the start
+const evWhen = (e) => `${relDay(e.date)}${e.time ? ' at ' + evSpan(e) : ''}`;
 const evRow = (e, act) => `<${act ? 'button' : 'div'} class="item"${act ? ` data-act="editevent" data-id="${esc(e.id)}"` : ''}>${datebox(e.date)}<div class="main"><div class="t">${ux(e.title)}</div><div class="s">${esc(evWhen(e))}${e.place ? ' · ' + ux(e.place) : ''}${e.note ? ' · ' + ux(e.note) : ''}</div></div>${act ? I.chev : ''}</${act ? 'button' : 'div'}>`;
 function comingUp(events, visits) {
   const items = events.map((e) => ({ d: e.date, t: e.time || '99', html: `<div class="item">${datebox(e.date)}<div class="main"><div class="t">${esc(S.title || 'She')} has ${ux(e.title)}</div><div class="s">${esc(evWhen(e))}${e.place ? ' · ' + ux(e.place) : ''}${e.note ? ' · ' + ux(e.note) : ''}</div></div></div>` }))
@@ -1020,7 +1022,7 @@ async function vShifts() {
   const todos = ad ? `<h2 class="sec">To-do</h2><button class="btn gray addtd" data-act="addtodo">Add to-do</button>` + (td.todos.length ? `<div class="card list">${open.map((x) => todoRow(x, true)).join('')}${done.map((x) => todoRow(x, true)).join('')}</div>` : '')
     : td.todos.length ? `<h2 class="sec">To-do</h2><div class="card list">${open.map((x) => todoRow(x, false)).join('')}${done.map((x) => todoRow(x, false)).join('')}</div>` : '';
   S.data.events = ev.events;
-  const evs = aide ? ev.events.filter((e) => e.created_by === S.me.id || duringMine(sh.shifts, e.date, e.time)) : ev.events, vis = vi.visits.filter((v) => v.date <= addDays(t, 14) && (!aide || duringMine(sh.shifts, v.date, v.time)));
+  const evs = aide ? ev.events.filter((e) => e.created_by === S.me.id || duringMine(sh.shifts, e.date, e.time) || (e.end_time && duringMine(sh.shifts, e.date, e.end_time))) : ev.events, vis = vi.visits.filter((v) => v.date <= addDays(t, 14) && (!aide || duringMine(sh.shifts, v.date, v.time)));
   const coming = comingUp(evs, vis);
   const addAppt = isWorker(S.me) ? `<button class="btn gray addtd" data-act="addevent">Add appointment</button>` : '';
   const list = sh.shifts.filter((s) => s.date > t), days = [...new Set(list.map((s) => s.date))];
@@ -1165,7 +1167,7 @@ async function vPlan() {
     // someone still there from the night before (e.g. Sunday night into next Monday) shows at the top of the day
     const carry = sh.shifts.filter((s) => s.date === addDays(d, -1) && over(s)).map((s) => `<div class="pcarry" style="--pc:${colorOf(s.user_id)}">↳ ${esc(s.user_id === S.me.id ? 'Me' : (s.name || nameOf(s.user_id)).split(' ')[0])} until ${esc(ts(s.t_out))}, from ${esc(dayName(s.date))}</div>`).join('');
     list.forEach((s) => { if (!ord.includes(s.id)) ord.push(s.id); }); list.sort((x, y) => ord.indexOf(x.id) - ord.indexOf(y.id));
-    const extras = [...evs.events.filter((e) => e.date === d).map((e) => `<button type="button" class="evlink" data-act="editevent" data-id="${esc(e.id)}">${ux(e.title)}${e.time ? ', ' + t12(e.time) : ''} ›</button>`), ...vs.visits.filter((v) => v.date === d).map((v) => esc(v.name) + ' visiting' + (v.time ? ', ' + t12(v.time) : ''))];
+    const extras = [...evs.events.filter((e) => e.date === d).map((e) => `<button type="button" class="evlink" data-act="editevent" data-id="${esc(e.id)}">${ux(e.title)}${e.time ? ', ' + evSpan(e) : ''} ›</button>`), ...vs.visits.filter((v) => v.date === d).map((v) => esc(v.name) + ' visiting' + (v.time ? ', ' + t12(v.time) : ''))];
     return `<div class="pday${d === today() ? ' now' : ''}${d < today() ? ' past' : ''}"><div class="phead"><b>${esc(dayName(d))}</b> <span>${esc(MON[parse(d).getMonth()].slice(0, 3))} ${d === today() ? `<i class="pcirc" aria-label="Today">${parse(d).getDate()}</i>` : parse(d).getDate()}</span></div>
       ${extras.length ? `<div class="pextra">${extras.join(' · ')}</div>` : ''}${carry}
       ${list.map((s) => row(d, s)).join('')}${(def = defFor(list), '')}${lock ? (list.length ? '' : '<div class="pnone">Nobody</div>') : !list.length || S.planExtra[d] ? row(d, null) : `<button class="padd" data-act="planadd" data-date="${d}">+ Add someone</button>`}</div>`;
@@ -1198,7 +1200,7 @@ async function vGrid(one) {
     else { items.push({ ...base, date: x.date, a, b: 24 * 60 }); if (b > 0) items.push({ ...base, date: addDays(x.date, 1), a: 0, b, cont: 1 }); } // overnight
   }
   const ap = (t) => shortT(t) + (mins(t) < 720 ? 'a' : 'p');
-  for (const e of evs.events) if (e.time) { const a = mins(e.time); items.push({ k: 'event', id: e.id, date: e.date, a, b: a + 60, color: '#3a3a3c', label: e.title, sub: ap(e.time) }); }
+  for (const e of evs.events) if (e.time) { const a = mins(e.time), z = e.end_time > e.time ? mins(e.end_time) : a + 60; items.push({ k: 'event', id: e.id, date: e.date, a, b: z, color: '#3a3a3c', label: e.title, sub: ap(e.time) + (e.end_time ? '–' + ap(e.end_time) : '') }); }
   for (const v of visits) if (v.time) { const a = mins(v.time); items.push({ k: 'visit', id: v.id, date: v.date, a, b: a + 60, color: 'var(--orange)', label: v.name, sub: ap(v.time) }); }
   const allDay = [...evs.events.filter((e) => !e.time).map((e) => ({ k: 'event', id: e.id, date: e.date, label: e.title })), ...visits.filter((v) => !v.time).map((v) => ({ k: 'visit', id: v.id, date: v.date, label: v.name + ' visiting' }))];
   const h0 = 0, h1 = 24, H = one ? 40 : 30; // round-the-clock care: the whole day, scrolling with the page (no box inside a box)
@@ -1256,7 +1258,7 @@ const nameOf = (id) => (S.people || []).find((u) => u.id === id)?.name || '';
 function monthDay(d) {
   const M = S.data.month, list = M.shifts.filter((s) => s.date === d), evs = M.events.filter((e) => e.date === d), vis = M.visits.filter((v) => v.date === d);
   const rows = [...list.map((s) => `<div class="item"><span class="dot" style="background:${colorOf(s.user_id)}"></span><div class="main"><div class="t">${esc(s.name || nameOf(s.user_id))}</div><div class="s">${esc(t12(s.t_in))}–${esc(t12(s.t_out) + nextTag(s))}</div>${s.flag ? `<div class="chips left"><span class="chip miss">⚠ ${MISS_TXT[s.flag]}</span></div>` : ''}</div></div>`),
-    ...evs.map((e) => `<${S.me.canSchedule || S.me.isOwner || S.me.role === 'payer' ? `button type="button" data-act="editevent" data-id="${esc(e.id)}"` : 'div'} class="item"><span class="dot" style="background:var(--ink3)"></span><div class="main"><div class="t">${ux(e.title)}</div><div class="s">${e.time ? esc(t12(e.time)) : 'Any time'}${e.place ? ' · ' + ux(e.place) : ''}</div></div></${S.me.canSchedule || S.me.isOwner || S.me.role === 'payer' ? 'button' : 'div'}>`),
+    ...evs.map((e) => `<${S.me.canSchedule || S.me.isOwner || S.me.role === 'payer' ? `button type="button" data-act="editevent" data-id="${esc(e.id)}"` : 'div'} class="item"><span class="dot" style="background:var(--ink3)"></span><div class="main"><div class="t">${ux(e.title)}</div><div class="s">${e.time ? esc(evSpan(e)) : 'Any time'}${e.place ? ' · ' + ux(e.place) : ''}</div></div></${S.me.canSchedule || S.me.isOwner || S.me.role === 'payer' ? 'button' : 'div'}>`),
     ...vis.map((v) => `<div class="item"><span class="dot" style="background:var(--orange)"></span><div class="main"><div class="t">${esc(v.name)} visiting</div><div class="s">${v.time ? esc(t12(v.time)) : 'Time not set'}</div></div></div>`)];
   sheet(`<h3>${esc(dayName(d))}, ${esc(MON[parse(d).getMonth()])} ${parse(d).getDate()}</h3>${rows.length ? `<div class="card list">${rows.join('')}</div>` : '<p class="lede">Nobody scheduled and nothing on the calendar.</p>'}
     ${S.me.canSchedule ? `<div class="actions"><button class="btn big wide" data-act="mweek" data-date="${d}">Edit this week</button></div>` : ''}`);
@@ -2040,6 +2042,15 @@ new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes)
 /* ---------- chat: the message box grows as you type, so you can read it back before sending ---------- */
 const growBox = (t) => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, Math.round(innerHeight * 0.4)) + 'px'; t.style.overflowY = t.scrollHeight + 2 > innerHeight * 0.4 ? 'auto' : 'hidden'; };
 document.addEventListener('input', (e) => { if (e.target.matches?.('.composer textarea')) growBox(e.target); });
+// appointments: picking a start fills the end an hour later (until they set the end themselves)
+document.addEventListener('change', (e) => {
+  const t = e.target, f = t.form; if (!f || f.dataset.form !== 'event') return;
+  const end = f.elements.end_time; if (!end) return;
+  if (t.name === 'end_time') { end.dataset.mine = end.value ? '1' : ''; return; }
+  if (t.name !== 'time' || end.dataset.mine) return;
+  if (!/^\d{2}:\d{2}$/.test(t.value)) { end.value = ''; return; }
+  const [h, mi] = t.value.split(':').map(Number), m = Math.min(h * 60 + mi + 60, 23 * 60 + 59); end.value = pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+});
 document.addEventListener('reset', (e) => { const t = e.target.querySelector?.('.composer textarea, textarea'); if (t && e.target.closest?.('.composer, [data-form=chat]')) setTimeout(() => growBox(t)); }, true);
 /* ---------- hours: save as you type ---------- */
 let hoursSaving = Promise.resolve();
