@@ -1410,9 +1410,63 @@ const bubble = (m) => {
   const mine = m.user_id === S.me.id, to = m.to && m.to.length ? `<span class="to">to ${esc(m.to.map((x) => x.split(' ')[0]).join(', '))}${peek ? ' · private' : ''}</span>` : hs.length ? `<span class="to">with ${esc(hs.join(' & '))}</span>` : '';
   const toLbl = m.to && m.to.length ? esc([...new Set(m.to.map((x) => x.split(' ')[0]))].join(', ')) + (peek ? ' <span class="priv">· private</span>' : '') : 'Everyone' + (hs.length ? ' & ' + esc(hs.join(' & ')) : '');
   S.chatMsgs[m.id] = m;
-  return `<div class="msg${mine ? ' mine' : ''}${to ? ' direct' : ''}" data-mid="${esc(m.id)}"><div class="who"><span class="wn">${mine ? 'You' : esc(m.name.split(' ')[0])}</span> <span class="arr">→</span> <span class="wto">${toLbl}</span></div><div class="wt">${esc(whenShort(m.at))}${showRcpt(m) ? ` · <span class="rcpt" data-rid="${esc(m.id)}">${rcptText(m)}</span>` : ''}</div>${m.photo ? `<a class="pic" href="${esc(chatImg(m.id))}" target="_blank" rel="noopener"><img src="${esc(chatImg(m.id))}" alt="Photo from ${esc(m.name)}" loading="lazy"></a>` : ''}${m.body ? `<div class="b">${ux(m.body)}</div>` : ''}${m.edited || (mine && !S.viewAs) ? `<div class="at">${[m.edited ? '<span>Edited</span>' : '', mine && !S.viewAs ? `<button type="button" class="link medit" data-act="chatedit" data-id="${esc(m.id)}">Edit</button>` : ''].filter(Boolean).join(' · ')}</div>` : ''}</div>`;
+  return `<div class="msg${mine ? ' mine' : ''}${to ? ' direct' : ''}" data-mid="${esc(m.id)}"><div class="who"><span class="wn">${mine ? 'You' : esc(m.name.split(' ')[0])}</span> <span class="arr">→</span> <span class="wto">${toLbl}</span></div><div class="wt">${esc(whenShort(m.at))}${showRcpt(m) ? ` · <span class="rcpt" data-rid="${esc(m.id)}">${rcptText(m)}</span>` : ''}</div>${m.photo ? `<a class="pic" href="${esc(chatImg(m.id))}" target="_blank" rel="noopener"><img src="${esc(chatImg(m.id))}" alt="Photo from ${esc(m.name)}" loading="lazy"></a>` : ''}${m.body ? `<div class="b">${ux(m.body)}</div>` : ''}${rxRow(m)}${m.edited || (mine && !S.viewAs) ? `<div class="at">${[m.edited ? '<span>Edited</span>' : '', mine && !S.viewAs ? `<button type="button" class="link medit" data-act="chatedit" data-id="${esc(m.id)}">Edit</button>` : ''].filter(Boolean).join(' · ')}</div>` : ''}</div>`;
 };
 const helpers = () => (S.people || []).filter((u) => u.role === 'helper');
+/* ---------- chat reactions: press and hold (or double-tap) a message ---------- */
+const RX = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+const rxName = (id) => { if (id === S.me.id) return 'You'; const u = (S.chatReads || []).find((x) => x.id === id) || (S.data.chatPeople || []).find((x) => x.id === id); return u ? u.name.split(' ')[0] : ''; };
+const canReact = (m) => !S.viewAs && !(m.toIds && m.toIds.length && m.user_id !== S.me.id && !m.toIds.includes(S.me.id));
+function rxRow(m) {
+  const rx = m.rx || {}, L = RX.map((e) => ({ e, ids: Object.keys(rx).filter((k) => rx[k] === e) })).filter((x) => x.ids.length);
+  if (!L.length) return '';
+  return `<div class="rx">${L.map((x) => { const on = x.ids.includes(S.me.id), who = x.ids.length <= 3 ? x.ids.map(rxName).filter(Boolean).join(', ') : x.ids.length; return `<button type="button" class="rxc${on ? ' on' : ''}" data-rxid="${esc(m.id)}" data-rxe="${x.e}"${canReact(m) ? '' : ' disabled'}>${x.e} <span>${esc(String(who))}</span></button>`; }).join('')}</div>`;
+}
+const rxClose = () => { const p = $('#rxpick'); if (p) p.remove(); };
+function rxOpen(el) {
+  rxClose(); try { getSelection().removeAllRanges(); } catch (e) { /* nothing selected */ }
+  const m = S.chatMsgs[el.dataset.mid]; if (!m) return;
+  const react = canReact(m); if (!react && !m.body) return;
+  const d = document.createElement('div'); d.id = 'rxpick'; d.className = 'notr';
+  d.innerHTML = (react ? RX.map((e) => `<button type="button" class="${(m.rx || {})[S.me.id] === e ? 'on' : ''}" data-rxid="${esc(m.id)}" data-rxe="${e}" aria-label="React ${e}">${e}</button>`).join('') : '') + (m.body ? `<button type="button" class="rxcopy" data-rxcopy="${esc(m.id)}">Copy</button>` : '');
+  document.body.appendChild(d);
+  const tgt = el.querySelector('.b, .pic') || el, b = tgt.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight;
+  d.style.left = Math.max(8, Math.min(innerWidth - w - 8, el.classList.contains('mine') ? b.right - w : b.left)) + 'px';
+  d.style.top = (b.top - h - 8 > 60 ? b.top - h - 8 : Math.min(innerHeight - h - 8, b.bottom + 8)) + 'px';
+  if (navigator.vibrate) try { navigator.vibrate(10); } catch (e) { /* no buzz */ }
+}
+async function rxSet(id, e) {
+  rxClose();
+  const m = S.chatMsgs[id]; if (!m || !canReact(m)) return;
+  const before = m.rx || {}, rx = { ...before }; if (rx[S.me.id] === e) delete rx[S.me.id]; else rx[S.me.id] = e;
+  const draw = (r) => { const nm = { ...S.chatMsgs[id], rx: r }; const el = document.querySelector(`[data-mid="${CSS.escape(id)}"]`); if (el) el.outerHTML = bubble(nm); else S.chatMsgs[id] = nm; };
+  draw(rx);
+  try { const r = await api('chat/react', 'POST', { id, e }); if (r.rxAt > chatEd) chatEd = r.rxAt; draw(r.rx || rx); } catch (err) { draw(before); toast(err.message || 'Couldn’t add that. Try again.'); }
+}
+{
+  const tg = (e) => e.target.closest && e.target.closest('#chatlog .msg .b, #chatlog .msg .pic');
+  let t = null, sx = 0, sy = 0, fired = 0, lt = 0, lid = '';
+  document.addEventListener('touchstart', (e) => { const el = tg(e); if (!el) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; clearTimeout(t); fired = 0; t = setTimeout(() => { t = null; fired = Date.now(); rxOpen(el.closest('.msg')); }, 320); }, { passive: true });
+  document.addEventListener('touchmove', (e) => { if (t && (Math.abs(e.touches[0].clientX - sx) > 10 || Math.abs(e.touches[0].clientY - sy) > 10)) { clearTimeout(t); t = null; } }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (t) { clearTimeout(t); t = null; } else if (fired && Date.now() - fired < 2000 && tg(e)) { fired = 0; e.preventDefault(); return; } // the hold opened the bar: don't also open the photo
+    const el = tg(e); if (!el) return;
+    const id = el.closest('.msg').dataset.mid;
+    if (id === lid && Date.now() - lt < 300) { lt = 0; e.preventDefault(); rxOpen(el.closest('.msg')); } else { lt = Date.now(); lid = id; }
+  });
+  document.addEventListener('touchcancel', () => { clearTimeout(t); t = null; });
+  document.addEventListener('contextmenu', (e) => { const el = tg(e); if (el) { e.preventDefault(); rxOpen(el.closest('.msg')); } });
+  document.addEventListener('selectstart', (e) => { if (e.target.closest && e.target.closest('#chatlog .msg')) e.preventDefault(); }, true);
+  document.addEventListener('dblclick', (e) => { const el = tg(e); if (el) rxOpen(el.closest('.msg')); });
+  document.addEventListener('click', (e) => {
+    const c = e.target.closest && e.target.closest('[data-rxcopy]');
+    if (c) { const m = S.chatMsgs[c.dataset.rxcopy]; rxClose(); if (m) { try { navigator.clipboard.writeText(m.body).then(() => toast('Copied'), () => {}); } catch (err) { /* old phone */ } } return; }
+    const b = e.target.closest && e.target.closest('[data-rxe]');
+    if (b) { e.preventDefault(); rxSet(b.dataset.rxid, b.dataset.rxe); return; }
+    if (!(e.target.closest && e.target.closest('#rxpick'))) rxClose();
+  }, true);
+  addEventListener('scroll', rxClose, { passive: true });
+}
 function toChips() {
   const hs = S.me.role === 'helper' ? [] : helpers();
   S.chatHelpers = false; // no "+ Also Eva" chip: to write to Eva, tap her name
@@ -1497,7 +1551,7 @@ async function vChat() {
   const noteBox = ''; // the hand-off note lives on Home only
   S.data.chatPeople = pp.people; S.chatReads = d.reads || [];
   chatLast = d.messages.length ? d.messages[d.messages.length - 1].at : '';
-  chatEd = d.messages.reduce((a, m) => (m.edited > a ? m.edited : a), chatLast);
+  chatEd = d.messages.reduce((a, m) => [a, m.edited || '', m.rxAt || ''].sort().pop(), chatLast);
   markRead();
   setBarH();
   return noteBox + (noteBox ? '<h2 class="sec">Team chat</h2>' : hero('Chat.', '').replace('class="hero"', 'class="hero chathero"')) +
@@ -1519,8 +1573,9 @@ async function pollChat() {
     const fresh = [];
     for (const m of d.messages) {
       if (m.edited > chatEd) chatEd = m.edited;
+      if (m.rxAt && m.rxAt > chatEd) chatEd = m.rxAt;
       const old = log.querySelector(`[data-mid="${CSS.escape(m.id)}"]`);
-      if (old) old.outerHTML = bubble(m); else fresh.push(m);
+      if (old) old.outerHTML = bubble(m); else if (!chatLast || m.at > chatLast) fresh.push(m); // a reaction on a message too old to be on screen: nothing to show
     }
     if (!fresh.length) return;
     log.insertAdjacentHTML('beforeend', fresh.map(bubble).join('')); chatLast = fresh[fresh.length - 1].at; if (chatLast > chatEd) chatEd = chatLast; markRead();

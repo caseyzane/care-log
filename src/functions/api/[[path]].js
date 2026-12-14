@@ -67,7 +67,9 @@ const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY
   // who entered hours and who submitted a week, when it was Josh or Casey doing it for the aide ('' = the aide)
   "ALTER TABLE hours ADD COLUMN by_id TEXT DEFAULT ''", "ALTER TABLE weeks ADD COLUMN mgmt_by TEXT DEFAULT ''", "ALTER TABLE weeks ADD COLUMN sub_by TEXT DEFAULT ''",
   // whether notifications are allowed on the phone each person last opened the app on ('granted', 'denied', 'default' = never asked, 'none' = phone can't)
-  "ALTER TABLE users ADD COLUMN notif TEXT DEFAULT ''"];
+  "ALTER TABLE users ADD COLUMN notif TEXT DEFAULT ''",
+  // chat reactions: {user id: emoji}, and when they last changed (so phones pick them up)
+  "ALTER TABLE chat ADD COLUMN rx TEXT DEFAULT ''", "ALTER TABLE chat ADD COLUMN rx_at TEXT DEFAULT ''"];
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
@@ -108,6 +110,9 @@ async function ensureColors(db) {
     return db.prepare('UPDATE users SET color = ? WHERE id = ?').bind(c, u.id);
   }));
 }
+// chat reactions: the six anyone can pick
+const RX = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+const rxOf = (m) => { try { const o = JSON.parse(m.rx || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } };
 /* ---------- push notifications (Web Push, RFC 8291 + VAPID). Free: the phone's own push service delivers them. ---------- */
 const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = (s) => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(s).length + 3) % 4)), (c) => c.charCodeAt(0));
@@ -1101,14 +1106,34 @@ async function route(req, db, p, url, env, ctx) {
       const oversee = me.role === 'payer' || me.role === 'owner';
       const vis2 = oversee ? '(1 = 1 OR c.user_id = ? OR c.user_id = ?)' : vis;
       const rows = after
-        ? await all(db.prepare(`SELECT c.*, u.name FROM chat c JOIN users u ON u.id = c.user_id WHERE (c.at > ? OR c.edited > ?) AND ${vis2} ORDER BY c.at LIMIT 200`).bind(after, ed, me.id, me.id))
+        ? await all(db.prepare(`SELECT c.*, u.name FROM chat c JOIN users u ON u.id = c.user_id WHERE (c.at > ? OR c.edited > ? OR c.rx_at > ?) AND ${vis2} ORDER BY c.at LIMIT 200`).bind(after, ed, ed, me.id, me.id))
         : (await all(db.prepare(`SELECT c.*, u.name FROM chat c JOIN users u ON u.id = c.user_id WHERE ${vis2} ORDER BY c.at DESC LIMIT 150`).bind(me.id, me.id))).reverse();
       const names = Object.fromEntries((await all(db.prepare('SELECT id, name FROM users'))).map((u) => [u.id, u.name]));
       // read receipts: how far each person has read (they've seen everything up to last_at)
       const reads = await all(db.prepare("SELECT u.id, u.name, u.role, COALESCE(r.last_at, '') AS last_at FROM users u LEFT JOIN chat_reads r ON r.user_id = u.id WHERE u.active = 1"));
-      return json({ reads, messages: rows.map((m) => ({ id: m.id, user_id: m.user_id, name: m.name, at: m.at, body: m.body, edited: m.edited || '', helpers: !!m.inc_helpers, photo: !!m.photo, toIds: (m.to_ids || '').split(',').filter(Boolean), to: (m.to_ids || '').split(',').filter(Boolean).map((x) => names[x]).filter(Boolean) })) });
+      return json({ reads, messages: rows.map((m) => ({ id: m.id, user_id: m.user_id, name: m.name, at: m.at, body: m.body, edited: m.edited || '', rx: rxOf(m), rxAt: m.rx_at || '', helpers: !!m.inc_helpers, photo: !!m.photo, toIds: (m.to_ids || '').split(',').filter(Boolean), to: (m.to_ids || '').split(',').filter(Boolean).map((x) => names[x]).filter(Boolean) })) });
     }
     case 'POST chat': {
+      if (p[1] === 'react') {
+        const m = await db.prepare('SELECT * FROM chat WHERE id = ?').bind(String(b.id || '')).first();
+        if (!m) fail(404, 'That message is gone.');
+        const ids = (m.to_ids || '').split(',').filter(Boolean);
+        const canSee = m.user_id === me.id || ids.includes(me.id) || (!ids.length && (!isHelper || m.inc_helpers));
+        if (!canSee) fail(403, 'You can only react to messages sent to you.');
+        const e = String(b.e || '');
+        if (e && !RX.includes(e)) bad('Pick one of the reactions.');
+        const rx = rxOf(m), had = rx[me.id];
+        if (!e || had === e) delete rx[me.id]; else rx[me.id] = e;
+        const now = new Date().toISOString();
+        await db.prepare('UPDATE chat SET rx = ?, rx_at = ? WHERE id = ?').bind(JSON.stringify(rx), now, m.id).run();
+        // a quiet heads-up to whoever wrote it (not for taking a reaction back)
+        if (rx[me.id] && m.user_id !== me.id) {
+          const au = await db.prepare('SELECT id, lang, active FROM users WHERE id = ?').bind(m.user_id).first(), first = me.name.split(' ')[0];
+          const snip = m.body ? ': “' + (m.body.length > 60 ? m.body.slice(0, 60) + '…' : m.body) + '”' : '';
+          if (au && au.active) ctx.waitUntil(pushTo(db, url.origin, [{ user: au.id, title: au.lang === 'ka' ? `${first} ${rx[me.id]}` : `${first} reacted ${rx[me.id]}`, body: (au.lang === 'ka' ? 'შენს შეტყობინებაზე' : 'to your message') + snip, url: '/#chat', tag: 'react' }]));
+        }
+        return json({ ok: true, rx, rxAt: now });
+      }
       if (p[1] === 'read') { const at = String(b.at || new Date().toISOString()).slice(0, 40); await db.prepare('INSERT INTO chat_reads (user_id, last_at) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET last_at = MAX(last_at, excluded.last_at)').bind(me.id, at).run(); return json({ ok: true }); }
       const body = text(b.body, 2000), ph = b.photo ? decodePhoto(b.photo) : null;
       if (!body && !ph) bad('Type a message first.');
