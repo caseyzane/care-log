@@ -522,15 +522,15 @@ let nagAt = 0, hidAt = 0;
 function pushNag() {
   if (!S.me || S.viewAs || !['aide', 'admin'].includes(S.me.role) || !S.me.guided || !isApp() || !canPush() || document.hidden) return;
   const p = Notification.permission;
-  if (p === 'granted' || !$('#sheet').hidden || Date.now() - nagAt < 6e4) return;
+  if (p === 'granted' || !$('#sheet').hidden || $('#nagbar') || Date.now() - nagAt < 6e4) return;
   nagAt = Date.now();
-  if (p === 'default') return sheet(`<div class="nagic">${BELL}</div><h3>Your notifications are off</h3><p class="lede">Turn them on so you don’t miss messages from the team, schedule changes, or the reminder to enter your hours.</p>
-    <button class="btn big wide" data-act="nagon">Turn on notifications</button>`);
-  sheet(`<div class="nagic">${BELL}</div><h3>Your notifications are off</h3><p class="lede">Please turn them on in your phone’s Settings so you don’t miss messages from the team or schedule changes.</p>
-    <ol class="isteps">${isIOS()
-      ? `<li><span class="ibig">1</span><div><b>Open the Settings app</b></div></li><li><span class="ibig">2</span><div><b>Tap Notifications</b></div></li><li><span class="ibig">3</span><div><b>Tap Care Log</b><small>Scroll down the list of apps to find it.</small></div></li><li><span class="ibig">4</span><div><b>Turn on Allow Notifications</b></div></li>`
-      : `<li><span class="ibig">1</span><div><b>Press and hold the Care Log icon</b><small>On your home screen.</small></div></li><li><span class="ibig">2</span><div><b>Tap App info (ⓘ)</b></div></li><li><span class="ibig">3</span><div><b>Tap Notifications</b></div></li><li><span class="ibig">4</span><div><b>Turn on notifications</b></div></li>`}</ol>`);
+  const d = document.createElement('div'); d.id = 'nagbar'; d.setAttribute('role', 'status');
+  d.innerHTML = `<span class="nb-ic">${BELL}</span><div class="nb-t"><b>Your notifications are off</b>${p === 'default'
+    ? '<button class="link" data-act="nagon">Turn them on</button>'
+    : `<small>${isIOS() ? 'Settings → Notifications → Care Log' : 'Hold the app icon → App info → Notifications'}</small>`}</div><button class="nb-x" data-act="nagx" aria-label="Close">${I.x}</button>`;
+  document.body.appendChild(d); requestAnimationFrame(() => d.classList.add('in'));
 }
+const nagClose = () => { const d = $('#nagbar'); if (d) { d.classList.remove('in'); setTimeout(() => d.remove(), 250); } };
 // opening the app from the home screen after a while counts as opening it again
 document.addEventListener('visibilitychange', () => { if (document.hidden) hidAt = Date.now(); else if (hidAt && Date.now() - hidAt > 5 * 6e4) { hidAt = 0; setTimeout(pushNag, 600); } });
 const installBar = () => (window.__rcpt || isApp() || !(installEvt || isPhone()) || Date.now() - (+lsGet('cl_noinstall') || 0) < 7 * 864e5) ? ''
@@ -1837,7 +1837,8 @@ const A = {
     const ta = $('.sheet textarea'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
   },
   pushon: () => pushOn(),
-  nagon: () => { closeSheet(); pushOn(); },
+  nagon: () => { nagClose(); pushOn(); },
+  nagx: () => nagClose(),
   pushlater: () => { lsSet('cl_nopush', Date.now()); refresh(); },
   paynoteok: () => { lsSet('cl_paynote1', '1'); $('.paynote')?.remove(); },
   schedmode: (b) => { S.schedMode = b.dataset.v; refresh(); },

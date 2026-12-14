@@ -860,5 +860,13 @@ td.hs-sk, .s.hs-sk { color: var(--ink3) !important; }
 .nd { font-style: italic; font-weight: 600; color: var(--orange, #ff9f0a); font-size: .56em; line-height: .9; } /* stacked, tinted and italic so it reads at a glance */
 .ndt { color: var(--orange, #ff9f0a); font-weight: 600; } /* the end time that runs into the next day */
 
-.nagic { width: 60px; height: 60px; border-radius: 16px; background: var(--fill); color: #ff9500; display: grid; place-items: center; margin: 4px 0 14px; }
-.nagic svg { width: 32px; height: 32px; }
+#nagbar { position: fixed; z-index: 60; left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 10px); max-width: 480px; margin: 0 auto; display: flex; align-items: center; gap: 10px; padding: 10px 6px 10px 12px; border-radius: 16px; background: var(--card, #fff); box-shadow: 0 6px 24px rgba(0,0,0,.18); transform: translateY(-140%); transition: transform .25s ease; }
+#nagbar.in { transform: none; }
+#nagbar .nb-ic { flex: none; color: #ff9500; display: grid; }
+#nagbar .nb-ic svg { width: 22px; height: 22px; }
+#nagbar .nb-t { flex: 1; min-width: 0; font-size: 15px; line-height: 1.3; }
+#nagbar .nb-t b { display: block; }
+#nagbar .nb-t small, #nagbar .nb-t .link { font-size: 14px; color: var(--ink2); padding: 0; }
+#nagbar .nb-t .link { color: #0071e3; }
+#nagbar .nb-x { flex: none; width: 40px; height: 40px; border: 0; background: none; color: var(--ink2); display: grid; place-items: center; }
+#nagbar .nb-x svg { width: 14px; height: 14px; }
