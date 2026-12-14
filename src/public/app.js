@@ -471,7 +471,7 @@ let navTok = 0;
 async function go(tab, keepScroll) {
   const tabs = tabsFor();
   if (!tabs.some((t) => t[0] === tab)) tab = tabs[0][0];
-  if (S.tab !== tab) { keepScroll = false; if (['schedule', 'calendar', 'home'].includes(tab)) { S.schedMode = ''; S.gridD = today(); S.gridW = weekStart(); } } // the schedule always opens on this week, Week view
+  if (S.tab !== tab) { keepScroll = false; S.chatToManual = false; if (['schedule', 'calendar', 'home'].includes(tab)) { S.schedMode = ''; S.gridD = today(); S.gridW = weekStart(); } } // the schedule always opens on this week, Week view
   S.tab = tab;
   checkSoon();
   if (location.hash !== '#' + tab) history.replaceState(null, '', '#' + tab);
@@ -1413,6 +1413,17 @@ const bubble = (m) => {
   return `<div class="msg${mine ? ' mine' : ''}${to ? ' direct' : ''}" data-mid="${esc(m.id)}"><div class="who"><span class="wn">${mine ? 'You' : esc(m.name.split(' ')[0])}</span> <span class="arr">→</span> <span class="wto">${toLbl}</span></div><div class="wt">${esc(whenShort(m.at))}${showRcpt(m) ? ` · <span class="rcpt" data-rid="${esc(m.id)}">${rcptText(m)}</span>` : ''}</div>${m.photo ? `<a class="pic" href="${esc(chatImg(m.id))}" target="_blank" rel="noopener"><img src="${esc(chatImg(m.id))}" alt="Photo from ${esc(m.name)}" loading="lazy"></a>` : ''}${m.body ? `<div class="b">${ux(m.body)}</div>` : ''}${rxRow(m)}${m.edited || (mine && !S.viewAs) ? `<div class="at">${[m.edited ? '<span>Edited</span>' : '', mine && !S.viewAs ? `<button type="button" class="link medit" data-act="chatedit" data-id="${esc(m.id)}">Edit</button>` : ''].filter(Boolean).join(' · ')}</div>` : ''}</div>`;
 };
 const helpers = () => (S.people || []).filter((u) => u.role === 'helper');
+// replying goes back to the same thread: if the latest message sent to you was private, the box starts addressed to those people
+function chatAutoTo(ms) {
+  if (S.chatToManual || S.viewAs) return;
+  const me = S.me.id, owners = new Set((S.chatReads || []).filter((u) => u.role === 'owner').map((u) => u.id));
+  const last = [...ms].reverse().find((m) => m.user_id !== me && (!(m.toIds && m.toIds.length) || m.toIds.includes(me)));
+  if (!last) return;
+  const ok = new Set((S.data.chatPeople || []).map((u) => u.id));
+  const want = last.toIds && last.toIds.length ? [...new Set([last.user_id, ...last.toIds])].filter((x) => x !== me && !owners.has(x) && (!ok.size || ok.has(x))) : [];
+  if (want.join() === S.chatTo.join()) return;
+  S.chatTo = want; const c = $('#tochips'); if (c) c.innerHTML = toChips();
+}
 /* ---------- chat reactions: press and hold (or double-tap) a message ---------- */
 const RX = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 const rxName = (id) => { if (id === S.me.id) return 'You'; const u = (S.chatReads || []).find((x) => x.id === id) || (S.data.chatPeople || []).find((x) => x.id === id); return u ? u.name.split(' ')[0] : ''; };
@@ -1422,14 +1433,15 @@ function rxRow(m) {
   if (!L.length) return '';
   return `<div class="rx">${L.map((x) => { const on = x.ids.includes(S.me.id), who = x.ids.length <= 3 ? x.ids.map(rxName).filter(Boolean).join(', ') : x.ids.length; return `<button type="button" class="rxc${on ? ' on' : ''}" data-rxid="${esc(m.id)}" data-rxe="${x.e}"${canReact(m) ? '' : ' disabled'}>${x.e} <span>${esc(String(who))}</span></button>`; }).join('')}</div>`;
 }
-const rxClose = () => { const p = $('#rxpick'); if (p) p.remove(); };
+let rxY = 0;
+const rxClose = () => { const p = $('#rxpick'); if (p) p.remove(); document.querySelectorAll('.msg.rxsel').forEach((x) => x.classList.remove('rxsel')); };
 function rxOpen(el) {
   rxClose(); try { getSelection().removeAllRanges(); } catch (e) { /* nothing selected */ }
   const m = S.chatMsgs[el.dataset.mid]; if (!m) return;
   const react = canReact(m); if (!react && !m.body) return;
   const d = document.createElement('div'); d.id = 'rxpick'; d.className = 'notr';
   d.innerHTML = (react ? RX.map((e) => `<button type="button" class="${(m.rx || {})[S.me.id] === e ? 'on' : ''}" data-rxid="${esc(m.id)}" data-rxe="${e}" aria-label="React ${e}">${e}</button>`).join('') : '') + (m.body ? `<button type="button" class="rxcopy" data-rxcopy="${esc(m.id)}">Copy</button>` : '');
-  document.body.appendChild(d);
+  document.body.appendChild(d); el.classList.add('rxsel'); rxY = scrollY;
   const tgt = el.querySelector('.b, .pic') || el, b = tgt.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight;
   d.style.left = Math.max(8, Math.min(innerWidth - w - 8, el.classList.contains('mine') ? b.right - w : b.left)) + 'px';
   d.style.top = (b.top - h - 8 > 60 ? b.top - h - 8 : Math.min(innerHeight - h - 8, b.bottom + 8)) + 'px';
@@ -1445,14 +1457,11 @@ async function rxSet(id, e) {
 }
 {
   const tg = (e) => e.target.closest && e.target.closest('#chatlog .msg .b, #chatlog .msg .pic');
-  let t = null, sx = 0, sy = 0, fired = 0, lt = 0, lid = '';
-  document.addEventListener('touchstart', (e) => { const el = tg(e); if (!el) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; clearTimeout(t); fired = 0; t = setTimeout(() => { t = null; fired = Date.now(); rxOpen(el.closest('.msg')); }, 320); }, { passive: true });
-  document.addEventListener('touchmove', (e) => { if (t && (Math.abs(e.touches[0].clientX - sx) > 10 || Math.abs(e.touches[0].clientY - sy) > 10)) { clearTimeout(t); t = null; } }, { passive: true });
+  let t = null, sx = 0, sy = 0, fired = 0, moved = 0;
+  document.addEventListener('touchstart', (e) => { const el = tg(e); if (!el) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; clearTimeout(t); fired = 0; t = setTimeout(() => { t = null; fired = Date.now(); rxOpen(el.closest('.msg')); }, 450); }, { passive: true });
+  document.addEventListener('touchmove', (e) => { if (t && (Math.abs(e.touches[0].clientX - sx) > 10 || Math.abs(e.touches[0].clientY - sy) > 10)) { clearTimeout(t); t = null; } if (Math.abs(e.touches[0].clientY - sy) > 10) moved = Date.now(); }, { passive: true });
   document.addEventListener('touchend', (e) => {
     if (t) { clearTimeout(t); t = null; } else if (fired && Date.now() - fired < 2000 && tg(e)) { fired = 0; e.preventDefault(); return; } // the hold opened the bar: don't also open the photo
-    const el = tg(e); if (!el) return;
-    const id = el.closest('.msg').dataset.mid;
-    if (id === lid && Date.now() - lt < 300) { lt = 0; e.preventDefault(); } else { lt = Date.now(); lid = id; }
   });
   document.addEventListener('touchcancel', () => { clearTimeout(t); t = null; });
   document.addEventListener('contextmenu', (e) => { const el = tg(e); if (el) { e.preventDefault(); rxOpen(el.closest('.msg')); } });
@@ -1467,9 +1476,9 @@ async function rxSet(id, e) {
     if (!(e.target.closest && e.target.closest('#rxpick'))) rxClose();
     // a plain tap on a message's text opens the bar too (tapping translated text still flips it to the original)
     const bb = e.target.closest && e.target.closest('#chatlog .msg .b');
-    if (bb && !open && !e.target.closest('.txd')) rxOpen(bb.closest('.msg'));
+    if (bb && !open && !e.target.closest('.txd') && Date.now() - moved > 400) rxOpen(bb.closest('.msg'));
   }, true);
-  addEventListener('scroll', rxClose, { passive: true });
+  addEventListener('scroll', () => { if ($('#rxpick') && Math.abs(scrollY - rxY) > 40) rxClose(); }, { passive: true });
 }
 function toChips() {
   const hs = S.me.role === 'helper' ? [] : helpers();
@@ -1554,6 +1563,7 @@ async function vChat() {
   const [d, pp] = await Promise.all([api('chat'), api('people')]);
   const noteBox = ''; // the hand-off note lives on Home only
   S.data.chatPeople = pp.people; S.chatReads = d.reads || [];
+  chatAutoTo(d.messages);
   chatLast = d.messages.length ? d.messages[d.messages.length - 1].at : '';
   chatEd = d.messages.reduce((a, m) => [a, m.edited || '', m.rxAt || ''].sort().pop(), chatLast);
   markRead();
@@ -1582,6 +1592,7 @@ async function pollChat() {
       if (old) old.outerHTML = bubble(m); else if (!chatLast || m.at > chatLast) fresh.push(m); // a reaction on a message too old to be on screen: nothing to show
     }
     if (!fresh.length) return;
+    if (!($('form.composer textarea') || {}).value) chatAutoTo(fresh); // a new private message while you're not mid-reply
     log.insertAdjacentHTML('beforeend', fresh.map(bubble).join('')); chatLast = fresh[fresh.length - 1].at; if (chatLast > chatEd) chatEd = chatLast; markRead();
     if (near) scrollTo(0, document.body.scrollHeight);
   } catch (e) { /* try again next tick */ }
@@ -1884,7 +1895,7 @@ const A = {
   delevent: async (b) => { await api('events/' + encodeURIComponent(b.dataset.id), 'DELETE'); closeSheet(); toast('Removed from her schedule'); refresh(); },
   yearly: () => { const y = new Date().getFullYear(); sheet(`<h3>Year-end summary</h3><p class="lede">Each worker’s hours and wages for the year, with expense reimbursements kept separate because they aren’t wages. Ready to send to the accountant.</p><form data-form="yearly"><label class="field"><span>Year</span><select name="year">${[y, y - 1].map((x) => `<option>${x}</option>`).join('')}</select></label><p class="err" id="err"></p><div class="actions"><button class="btn">Email it to ${esc(S.settings.summaryEmail || 'joshsimonsays5@gmail.com')}</button><a class="btn gray" id="ycsv" href="/api/yearlycsv?year=${y}" download>Download spreadsheet</a></div></form><p class="hint">It’s also emailed automatically every January for the year before.</p>`); $('select[name=year]').addEventListener('change', (e) => { $('#ycsv').href = '/api/yearlycsv?year=' + e.target.value; }); },
   chathelpers: () => { S.chatHelpers = !S.chatHelpers; $('#tochips').innerHTML = toChips(); },
-  chatto: (b) => { const id = b.dataset.id; if (!id) S.chatTo = []; else S.chatTo = S.chatTo.includes(id) ? S.chatTo.filter((x) => x !== id) : [...S.chatTo, id]; $('#tochips').innerHTML = toChips(); if (S.chatTyping) $('form.composer textarea')?.focus(); S.chatTyping = false; },
+  chatto: (b) => { S.chatToManual = true; const id = b.dataset.id; if (!id) S.chatTo = []; else S.chatTo = S.chatTo.includes(id) ? S.chatTo.filter((x) => x !== id) : [...S.chatTo, id]; $('#tochips').innerHTML = toChips(); if (S.chatTyping) $('form.composer textarea')?.focus(); S.chatTyping = false; },
   chatpic: () => pickPhoto(false, (d) => { S.chatPhoto = d; $('#chatprev').innerHTML = `<div class="cprev"><img src="${d}" alt="Photo to send"><button type="button" class="link" data-act="chatunpic">Remove</button></div>`; }),
   chatunpic: () => { S.chatPhoto = ''; $('#chatprev').innerHTML = ''; },
   summary: async () => { const r = await api('summary', 'POST', { week: S.week }); toast('Summary for ' + weekLabel(S.week) + ' sent to ' + r.to); },
@@ -2073,7 +2084,7 @@ const F = {
       return;
     }
     closeSheet(); toast(r.texted ? 'Sent and texted to ' + r.to.split(' ')[0] : r.to ? 'Sent. ' + r.to.split(' ')[0] + ' will see it when they open the app.' : 'Note saved'); refresh(); },
-  chat: async (v, f) => { if (!v.body.trim() && !S.chatPhoto) return; await api('chat', 'POST', { body: v.body, to: S.chatTo, helpers: !!S.chatHelpers, photo: S.chatPhoto || undefined }); f.reset(); S.chatPhoto = ''; $('#chatprev').innerHTML = ''; await pollChat(); scrollTo(0, document.body.scrollHeight); },
+  chat: async (v, f) => { if (!v.body.trim() && !S.chatPhoto) return; await api('chat', 'POST', { body: v.body, to: S.chatTo, helpers: !!S.chatHelpers, photo: S.chatPhoto || undefined }); f.reset(); S.chatPhoto = ''; S.chatToManual = false; $('#chatprev').innerHTML = ''; await pollChat(); scrollTo(0, document.body.scrollHeight); },
   repeat: async (v, f) => {
     const x = findIn(S.data.shifts, f.dataset.id); if (!x || !v.every) { closeSheet(); return; }
     const step = +v.every, reps = step === 14 ? 13 : 26;

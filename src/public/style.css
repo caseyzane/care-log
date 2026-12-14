@@ -885,3 +885,5 @@ td.hs-sk, .s.hs-sk { color: var(--ink3) !important; }
 #rxpick button { border: 0; background: none; font-size: 26px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; padding: 0; }
 #rxpick button.on { background: var(--fill); }
 #rxpick .rxcopy { width: auto; font-size: 15px; font-weight: 600; color: var(--link); padding: 0 12px 0 10px; border-radius: 99px; }
+.msg.rxsel .b, .msg.rxsel .pic { transform: scale(1.03); transition: transform .15s ease; }
+@media (prefers-reduced-motion: no-preference) { #rxpick { animation: rxin .16s ease-out; } @keyframes rxin { from { opacity: 0; transform: translateY(6px) scale(.96); } } }
