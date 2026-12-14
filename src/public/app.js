@@ -184,7 +184,7 @@ const KA = {
   'Leave a note': 'დატოვე შენიშვნა', 'Before you leave, write a note here for the next person. They see it when they start.': 'წასვლამდე აქ დაწერე შენიშვნა შემდეგი ადამიანისთვის. დაწყებისას ნახავს.',
   'Talk to the team': 'ესაუბრე გუნდს', 'Write to everyone here: the aides, Keighly and Josh. Then tap Send.': 'აქ მისწერე ყველას: აიდებს, Keighly-ს და Josh-ს. შემდეგ დააჭირე „გაგზავნა“-ს.',
   'Example': 'მაგალითი', 'Here’s a quick walkthrough.': 'აი, მოკლე გზამკვლევი.',
-  'Turn on notifications': 'შეტყობინებების ჩართვა', 'Earlier messages': 'ძველი შეტყობინებები', 'Back to bottom': 'ბოლოში დაბრუნება', 'Your pay this week': 'შენი ანაზღაურება ამ კვირაში', 'Your pay': 'შენი ანაზღაურება', 'Skip for now': 'ახლა გამოტოვება', 'So your phone buzzes for new messages, schedule changes, and a reminder to enter your hours after each shift.': 'რომ ტელეფონმა შეგატყობინოს ახალ შეტყობინებებზე, განრიგის ცვლილებებზე და ყოველი ცვლის შემდეგ საათების შეყვანაზე.', 'So your phone buzzes for new messages and schedule changes.': 'რომ ტელეფონმა შეგატყობინოს ახალი წერილებისა და განრიგის ცვლილებების შესახებ.', 'Turn on': 'ჩართვა', 'Not now': 'ახლა არა', 'Notifications are on.': 'შეტყობინებები ჩართულია.', 'Notifications are off. You can turn them on later in your phone’s Settings.': 'შეტყობინებები გამორთულია. მოგვიანებით შეგიძლია ჩართო ტელეფონის პარამეტრებში.', 'Couldn’t turn on notifications. Try again in a moment.': 'შეტყობინებები ვერ ჩაირთო. ცოტა ხანში სცადე.',
+  'Turn on notifications': 'შეტყობინებების ჩართვა', "Your notifications are off": "შენი შეტყობინებები გამორთულია", "Turn them on so you don’t miss messages from the team, schedule changes, or the reminder to enter your hours.": "ჩართე, რომ არ გამოგრჩეს გუნდის წერილები, განრიგის ცვლილებები და საათების შეყვანის შეხსენება.", "Please turn them on in your phone’s Settings so you don’t miss messages from the team or schedule changes.": "გთხოვ, ჩართე ისინი ტელეფონის პარამეტრებში, რომ არ გამოგრჩეს გუნდის წერილები და განრიგის ცვლილებები.", "Open the Settings app": "გახსენი Settings (პარამეტრები)", "Tap Notifications": "დააჭირე Notifications-ს (შეტყობინებები)", "Tap Care Log": "დააჭირე Care Log-ს", "Scroll down the list of apps to find it.": "ჩამოსქროლე აპლიკაციების სია, რომ იპოვო.", "Turn on Allow Notifications": "ჩართე Allow Notifications", "Press and hold the Care Log icon": "დააჭირე და გეჭიროს Care Log-ის ხატულა", "On your home screen.": "მთავარ ეკრანზე.", "Tap App info (ⓘ)": "დააჭირე App info-ს (ⓘ)", 'Earlier messages': 'ძველი შეტყობინებები', 'Back to bottom': 'ბოლოში დაბრუნება', 'Your pay this week': 'შენი ანაზღაურება ამ კვირაში', 'Your pay': 'შენი ანაზღაურება', 'Skip for now': 'ახლა გამოტოვება', 'So your phone buzzes for new messages, schedule changes, and a reminder to enter your hours after each shift.': 'რომ ტელეფონმა შეგატყობინოს ახალ შეტყობინებებზე, განრიგის ცვლილებებზე და ყოველი ცვლის შემდეგ საათების შეყვანაზე.', 'So your phone buzzes for new messages and schedule changes.': 'რომ ტელეფონმა შეგატყობინოს ახალი წერილებისა და განრიგის ცვლილებების შესახებ.', 'Turn on': 'ჩართვა', 'Not now': 'ახლა არა', 'Notifications are on.': 'შეტყობინებები ჩართულია.', 'Notifications are off. You can turn them on later in your phone’s Settings.': 'შეტყობინებები გამორთულია. მოგვიანებით შეგიძლია ჩართო ტელეფონის პარამეტრებში.', 'Couldn’t turn on notifications. Try again in a moment.': 'შეტყობინებები ვერ ჩაირთო. ცოტა ხანში სცადე.',
   'Week': 'კვირა', 'Month': 'თვე',
   'Edit': 'რედაქტირება', 'Edited': 'შესწორებულია', 'Edit message': 'შეტყობინების შესწორება', 'Save': 'შენახვა', 'Message updated': 'შეტყობინება განახლდა', 'You can only edit your own messages.': 'მხოლოდ შენი შეტყობინებების შესწორება შეგიძლია.',
   'Care Log was updated.': 'Care Log განახლდა.',
@@ -516,6 +516,23 @@ async function pushOn(inTour) {
 }
 // keep this phone's notification address current (it can change)
 const pushSync = () => { if (canPush() && Notification.permission === 'granted') pushSubscribe().catch(() => {}); };
+// aides (and Keighly) get a reminder every time they open the app while notifications are off; they close it with the X
+const BELL = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>';
+let nagAt = 0, hidAt = 0;
+function pushNag() {
+  if (!S.me || S.viewAs || !['aide', 'admin'].includes(S.me.role) || !S.me.guided || !isApp() || !canPush() || document.hidden) return;
+  const p = Notification.permission;
+  if (p === 'granted' || !$('#sheet').hidden || Date.now() - nagAt < 6e4) return;
+  nagAt = Date.now();
+  if (p === 'default') return sheet(`<div class="nagic">${BELL}</div><h3>Your notifications are off</h3><p class="lede">Turn them on so you don’t miss messages from the team, schedule changes, or the reminder to enter your hours.</p>
+    <button class="btn big wide" data-act="nagon">Turn on notifications</button>`);
+  sheet(`<div class="nagic">${BELL}</div><h3>Your notifications are off</h3><p class="lede">Please turn them on in your phone’s Settings so you don’t miss messages from the team or schedule changes.</p>
+    <ol class="isteps">${isIOS()
+      ? `<li><span class="ibig">1</span><div><b>Open the Settings app</b></div></li><li><span class="ibig">2</span><div><b>Tap Notifications</b></div></li><li><span class="ibig">3</span><div><b>Tap Care Log</b><small>Scroll down the list of apps to find it.</small></div></li><li><span class="ibig">4</span><div><b>Turn on Allow Notifications</b></div></li>`
+      : `<li><span class="ibig">1</span><div><b>Press and hold the Care Log icon</b><small>On your home screen.</small></div></li><li><span class="ibig">2</span><div><b>Tap App info (ⓘ)</b></div></li><li><span class="ibig">3</span><div><b>Tap Notifications</b></div></li><li><span class="ibig">4</span><div><b>Turn on notifications</b></div></li>`}</ol>`);
+}
+// opening the app from the home screen after a while counts as opening it again
+document.addEventListener('visibilitychange', () => { if (document.hidden) hidAt = Date.now(); else if (hidAt && Date.now() - hidAt > 5 * 6e4) { hidAt = 0; setTimeout(pushNag, 600); } });
 const installBar = () => (window.__rcpt || isApp() || !(installEvt || isPhone()) || Date.now() - (+lsGet('cl_noinstall') || 0) < 7 * 864e5) ? ''
   : `<div class="installbar"><div class="ib-ic">${I.heart}</div><div class="ib-t"><b>Put Care Log on your phone</b><small>Then it opens like an app</small></div><button class="btn" data-act="install">Add</button><button class="ib-x" data-act="noinstall" aria-label="Not now">${I.x}</button></div>`;
 const SHARE = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#0071e3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
@@ -1820,6 +1837,7 @@ const A = {
     const ta = $('.sheet textarea'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
   },
   pushon: () => pushOn(),
+  nagon: () => { closeSheet(); pushOn(); },
   pushlater: () => { lsSet('cl_nopush', Date.now()); refresh(); },
   paynoteok: () => { lsSet('cl_paynote1', '1'); $('.paynote')?.remove(); },
   schedmode: (b) => { S.schedMode = b.dataset.v; refresh(); },
@@ -2035,7 +2053,7 @@ function setSettings(m) { S.settings = { summaryEmail: m.summaryEmail || '', ale
 async function loadColors() { try { S.people = (await api('people')).people; S.colors = Object.fromEntries(S.people.map((u) => [u.id, u.color])); } catch (e) { /* hashed colors still work */ } }
 let seenT = 0; const checkIn = () => { if (!S.me || S.viewAs || Date.now() - seenT < 6e5) return; seenT = Date.now(); api('seen', 'POST', { app: isApp() }).catch(() => {}); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkIn(); });
-async function start() { if (!S.weekFromLink) S.week = curWeek(); lsSet('cl_lang', curLang()); setDir(); checkIn(); if (mustInstall()) return showGate(); await loadColors(); pushSync(); if (S.me.role === 'owner') { S.owner = true; S.viewAs = ''; try { S.pv = (await api('users')).users.filter((u) => u.active && u.role !== 'owner'); } catch (e) { S.pv = []; } if (!S.pv.some((u) => u.role === 'helper')) S.pv.push({ id: 'preview-helper', name: 'Eva (preview)', role: 'helper' }); } shell(); await go(location.hash.slice(1)); if (!S.me.guided && S.me.role !== 'owner') showGuide(0); }
+async function start() { if (!S.weekFromLink) S.week = curWeek(); lsSet('cl_lang', curLang()); setDir(); checkIn(); if (mustInstall()) return showGate(); await loadColors(); pushSync(); if (S.me.role === 'owner') { S.owner = true; S.viewAs = ''; try { S.pv = (await api('users')).users.filter((u) => u.active && u.role !== 'owner'); } catch (e) { S.pv = []; } if (!S.pv.some((u) => u.role === 'helper')) S.pv.push({ id: 'preview-helper', name: 'Eva (preview)', role: 'helper' }); } shell(); await go(location.hash.slice(1)); if (!S.me.guided && S.me.role !== 'owner') showGuide(0); else pushNag(); }
 function showJoin(tok, inv) {
   document.title = 'Join · Care Log';
   authShell(`<h1>Welcome, ${esc(inv.name.split(' ')[0])}.</h1><p class="lede">Your username is your name. Just choose a password.</p>

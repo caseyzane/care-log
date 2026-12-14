@@ -859,3 +859,6 @@ td.hs-sk, .s.hs-sk { color: var(--ink3) !important; }
 .nd > span { display: block; }
 .nd { font-style: italic; font-weight: 600; color: var(--orange, #ff9f0a); font-size: .56em; line-height: .9; } /* stacked, tinted and italic so it reads at a glance */
 .ndt { color: var(--orange, #ff9f0a); font-weight: 600; } /* the end time that runs into the next day */
+
+.nagic { width: 60px; height: 60px; border-radius: 16px; background: var(--fill); color: #ff9500; display: grid; place-items: center; margin: 4px 0 14px; }
+.nagic svg { width: 32px; height: 32px; }
