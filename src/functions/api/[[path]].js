@@ -71,7 +71,9 @@ const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY
   // chat reactions: {user id: emoji}, and when they last changed (so phones pick them up)
   "ALTER TABLE chat ADD COLUMN rx TEXT DEFAULT ''", "ALTER TABLE chat ADD COLUMN rx_at TEXT DEFAULT ''",
   // appointments can have an end time ('' = just a start time)
-  "ALTER TABLE events ADD COLUMN end_time TEXT DEFAULT ''"];
+  "ALTER TABLE events ADD COLUMN end_time TEXT DEFAULT ''",
+  // deleted chat messages: kept as a blank row so phones that already show it know to take it away
+  'ALTER TABLE chat ADD COLUMN deleted INTEGER DEFAULT 0'];
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
@@ -771,7 +773,7 @@ async function route(req, db, p, url, env, ctx) {
       : await db.prepare('SELECT * FROM users WHERE id = ?').bind(viewAs).first();
     if (t) {
       // Casey can work in anyone's version (schedule, hours, receipts, approvals), but never speaks or signs in as them
-      const personal = ['POST seen', 'POST chat', 'PATCH chat', 'POST notes', 'POST pushsub', 'POST pushtest', 'POST lang', 'POST guided', 'POST password', 'POST logout', 'POST carry', 'POST carryin'];
+      const personal = ['POST seen', 'POST chat', 'PATCH chat', 'DELETE chat', 'POST notes', 'POST pushsub', 'POST pushtest', 'POST lang', 'POST guided', 'POST password', 'POST logout', 'POST carry', 'POST carryin'];
       if (req.method !== 'GET' && (t.id === 'preview-helper' || personal.includes(key))) fail(403, key.includes('chat') || key === 'POST notes' ? 'Messages can’t be sent as someone else. Switch back to Me to write.' : 'Switch back to Me for that.');
       me = t;
     }
@@ -1109,11 +1111,11 @@ async function route(req, db, p, url, env, ctx) {
       const vis2 = oversee ? '(1 = 1 OR c.user_id = ? OR c.user_id = ?)' : vis;
       const rows = after
         ? await all(db.prepare(`SELECT c.*, u.name FROM chat c JOIN users u ON u.id = c.user_id WHERE (c.at > ? OR c.edited > ? OR c.rx_at > ?) AND ${vis2} ORDER BY c.at LIMIT 200`).bind(after, ed, ed, me.id, me.id))
-        : (await all(db.prepare(`SELECT c.*, u.name FROM chat c JOIN users u ON u.id = c.user_id WHERE ${vis2} ORDER BY c.at DESC LIMIT 150`).bind(me.id, me.id))).reverse();
+        : (await all(db.prepare(`SELECT c.*, u.name FROM chat c JOIN users u ON u.id = c.user_id WHERE COALESCE(c.deleted, 0) = 0 AND ${vis2} ORDER BY c.at DESC LIMIT 150`).bind(me.id, me.id))).reverse();
       const names = Object.fromEntries((await all(db.prepare('SELECT id, name FROM users'))).map((u) => [u.id, u.name]));
       // read receipts: how far each person has read (they've seen everything up to last_at)
       const reads = await all(db.prepare("SELECT u.id, u.name, u.role, COALESCE(r.last_at, '') AS last_at FROM users u LEFT JOIN chat_reads r ON r.user_id = u.id WHERE u.active = 1"));
-      return json({ reads, messages: rows.map((m) => ({ id: m.id, user_id: m.user_id, name: m.name, at: m.at, body: m.body, edited: m.edited || '', rx: rxOf(m), rxAt: m.rx_at || '', helpers: !!m.inc_helpers, photo: !!m.photo, toIds: (m.to_ids || '').split(',').filter(Boolean), to: (m.to_ids || '').split(',').filter(Boolean).map((x) => names[x]).filter(Boolean) })) });
+      return json({ reads, messages: rows.map((m) => ({ id: m.id, user_id: m.user_id, name: m.name, at: m.at, body: m.deleted ? '' : m.body, deleted: !!m.deleted, edited: m.edited || '', rx: rxOf(m), rxAt: m.rx_at || '', helpers: !!m.inc_helpers, photo: !!m.photo, toIds: (m.to_ids || '').split(',').filter(Boolean), to: (m.to_ids || '').split(',').filter(Boolean).map((x) => names[x]).filter(Boolean) })) });
     }
     case 'POST chat': {
       if (p[1] === 'react') {
@@ -1156,9 +1158,29 @@ async function route(req, db, p, url, env, ctx) {
       const m = await db.prepare('SELECT * FROM chat WHERE id = ?').bind(p[1] || '').first();
       if (!m) fail(404, 'That message is gone.');
       if (m.user_id !== me.id) fail(403, 'You can only edit your own messages.');
-      const body = text(b.body, 2000); if (!body && !m.photo) bad('Type a message first.');
+      const body = b.body === undefined ? m.body : text(b.body, 2000); if (!body && !m.photo) bad('Type a message first.');
       const now = new Date().toISOString();
-      await db.prepare('UPDATE chat SET body = ?, edited = ? WHERE id = ?').bind(body, now, m.id).run();
+      // who it goes to can be changed after sending ([] = everyone); people who couldn't see it before get a notification
+      let to = (m.to_ids || '').split(',').filter(Boolean), added = [];
+      if (Array.isArray(b.to)) {
+        const act = await all(db.prepare('SELECT id, lang, role FROM users WHERE active = 1 AND id != ?').bind(me.id)), ok = new Set(act.map((u) => u.id));
+        const nt = [...new Set(b.to.map(String))].filter((x) => ok.has(x)).slice(0, 20);
+        const saw = (u) => !to.length ? (u.role !== 'helper' || m.inc_helpers) : to.includes(u.id), sees = (u) => !nt.length ? (u.role !== 'helper' || m.inc_helpers) : nt.includes(u.id);
+        added = act.filter((u) => u.role !== 'owner' && sees(u) && !saw(u)); to = nt;
+      }
+      await db.prepare('UPDATE chat SET body = ?, to_ids = ?, edited = ? WHERE id = ?').bind(body, to.join(','), now, m.id).run();
+      const first = me.name.split(' ')[0];
+      if (added.length) ctx.waitUntil(pushTo(db, url.origin, added.map((u) => ({ user: u.id, title: u.lang === 'ka' ? `${first} (ჩატი)` : `${first} in Chat`, body: body || (u.lang === 'ka' ? '📷 ფოტო' : '📷 Photo'), url: '/#chat', tag: 'chat' }))));
+      const names = Object.fromEntries((await all(db.prepare('SELECT id, name FROM users'))).map((u) => [u.id, u.name]));
+      return json({ ok: true, edited: now, toIds: to, to: to.map((x) => names[x]).filter(Boolean) });
+    }
+    case 'DELETE chat': {
+      // whoever wrote it can delete it; Casey (overseer) can delete any message
+      const m = await db.prepare('SELECT id, user_id, deleted FROM chat WHERE id = ?').bind(p[1] || '').first();
+      if (!m || m.deleted) return json({ ok: true });
+      if (m.user_id !== me.id && me.role !== 'owner') fail(403, 'You can only delete your own messages.');
+      const now = new Date().toISOString();
+      await db.batch([db.prepare("UPDATE chat SET deleted = 1, body = '', photo = 0, rx = '', edited = ? WHERE id = ?").bind(now, m.id), db.prepare('DELETE FROM chat_photos WHERE id = ?').bind(m.id)]);
       return json({ ok: true, edited: now });
     }
     case 'GET vcard': {
@@ -1233,7 +1255,7 @@ async function route(req, db, p, url, env, ctx) {
       // the "new message" banner clears once the chat is opened, or after 24 hours either way
       const day = new Date(Date.now() - 864e5).toISOString(), seen = (await db.prepare('SELECT last_at FROM chat_reads WHERE user_id = ?').bind(me.id).first())?.last_at || day;
       const last = seen > day ? seen : day;
-      const rows = await all(db.prepare("SELECT c.id, c.at, c.body, c.photo, c.to_ids, u.name FROM chat c JOIN users u ON u.id = c.user_id WHERE c.at > ? AND c.user_id != ? AND ((c.to_ids = '' OR c.to_ids IS NULL)" + (isHelper ? ' AND c.inc_helpers = 1' : '') + " OR instr(',' || c.to_ids || ',', ',' || ? || ',') > 0) ORDER BY c.at").bind(last, me.id, me.id));
+      const rows = await all(db.prepare("SELECT c.id, c.at, c.body, c.photo, c.to_ids, u.name FROM chat c JOIN users u ON u.id = c.user_id WHERE c.at > ? AND c.user_id != ? AND COALESCE(c.deleted, 0) = 0 AND ((c.to_ids = '' OR c.to_ids IS NULL)" + (isHelper ? ' AND c.inc_helpers = 1' : '') + " OR instr(',' || c.to_ids || ',', ',' || ? || ',') > 0) ORDER BY c.at").bind(last, me.id, me.id));
       const l = rows[rows.length - 1];
       return json({ count: rows.length, latest: l ? { name: l.name, body: l.body, photo: !!l.photo, direct: !!l.to_ids, at: l.at } : null });
     }

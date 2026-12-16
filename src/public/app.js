@@ -101,6 +101,8 @@ const KDS = { Sun: 'კვ', Mon: 'ორშ', Tue: 'სამ', Wed: 'ოთხ
 const KM = { January: 'იანვარი', February: 'თებერვალი', March: 'მარტი', April: 'აპრილი', May: 'მაისი', June: 'ივნისი', July: 'ივლისი', August: 'აგვისტო', September: 'სექტემბერი', October: 'ოქტომბერი', November: 'ნოემბერი', December: 'დეკემბერი' };
 const KMS = { Jan: 'იან', Feb: 'თებ', Mar: 'მარ', Apr: 'აპრ', May: 'მაი', Jun: 'ივნ', Jul: 'ივლ', Aug: 'აგვ', Sep: 'სექ', Oct: 'ოქტ', Nov: 'ნოე', Dec: 'დეკ' };
 const KA = {
+  'Send to': 'ვის', 'Change who it’s to': 'მიმღების შეცვლა',
+  Delete: 'წაშლა', Copy: 'კოპირება', Reply: 'პასუხი', 'Delete this message?': 'წავშალო ეს შეტყობინება?', 'It disappears for everyone. This can’t be undone.': 'ყველასთვის გაქრება. ამის დაბრუნება შეუძლებელია.', 'Message deleted': 'შეტყობინება წაიშალა', 'Replying to everyone': 'პასუხი ყველას',
   When: 'როდის', Time: 'დრო', Where: 'სად', Note: 'შენიშვნა', 'Added by': 'დაამატა', 'All day': 'მთელი დღე', 'Open in Maps': 'რუკაზე გახსნა',
   'There are gaps in this week': 'ამ კვირაში არის ცარიელი დრო', 'Nobody is scheduled at these times:': 'ამ დროს არავინაა დაგეგმილი:', 'Go back and fix': 'დაბრუნება და შესწორება', 'Submit anyway': 'მაინც გაგზავნა',
   'Remember to click Submit': 'არ დაგავიწყდეს „გაგზავნის“ დაჭერა',
@@ -284,6 +286,8 @@ function kaTok(t) {
   return t;
 }
 const HE = {
+  'Send to': 'למי', 'Change who it’s to': 'שינוי נמענים',
+  Copy: 'העתקה', Reply: 'תשובה', 'Delete this message?': 'למחוק את ההודעה?', 'It disappears for everyone. This can’t be undone.': 'היא תיעלם לכולם. אי אפשר לבטל.', 'Message deleted': 'ההודעה נמחקה', 'Replying to everyone': 'תשובה לכולם',
   When: 'מתי', Time: 'שעה', Where: 'איפה', Note: 'הערה', 'Added by': 'נוסף על ידי', 'All day': 'כל היום', 'Open in Maps': 'פתיחה במפות', Appointment: 'תור',
   Schedule: 'לוח זמנים', Receipts: 'קבלות', Chat: 'צ׳אט', Day: 'יום', Week: 'שבוע', Month: 'חודש', Today: 'היום', Tomorrow: 'מחר', Yesterday: 'אתמול',
   'This week': 'השבוע', 'Next week': 'השבוע הבא', 'Last week': 'השבוע שעבר', 'Tap a block to see it.': 'הקישי על משבצת כדי לראות פרטים.', 'Scroll for all 24 hours. Tap a block to see it.': 'גללי כדי לראות את כל 24 השעות. הקישי על משבצת לפרטים.',
@@ -1422,6 +1426,7 @@ function rcptText(m) {
 const showRcpt = (m) => m.user_id === S.me.id || S.me.role === 'owner';
 function refreshRcpts() { document.querySelectorAll('.rcpt[data-rid]').forEach((el) => { const m = S.chatMsgs[el.dataset.rid]; if (m) { const h = rcptText(m); if (el.__h !== h) { el.__h = h; el.innerHTML = h; } } }); }
 const bubble = (m) => {
+  if (m.deleted) { delete S.chatMsgs[m.id]; return ''; }
   const hs = m.helpers && S.me.role !== 'helper' && !(m.to && m.to.length) ? helpers().filter((u) => u.id !== m.user_id).map((u) => u.name.split(' ')[0]) : [];
   const peek = m.toIds && m.toIds.length && m.user_id !== S.me.id && !m.toIds.includes(S.me.id); // Josh/Casey reading a private chat they're not in
   const mine = m.user_id === S.me.id, to = m.to && m.to.length ? `<span class="to">to ${esc(m.to.map((x) => x.split(' ')[0]).join(', '))}${peek ? ' · private' : ''}</span>` : hs.length ? `<span class="to">with ${esc(hs.join(' & '))}</span>` : '';
@@ -1450,15 +1455,27 @@ function rxRow(m) {
   if (!L.length) return '';
   return `<div class="rx">${L.map((x) => { const on = x.ids.includes(S.me.id), who = x.ids.length <= 3 ? x.ids.map(rxName).filter(Boolean).join(', ') : x.ids.length; return `<button type="button" class="rxc${on ? ' on' : ''}" data-rxid="${esc(m.id)}" data-rxe="${x.e}"${canReact(m) ? '' : ' disabled'}>${x.e} <span>${esc(String(who))}</span></button>`; }).join('')}</div>`;
 }
+// delete: your own messages; Casey can delete any
+const canDelMsg = (m) => !S.viewAs && (m.user_id === S.me.id || S.me.role === 'owner');
+// reply: the box gets addressed to the same people that message was for (Everyone stays Everyone)
+function chatReply(m) {
+  const me = S.me.id, owners = new Set((S.chatReads || []).filter((u) => u.role === 'owner').map((u) => u.id)), ok = new Set((S.data.chatPeople || []).map((u) => u.id));
+  S.chatTo = m.toIds && m.toIds.length ? [...new Set([m.user_id, ...m.toIds])].filter((x) => x !== me && !owners.has(x) && (!ok.size || ok.has(x))) : [];
+  S.chatToManual = true;
+  const c = $('#tochips'); if (c) c.innerHTML = toChips();
+  const ta = $('form.composer textarea'); if (ta) { ta.focus(); ta.scrollIntoView({ block: 'end' }); }
+  toast(S.chatTo.length ? 'Replying to ' + S.chatTo.map(rxName).filter(Boolean).join(', ') : 'Replying to everyone');
+}
 let rxY = 0;
 const rxClose = () => { const p = $('#rxpick'); if (p) p.remove(); document.querySelectorAll('.msg.rxsel').forEach((x) => x.classList.remove('rxsel')); };
 function rxOpen(el, tap) {
   rxClose(); try { getSelection().removeAllRanges(); } catch (e) { /* nothing selected */ }
   const m = S.chatMsgs[el.dataset.mid]; if (!m) return;
-  const react = canReact(m); if (!react && (tap || !m.body)) return; // a tap on a message you can't react to does nothing
+  const react = canReact(m), del = canDelMsg(m), rep = !S.viewAs;
+  if (!react && !del && !rep && (tap || !m.body)) return;
   const d = document.createElement('div'); d.id = 'rxpick'; d.className = 'notr';
   const why = S.viewAs ? 'Switch back to Me to react' : 'Private chat · you can’t react';
-  d.innerHTML = (react ? '' : `<span class="rxwhy">${why}</span>`) + (react ? RX.map((e) => `<button type="button" class="${(m.rx || {})[S.me.id] === e ? 'on' : ''}" data-rxid="${esc(m.id)}" data-rxe="${e}" aria-label="React ${e}">${e}</button>`).join('') : '') + (m.body ? `<button type="button" class="rxcopy" data-rxcopy="${esc(m.id)}">Copy</button>` : '');
+  d.innerHTML = (react ? '' : `<span class="rxwhy">${why}</span>`) + (react ? RX.map((e) => `<button type="button" class="${(m.rx || {})[S.me.id] === e ? 'on' : ''}" data-rxid="${esc(m.id)}" data-rxe="${e}" aria-label="React ${e}">${e}</button>`).join('') : '') + `<span class="rxtools">${rep ? `<button type="button" class="rxtool" data-rxreply="${esc(m.id)}">Reply</button>` : ''}${m.body ? `<button type="button" class="rxtool" data-rxcopy="${esc(m.id)}">Copy</button>` : ''}${del ? `<button type="button" class="rxtool rxdel" data-rxdel="${esc(m.id)}">Delete</button>` : ''}</span>`;
   document.body.appendChild(d); el.classList.add('rxsel'); rxY = scrollY;
   const tgt = el.querySelector('.b, .pic') || el, b = tgt.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight;
   d.style.left = Math.max(8, Math.min(innerWidth - w - 8, el.classList.contains('mine') ? b.right - w : b.left)) + 'px';
@@ -1486,6 +1503,10 @@ async function rxSet(id, e) {
   document.addEventListener('selectstart', (e) => { if (e.target.closest && e.target.closest('#chatlog .msg')) e.preventDefault(); }, true);
   
   document.addEventListener('click', (e) => {
+    const rp = e.target.closest && e.target.closest('[data-rxreply]');
+    if (rp) { e.preventDefault(); const m = S.chatMsgs[rp.dataset.rxreply]; rxClose(); if (m) chatReply(m); return; }
+    const dl = e.target.closest && e.target.closest('[data-rxdel]');
+    if (dl) { e.preventDefault(); const id = dl.dataset.rxdel; rxClose(); sheet(`<h3>Delete this message?</h3><p class="lede">It disappears for everyone. This can’t be undone.</p><div class="actions"><button type="button" class="btn danger big wide" data-act="chatdel" data-id="${esc(id)}">Delete</button></div>`); return; }
     const c = e.target.closest && e.target.closest('[data-rxcopy]');
     if (c) { const m = S.chatMsgs[c.dataset.rxcopy]; rxClose(); if (m) { try { navigator.clipboard.writeText(m.body).then(() => toast('Copied'), () => {}); } catch (err) { /* old phone */ } } return; }
     const b = e.target.closest && e.target.closest('[data-rxe]');
@@ -1607,7 +1628,9 @@ async function pollChat() {
       if (m.edited > chatEd) chatEd = m.edited;
       if (m.rxAt && m.rxAt > chatEd) chatEd = m.rxAt;
       const old = log.querySelector(`[data-mid="${CSS.escape(m.id)}"]`);
-      if (old) old.outerHTML = bubble(m); else if (!chatLast || m.at > chatLast) fresh.push(m); // a reaction on a message too old to be on screen: nothing to show
+      if (m.deleted) { old?.remove(); continue; }
+      if (old) old.outerHTML = bubble(m); else if (!chatLast || m.at > chatLast) fresh.push(m);
+      else if (m.edited && m.edited > m.at) { const after = [...log.querySelectorAll('.msg[data-mid]')].find((x) => (S.chatMsgs[x.dataset.mid]?.at || '') > m.at); if (after) after.insertAdjacentHTML('beforebegin', bubble(m)); } // now sent to you too // a reaction on a message too old to be on screen: nothing to show
     }
     if (!fresh.length) return;
     if (!($('form.composer textarea') || {}).value) chatAutoTo(fresh); // a new private message while you're not mid-reply
@@ -1923,9 +1946,14 @@ const A = {
   pickcontact: () => pickContact(),
   chatedit: (b) => {
     const m = S.chatMsgs[b.dataset.id]; if (!m) return;
-    sheet(`<h3>Edit message</h3><form data-form="chatedit" data-id="${esc(m.id)}"><label class="field"><span>Message</span><textarea name="body" rows="4" maxlength="2000">${esc(m.body || '')}</textarea></label><p class="err" id="err"></p><div class="actions"><button class="btn big wide">Save</button></div></form>`);
+    const rank = (u) => (u.role === 'payer' ? 0 : u.role === 'admin' ? 1 : u.role === 'helper' ? 3 : 2), tos = m.toIds || [];
+    const people = (S.data.chatPeople || []).filter((u) => u.id !== S.me.id && u.role !== 'owner').sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+    const chips = `<div class="field"><span>Send to</span><div class="tochips edto" role="group" aria-label="Send to"><button type="button" class="tc${tos.length ? '' : ' on'}" data-act="edto" data-id="">Everyone</button>${people.map((u) => `<button type="button" class="tc${tos.includes(u.id) ? ' on' : ''}" data-act="edto" data-id="${esc(u.id)}">${esc(u.name.split(' ')[0])}</button>`).join('')}</div></div>`;
+    sheet(`<h3>Edit message</h3><form data-form="chatedit" data-id="${esc(m.id)}">${m.body || !m.photo ? `<label class="field"><span>Message</span><textarea name="body" rows="4" maxlength="2000">${esc(m.body || '')}</textarea></label>` : ''}${S.data.chatPeople ? chips : ''}<p class="err" id="err"></p><div class="actions"><button class="btn big wide">Save</button></div></form>`);
     const ta = $('.sheet textarea'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
   },
+  // Edit message: change who it goes to (tap names; Everyone clears them)
+  edto: (b) => { const g = b.closest('.edto'), all = g.querySelector('[data-id=""]'); if (!b.dataset.id) { g.querySelectorAll('.tc').forEach((x) => x.classList.toggle('on', x === b)); return; } b.classList.toggle('on'); all.classList.toggle('on', !g.querySelector('.tc.on[data-id]:not([data-id=""])')); },
   pushon: () => pushOn(),
   nagon: () => { nagClose(); pushOn(); },
   nagx: () => nagClose(),
@@ -1962,6 +1990,7 @@ const A = {
   unpay: async (b) => { await api('pay', 'POST', { user_id: b.dataset.u, week: S.week, undo: true }); await reviewSheet(b.dataset.u); },
   ackvisit: async (b) => { await api('visits/' + encodeURIComponent(b.dataset.id) + '/ack', 'POST'); toast('Thanks, the family will see you got it'); refresh(); },
   editvisit: (b) => { const v = findIn(S.data.visits, b.dataset.id); if (!v) return; sheet(`<h3>${esc(v.name)}</h3><p class="lede">Coming ${esc(visitWhen(v))}${v.note ? '<br>' + ux(v.note) : ''}<br>${v.seenBy.length ? 'Seen by ' + esc(v.seenBy.join(', ')) : 'No aide has seen it yet'}</p><div class="actions"><button class="btn danger" data-act="delvisit" data-id="${esc(v.id)}">Cancel this visit</button></div>`); },
+  chatdel: async (b) => { const id = b.dataset.id; await api('chat/' + encodeURIComponent(id), 'DELETE'); closeSheet(); document.querySelector(`#chatlog [data-mid="${CSS.escape(id)}"]`)?.remove(); delete S.chatMsgs[id]; toast('Message deleted'); },
   delvisit: async (b) => { await api('visits/' + encodeURIComponent(b.dataset.id), 'DELETE'); closeSheet(); toast('Visit removed'); refresh(); },
   toggletodo: async (b) => {
     const t = findIn(S.data.todos, b.dataset.id); if (!t) return;
@@ -2124,8 +2153,11 @@ const F = {
   todo: async (v) => { await api('todos', 'POST', v); closeSheet(); toast('To-do added'); refresh(); },
   newuser: async (v) => { const d = await api('users', 'POST', v); credsSheet(d.user, v.password); },
   chatedit: async (v, f) => {
-    const id = f.dataset.id, r = await api('chat/' + encodeURIComponent(id), 'PATCH', { body: v.body });
-    const m = { ...S.chatMsgs[id], body: String(v.body || '').trim(), edited: r.edited };
+    const id = f.dataset.id, g = f.querySelector('.edto'), body = {};
+    if (f.querySelector('textarea')) body.body = v.body;
+    if (g) body.to = [...g.querySelectorAll('.tc.on')].map((x) => x.dataset.id).filter(Boolean);
+    const r = await api('chat/' + encodeURIComponent(id), 'PATCH', body);
+    const m = { ...S.chatMsgs[id], ...(body.body !== undefined ? { body: String(v.body || '').trim() } : {}), edited: r.edited, toIds: r.toIds || S.chatMsgs[id].toIds, to: r.to || S.chatMsgs[id].to };
     if (r.edited > chatEd) chatEd = r.edited;
     closeSheet(); const el = document.querySelector(`[data-mid="${CSS.escape(id)}"]`); if (el) el.outerHTML = bubble(m);
     toast('Message updated');

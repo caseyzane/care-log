@@ -911,3 +911,10 @@ html[dir=rtl] .gblk.event, html[dir=rtl] .gpill.event { border-left: 0; border-r
 .evv { font-size: 17px; line-height: 1.35; overflow-wrap: anywhere; }
 .evtime { font-size: 19px; font-weight: 600; }
 .evmap { display: block; margin-top: 6px; font-size: 15px; color: var(--blue); text-decoration: none; }
+
+/* message bar: reactions on top, Reply · Copy · Delete underneath */
+#rxpick { flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 16px); border-radius: 24px; }
+#rxpick .rxtools { flex-basis: 100%; display: flex; justify-content: center; gap: 4px; }
+#rxpick .rxtools:not(:first-child) { border-top: 1px solid var(--sep); margin-top: 4px; padding-top: 4px; }
+#rxpick .rxtool { width: auto; height: 38px; font-size: 15px; font-weight: 600; color: var(--link); padding: 0 14px; border-radius: 99px; }
+#rxpick .rxtool.rxdel { color: var(--red); }
