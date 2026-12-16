@@ -789,7 +789,7 @@ async function visitBanner(todayOnly = false) {
   const [d, wk, ho, ev] = await Promise.all([api('visits?from=' + today()), api('week?week=' + mondayOf(today())), api('handoffs'), api('events?from=' + today() + '&to=' + today())]);
   const who = esc(S.title || 'She');
   const handoffs = ho.handoffs.map((n) => uRow(n.tag === 'Schedule' ? 'Your schedule is ready' : `${esc(n.name.split(' ')[0])} left you a note`, (n.tag === 'Schedule' ? schedHtml(n.body) : `<span class="hb">${ux(n.body)}</span>`), 'Got it', ` data-act="seenhandoff" data-id="${esc(n.id)}"`, notePic(n))).join('');
-  const appts = ev.events.map((e) => uRow(`${who} has ${ux(e.title)}${e.time ? ' at ' + evSpan(e, ts) : ' today'}`, ux([e.place, e.note].filter(Boolean).join(' · ')), '', '')).join('');
+  const appts = evSeen(ev.events).map((e) => uRow(`${who} has ${ux(e.title)}${e.time ? ' at ' + evSpan(e, ts) : ' today'}`, ux([e.place, e.note].filter(Boolean).join(' · ')), '', ` data-act="editevent" data-id="${esc(e.id)}"`, '').replace(/<\/button>$/, I.chev + '</button>')).join('');
   const dow = new Date().getDay(), payday = dow === 5 || dow === 6 || dow === 0;
   const friday = payday && schedDates(wk).length && !wk.status.hours_sub && S.tab !== 'hours'
     ? uRow(dow === 5 ? 'It’s Friday. Log your hours to get paid' : 'Your hours aren’t in yet', 'Enter this week’s hours, then tap Submit', 'Hours', ' data-go="hours"') : '';
@@ -996,7 +996,8 @@ const photoField = () => `<div class="crow nphoto"><button type="button" class="
 const evSpan = (e, f = t12) => (e.time ? f(e.time) + (e.end_time ? ' – ' + f(e.end_time) : '') : ''); // 2:00 PM – 3:30 PM, or just the start
 const evWhen = (e) => `${relDay(e.date)}${e.time ? ' at ' + evSpan(e) : ''}`;
 // tapping an appointment anywhere opens its details; Edit is inside for whoever can change it
-const findEv = (id) => findIn(S.data.events, id) || findIn(S.data.month?.events || [], id);
+const evSeen = (list) => { (S.evCache || (S.evCache = {})); for (const e of list || []) S.evCache[e.id] = e; return list; }; // Home's rows open the same pop-up
+const findEv = (id) => findIn(S.data.events, id) || findIn(S.data.month?.events || [], id) || (S.evCache || {})[id];
 const canEditEv = (e) => !(viewOnly() && e.created_by !== S.me.id);
 function eventView(e) {
   const rd = relDay(e.date), day = (['Today', 'Tomorrow', 'Yesterday'].includes(rd) ? rd + ' · ' : '') + dayName(e.date) + ', ' + MON[parse(e.date).getMonth()] + ' ' + parse(e.date).getDate();
@@ -1009,7 +1010,7 @@ function eventView(e) {
 }
 const evRow = (e, act) => `<${act ? 'button' : 'div'} class="item"${act ? ` data-act="editevent" data-id="${esc(e.id)}"` : ''}>${datebox(e.date)}<div class="main"><div class="t">${ux(e.title)}</div><div class="s">${esc(evWhen(e))}${e.place ? ' · ' + ux(e.place) : ''}${e.note ? ' · ' + ux(e.note) : ''}</div></div>${act ? I.chev : ''}</${act ? 'button' : 'div'}>`;
 function comingUp(events, visits) {
-  const items = events.map((e) => ({ d: e.date, t: e.time || '99', html: `<div class="item">${datebox(e.date)}<div class="main"><div class="t">${esc(S.title || 'She')} has ${ux(e.title)}</div><div class="s">${esc(evWhen(e))}${e.place ? ' · ' + ux(e.place) : ''}${e.note ? ' · ' + ux(e.note) : ''}</div></div></div>` }))
+  const items = evSeen(events).map((e) => ({ d: e.date, t: e.time || '99', html: `<button type="button" class="item" data-act="editevent" data-id="${esc(e.id)}">${datebox(e.date)}<div class="main"><div class="t">${esc(S.title || 'She')} has ${ux(e.title)}</div><div class="s">${esc(evWhen(e))}${e.place ? ' · ' + ux(e.place) : ''}${e.note ? ' · ' + ux(e.note) : ''}</div></div>${I.chev}</button>` }))
     .concat(visits.map((v) => ({ d: v.date, t: v.time || '99', html: `<div class="item">${datebox(v.date)}<div class="main"><div class="t">${esc(v.name)} is coming ${esc(relDay(v.date) === 'Tomorrow' ? 'tomorrow' : 'on ' + dayName(v.date))}${v.time ? ' at ' + ts(v.time) : ''}</div>${v.note ? `<div class="s">${ux(v.note)}</div>` : ''}</div></div>` })))
     .sort((a, b) => (a.d + a.t).localeCompare(b.d + b.t));
   return items.length ? `<h2 class="sec">Coming up</h2><div class="card list">${items.map((x) => x.html).join('')}</div>` : '';
