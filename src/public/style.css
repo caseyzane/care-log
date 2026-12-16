@@ -888,3 +888,26 @@ td.hs-sk, .s.hs-sk { color: var(--ink3) !important; }
 .msg.rxsel .b, .msg.rxsel .pic { transform: scale(1.03); transition: transform .15s ease; }
 @media (prefers-reduced-motion: no-preference) { #rxpick { animation: rxin .16s ease-out; } @keyframes rxin { from { opacity: 0; transform: translateY(6px) scale(.96); } } }
 #rxpick .rxwhy { font-size: 13px; color: var(--ink2); padding: 0 4px 0 10px; white-space: nowrap; }
+
+/* appointments on the calendar: a light card with a dark edge, so the name reads at a glance */
+.gblk.event { background: var(--card); color: var(--ink); border-left: 3px solid var(--ink); border-radius: 5px; padding: 2px 3px 2px 4px; box-shadow: 0 0 0 1px var(--sep), 0 2px 8px rgba(0,0,0,.22); }
+.gblk.event b { font-size: 11px; line-height: 1.15; font-weight: 700; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.gblk.event span { font-size: 10px; color: var(--ink2); opacity: 1; font-weight: 600; }
+.grid7:not(.one) .gblk.event span { font-size: 9.5px; }
+.grid7.one .gblk.event { padding: 6px 10px; border-left-width: 4px; }
+.grid7.one .gblk.event b { font-size: 16px; -webkit-line-clamp: 1; }
+.grid7.one .gblk.event span { font-size: 14px; }
+@media (min-width: 700px) { .grid7:not(.one) .gblk.event b { font-size: 13px; } .grid7:not(.one) .gblk.event span { font-size: 12px; } }
+.gpill.event { background: var(--card); color: var(--ink); border-left: 3px solid var(--ink); box-shadow: 0 0 0 1px var(--sep); font-size: 10.5px; font-weight: 700; }
+html[dir=rtl] .gblk.event, html[dir=rtl] .gpill.event { border-left: 0; border-right: 3px solid var(--ink); }
+
+/* appointment details pop-up */
+.evhead { margin-bottom: 18px; }
+.evkind { display: inline-block; font-size: 13px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--ink2); margin-bottom: 6px; }
+.evdet { background: var(--card); border-radius: 16px; padding: 4px 18px; }
+.evrow { display: grid; grid-template-columns: 84px 1fr; gap: 12px; padding: 14px 0; align-items: baseline; }
+.evrow + .evrow { border-top: 1px solid var(--sep); }
+.evk { font-size: 15px; color: var(--ink2); }
+.evv { font-size: 17px; line-height: 1.35; overflow-wrap: anywhere; }
+.evtime { font-size: 19px; font-weight: 600; }
+.evmap { display: block; margin-top: 6px; font-size: 15px; color: var(--blue); text-decoration: none; }

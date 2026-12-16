@@ -101,6 +101,7 @@ const KDS = { Sun: 'კვ', Mon: 'ორშ', Tue: 'სამ', Wed: 'ოთხ
 const KM = { January: 'იანვარი', February: 'თებერვალი', March: 'მარტი', April: 'აპრილი', May: 'მაისი', June: 'ივნისი', July: 'ივლისი', August: 'აგვისტო', September: 'სექტემბერი', October: 'ოქტომბერი', November: 'ნოემბერი', December: 'დეკემბერი' };
 const KMS = { Jan: 'იან', Feb: 'თებ', Mar: 'მარ', Apr: 'აპრ', May: 'მაი', Jun: 'ივნ', Jul: 'ივლ', Aug: 'აგვ', Sep: 'სექ', Oct: 'ოქტ', Nov: 'ნოე', Dec: 'დეკ' };
 const KA = {
+  When: 'როდის', Time: 'დრო', Where: 'სად', Note: 'შენიშვნა', 'Added by': 'დაამატა', 'All day': 'მთელი დღე', 'Open in Maps': 'რუკაზე გახსნა',
   'There are gaps in this week': 'ამ კვირაში არის ცარიელი დრო', 'Nobody is scheduled at these times:': 'ამ დროს არავინაა დაგეგმილი:', 'Go back and fix': 'დაბრუნება და შესწორება', 'Submit anyway': 'მაინც გაგზავნა',
   'Remember to click Submit': 'არ დაგავიწყდეს „გაგზავნის“ დაჭერა',
   'Who’s next': 'ვინ მოდის შემდეგ', 'Add a note': 'შენიშვნის დამატება', 'Nobody else is on the schedule yet.': 'განრიგში ჯერ სხვა არავინაა.',
@@ -283,6 +284,7 @@ function kaTok(t) {
   return t;
 }
 const HE = {
+  When: 'מתי', Time: 'שעה', Where: 'איפה', Note: 'הערה', 'Added by': 'נוסף על ידי', 'All day': 'כל היום', 'Open in Maps': 'פתיחה במפות', Appointment: 'תור',
   Schedule: 'לוח זמנים', Receipts: 'קבלות', Chat: 'צ׳אט', Day: 'יום', Week: 'שבוע', Month: 'חודש', Today: 'היום', Tomorrow: 'מחר', Yesterday: 'אתמול',
   'This week': 'השבוע', 'Next week': 'השבוע הבא', 'Last week': 'השבוע שעבר', 'Tap a block to see it.': 'הקישי על משבצת כדי לראות פרטים.', 'Scroll for all 24 hours. Tap a block to see it.': 'גללי כדי לראות את כל 24 השעות. הקישי על משבצת לפרטים.',
   '● appointment or visitor. Tap a day to see it.': '● תור או ביקור. הקישי על יום כדי לראות.', 'Nobody scheduled and nothing on the calendar.': 'אין משמרות ואין אירועים ביום הזה.',
@@ -993,6 +995,18 @@ const notePic = (n) => n.photo ? `<a class="pic" href="${esc(noteImg(n.id))}" ta
 const photoField = () => `<div class="crow nphoto"><button type="button" class="camb" data-act="notepic" aria-label="Add a photo">${I.camera}</button><span class="hint" id="nprevtxt">Add a photo (optional)</span></div><div id="nprev"></div>`;
 const evSpan = (e, f = t12) => (e.time ? f(e.time) + (e.end_time ? ' – ' + f(e.end_time) : '') : ''); // 2:00 PM – 3:30 PM, or just the start
 const evWhen = (e) => `${relDay(e.date)}${e.time ? ' at ' + evSpan(e) : ''}`;
+// tapping an appointment anywhere opens its details; Edit is inside for whoever can change it
+const findEv = (id) => findIn(S.data.events, id) || findIn(S.data.month?.events || [], id);
+const canEditEv = (e) => !(viewOnly() && e.created_by !== S.me.id);
+function eventView(e) {
+  const rd = relDay(e.date), day = (['Today', 'Tomorrow', 'Yesterday'].includes(rd) ? rd + ' · ' : '') + dayName(e.date) + ', ' + MON[parse(e.date).getMonth()] + ' ' + parse(e.date).getDate();
+  const by = e.created_by && e.created_by !== S.me.id ? nameOf(e.created_by) : '';
+  const row = (k, v) => (v ? `<div class="evrow"><span class="evk">${k}</span><div class="evv">${v}</div></div>` : '');
+  const map = e.place ? `<a class="evmap" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.place)}" target="_blank" rel="noopener">Open in Maps</a>` : '';
+  sheet(`<div class="evhead"><span class="evkind">${esc(e.kind && e.kind !== 'Appointment' ? e.kind : 'Appointment')}</span><h3>${ux(e.title)}</h3></div>
+  <div class="evdet">${row('When', esc(day))}${row('Time', e.time ? `<b class="evtime">${esc(evSpan(e))}</b>` : esc('All day'))}${row('Where', e.place ? ux(e.place) + map : '')}${row('Note', e.note ? ux(e.note) : '')}${row('Added by', by ? esc(by) : '')}</div>
+  ${canEditEv(e) ? `<div class="actions"><button class="btn gray big wide" data-act="eventedit" data-id="${esc(e.id)}">Edit</button></div>` : ''}`);
+}
 const evRow = (e, act) => `<${act ? 'button' : 'div'} class="item"${act ? ` data-act="editevent" data-id="${esc(e.id)}"` : ''}>${datebox(e.date)}<div class="main"><div class="t">${ux(e.title)}</div><div class="s">${esc(evWhen(e))}${e.place ? ' · ' + ux(e.place) : ''}${e.note ? ' · ' + ux(e.note) : ''}</div></div>${act ? I.chev : ''}</${act ? 'button' : 'div'}>`;
 function comingUp(events, visits) {
   const items = events.map((e) => ({ d: e.date, t: e.time || '99', html: `<div class="item">${datebox(e.date)}<div class="main"><div class="t">${esc(S.title || 'She')} has ${ux(e.title)}</div><div class="s">${esc(evWhen(e))}${e.place ? ' · ' + ux(e.place) : ''}${e.note ? ' · ' + ux(e.note) : ''}</div></div></div>` }))
@@ -1210,8 +1224,8 @@ async function vGrid(one) {
     const its = items.filter((x) => x.date === d).sort((p, q) => p.a - q.a || q.b - p.b), shifts = its.filter((x) => x.k === 'shift'), lanes = [];
     for (const x of shifts) { let l = lanes.findIndex((e) => e <= x.a); if (l < 0) { l = lanes.length; lanes.push(0); } lanes[l] = x.b; x.lane = l; }
     const n = Math.max(1, lanes.length);
-    const pos = (x) => (x.k === 'shift' ? `left:calc(${x.lane / n * 100}% + 1px);width:calc(${100 / n}% - 2px)` : 'left:30%;width:calc(70% - 1px);z-index:1');
-    return [...shifts, ...its.filter((x) => x.k !== 'shift')].map((x) => `<button type="button" class="gblk ${x.k}${x.k === 'shift' && S.me.role === 'aide' && x.uid !== S.me.id ? ' other' : ''}${x.flag ? ' flag' : ''}" data-act="gopen" data-k="${x.k}" data-id="${esc(x.id)}" style="top:${(x.a - h0 * 60) / 60 * H}px;height:${Math.max(22, (x.b - x.a) / 60 * H - 2)}px;${pos(x)};background:${x.color}"><b>${x.flag ? '⚠ ' : ''}${x.k === 'event' ? ux(x.label) : esc(one && x.k === 'shift' ? x.name || nameOf(x.uid) || x.label : x.label)}</b><span>${esc(x.sub)}${x.cont ? ' ↑' : ''}</span></button>`).join('');
+    const pos = (x) => (x.k === 'shift' ? `left:calc(${x.lane / n * 100}% + 1px);width:calc(${100 / n}% - 2px)` : x.k === 'event' && !one ? 'left:1px;width:calc(100% - 2px);z-index:1' : 'left:30%;width:calc(70% - 1px);z-index:1');
+    return [...shifts, ...its.filter((x) => x.k !== 'shift')].map((x) => `<button type="button" class="gblk ${x.k}${x.k === 'shift' && S.me.role === 'aide' && x.uid !== S.me.id ? ' other' : ''}${x.flag ? ' flag' : ''}" data-act="gopen" data-k="${x.k}" data-id="${esc(x.id)}" style="top:${(x.a - h0 * 60) / 60 * H}px;height:${Math.max(x.k === 'event' ? 30 : 22, (x.b - x.a) / 60 * H - 2)}px;${pos(x)}${x.k === 'event' ? '' : ';background:' + x.color}"><b>${x.flag ? '⚠ ' : ''}${x.k === 'event' ? ux(x.label) : esc(one && x.k === 'shift' ? x.name || nameOf(x.uid) || x.label : x.label)}</b><span>${esc(x.sub)}${x.cont ? ' ↑' : ''}</span></button>`).join('');
   };
   const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes(), td = today();
   const fw = fridayOf(td), aw = !one && aideWeek() && [fw, addDays(fw, 7), addDays(fw, -7)].includes(w) ? (w === fw ? 'This week' : w > fw ? 'Next week' : 'Last week') + ' · ' + MON[parse(w).getMonth()].slice(0, 3) + ' ' + parse(w).getDate() + ' – ' + MON[parse(end).getMonth()].slice(0, 3) + ' ' + parse(end).getDate() : '';
@@ -1220,7 +1234,7 @@ async function vGrid(one) {
   const step = one ? 1 : 7;
   return visitBtns() + `<div class="mnav"><button class="btn gray" data-act="ggo" data-n="-${step}" aria-label="Back">‹</button><b>${esc(title)}</b><button class="btn gray" data-act="ggo" data-n="${step}" aria-label="Forward">›</button></div>
     <div class="grid7${one ? ' one' : ''}"><div class="ghead"><span></span>${days.map((d) => `<span class="${d === td ? 'now' : ''}">${esc(dayName(d).slice(0, 3))}<i>${parse(d).getDate()}</i></span>`).join('')}</div>
-    ${allDay.length ? `<div class="gall"><span></span>${days.map((d) => `<span>${allDay.filter((x) => x.date === d).map((x) => `<button type="button" class="gpill" data-act="gopen" data-k="${x.k}" data-id="${esc(x.id)}">${x.k === 'event' ? ux(x.label) : esc(x.label)}</button>`).join('')}</span>`).join('')}</div>` : ''}
+    ${allDay.length ? `<div class="gall"><span></span>${days.map((d) => `<span>${allDay.filter((x) => x.date === d).map((x) => `<button type="button" class="gpill ${x.k}" data-act="gopen" data-k="${x.k}" data-id="${esc(x.id)}">${x.k === 'event' ? ux(x.label) : esc(x.label)}</button>`).join('')}</span>`).join('')}</div>` : ''}
     <div class="gscroll"><div class="gbody" style="height:${(h1 - h0) * H}px"><div class="gtimes">${[...Array(h1 - h0)].map((_, i) => `<span style="top:${i * H}px">${i ? shortT(pad(h0 + i) + ':00') + ((h0 + i) < 12 ? 'a' : 'p') : ''}</span>`).join('')}</div>
     ${days.map((d) => `<div class="gcol${d === td ? ' today' : ''}">${d === td && nowMin >= h0 * 60 && nowMin <= h1 * 60 ? `<div class="gnow" style="top:${(nowMin - h0 * 60) / 60 * H}px"></div>` : ''}${col(d)}</div>`).join('')}</div></div></div>
     ${legend(people)}<p class="hint mhint">Tap a block to see it.</p>`;
@@ -1894,7 +1908,8 @@ const A = {
   planadd: (b) => { S.planExtra[b.dataset.date] = true; refresh(); },
   addvisit: (b) => visitForm(b.dataset.name || 'Ken'),
   addevent: () => eventForm(),
-  editevent: (b) => { const e = findIn(S.data.events, b.dataset.id) || findIn(S.data.month?.events || [], b.dataset.id); if (!e) return; eventForm(e); },
+  editevent: (b) => { const e = findEv(b.dataset.id); if (e) eventView(e); },
+  eventedit: (b) => { const e = findEv(b.dataset.id); if (e) eventForm(e); },
   delevent: async (b) => { await api('events/' + encodeURIComponent(b.dataset.id), 'DELETE'); closeSheet(); toast('Removed from her schedule'); refresh(); },
   yearly: () => { const y = new Date().getFullYear(); sheet(`<h3>Year-end summary</h3><p class="lede">Each worker’s hours and wages for the year, with expense reimbursements kept separate because they aren’t wages. Ready to send to the accountant.</p><form data-form="yearly"><label class="field"><span>Year</span><select name="year">${[y, y - 1].map((x) => `<option>${x}</option>`).join('')}</select></label><p class="err" id="err"></p><div class="actions"><button class="btn">Email it to ${esc(S.settings.summaryEmail || 'joshsimonsays5@gmail.com')}</button><a class="btn gray" id="ycsv" href="/api/yearlycsv?year=${y}" download>Download spreadsheet</a></div></form><p class="hint">It’s also emailed automatically every January for the year before.</p>`); $('select[name=year]').addEventListener('change', (e) => { $('#ycsv').href = '/api/yearlycsv?year=' + e.target.value; }); },
   chathelpers: () => { S.chatHelpers = !S.chatHelpers; $('#tochips').innerHTML = toChips(); },
@@ -1920,7 +1935,7 @@ const A = {
   hoursmode: (b) => { S.hoursMode = b.dataset.v; refresh(); },
   gopen: (b) => {
     const k = b.dataset.k, id = b.dataset.id;
-    if (k === 'event') { const e = findIn(S.data.events, id); if (!e) return; return viewOnly() && e.created_by !== S.me.id ? sheet(`<h3>${ux(e.title)}</h3><p class="lede">${esc(evWhen(e))}${e.place ? '<br>' + ux(e.place) : ''}${e.note ? '<br>' + ux(e.note) : ''}</p>`) : eventForm(e); }
+    if (k === 'event') { const e = findEv(id); return e && eventView(e); }
     if (k === 'visit') return A.editvisit(b);
     const x = findIn(S.data.gridShifts || [], id); if (!x) return;
     sheet(`<h3><span class="dot" style="background:${colorOf(x.user_id)};display:inline-block;margin-right:8px"></span>${esc(x.name || nameOf(x.user_id))}</h3><p class="lede">${esc(dayName(x.date))}, ${esc(MON[parse(x.date).getMonth()])} ${parse(x.date).getDate()} · ${esc(t12(x.t_in))}–${esc(t12(x.t_out) + nextTag(x))}${x.note ? '<br>' + ux(x.note) : ''}</p>${missLine(x)}${S.me.canSchedule ? `<div class="actions"><button class="btn big wide" data-act="mweek" data-date="${x.date}">Edit this week</button></div>` : ''}`);
