@@ -941,3 +941,7 @@ html[dir=rtl] .gblk.event, html[dir=rtl] .gpill.event { border-left: 0; border-r
 .olwarn .olline { margin: 6px 0; }
 .olwarn .olline .t { font-weight: 600; }
 .olcard .item .t { font-weight: 600; }
+.asknote { display: block; margin: 4px 0 8px; }
+.asknote span { display: block; font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+.asknote textarea { width: 100%; font-size: 16px; border-radius: 10px; padding: 10px 12px; }
+.olnote { margin-top: 6px; font-size: 15px; color: var(--ink); background: var(--orangebg); border-radius: 8px; padding: 8px 10px; }

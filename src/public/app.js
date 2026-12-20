@@ -298,7 +298,7 @@ Object.assign(KA, { 'Start': 'დაწყება', 'End': 'დასრულ
   'Your hours overlap with someone else’s': 'შენი საათები სხვის საათებს ემთხვევა',
   'Only one person gets paid for the same time. Fix your times if they’re wrong. If you submit anyway, Keighly gets an alert and will fix it.': 'ერთსა და იმავე დროზე მხოლოდ ერთი ადამიანი იღებს ხელფასს. თუ დრო არასწორია, გაასწორე. თუ მაინც გაგზავნი, კეილი მიიღებს შეტყობინებას და გაასწორებს.',
   'For each day you worked, pick the time you started and the time you left. The hours add up next to them. Came early or stayed late? Pick the real times. It saves by itself.': 'ყოველ სამუშაო დღეს აირჩიე, როდის დაიწყე და როდის წახვედი. საათები გვერდით დაითვლება. ადრე მოხვედი ან გვიან დარჩი? აირჩიე ნამდვილი დრო. თავისით ინახება.',
-  'Fix my hours': 'ჩემი საათების გასწორება', 'Submit anyway': 'მაინც გაგზავნა' });
+  'Fix my hours': 'ჩემი საათების გასწორება', 'Note to Keighly (optional)': 'შენიშვნა კეილის (არასავალდებულო)', 'For example: Sofia came in late, so I stayed until 1:30.': 'მაგალითად: სოფია დააგვიანდა, ამიტომ 1:30-მდე დავრჩი.', 'Submit anyway': 'მაინც გაგზავნა' });
 const HE = {
   'Send to': 'למי', 'Change who it’s to': 'שינוי נמענים',
   Copy: 'העתקה', Reply: 'תשובה', 'Delete this message?': 'למחוק את ההודעה?', 'It disappears for everyone. This can’t be undone.': 'היא תיעלם לכולם. אי אפשר לבטל.', 'Message deleted': 'ההודעה נמחקה', 'Replying to everyone': 'תשובה לכולם',
@@ -806,7 +806,8 @@ const tRange = (tm) => (tm ? mLbl(tm[0]) + '–' + mLbl(tm[1]) : '');
 // two people's hours covering the same time
 const olFirst = (x) => esc(x.name.split(' ')[0]);
 const olText = (o) => { const two = o.a.date !== o.b.date, one = (x) => `${olFirst(x)} ${two ? esc(short(x.date)) + ' ' : ''}${esc(tRange([x.m_in, x.m_out]))}`;
-  return `<div class="t">${esc(dayName(o.date))}, ${esc(short(o.date))} · ${o.mins >= 60 ? esc(fmtH(o.mins / 60)) : o.mins + ' min'} ${esc(uiTr('overlap'))}</div><div class="s">${one(o.a)}<br>${one(o.b)}</div>`; };
+  const notes = S.me && S.me.role !== 'aide' ? [o.a, o.b].filter((x) => x.note).map((x) => `<div class="olnote"><b>${olFirst(x)}’s note:</b> ${esc(x.note)}</div>`).join('') : '';
+  return `<div class="t">${esc(dayName(o.date))}, ${esc(short(o.date))} · ${o.mins >= 60 ? esc(fmtH(o.mins / 60)) : o.mins + ' min'} ${esc(uiTr('overlap'))}</div><div class="s">${one(o.a)}<br>${one(o.b)}</div>${notes}`; };
 const shiftHrs = (s) => (hm(s.t_out) - hm(s.t_in) + (over(s) ? 1440 : 0)) / 60;
 const nextTag = (s) => (over(s) && s.t_out >= s.t_in ? ' next day' : '');
 /* one look for every update: a sentence, a short line under it, and one thing to tap */
@@ -1906,8 +1907,8 @@ const A = {
   wprev: () => { S.week = addDays(S.week, -7); go(S.tab, true); },
   wnext: () => { S.week = addDays(S.week, 7); go(S.tab, true); },
   wnow: () => { S.week = nowWeek(); go(S.tab, true); },
-  submitweek: async () => { document.activeElement?.blur?.(); await hoursSaving; if (!(await hoursCheck())) return; const d = await api('week?week=' + S.week), st = d.status; if (!st.hours_sub && perHrs(d) > 0) await api('submit', 'POST', { week: S.week, kind: 'hours', on: true }); if (!st.exp_sub && d.expenses.length) await api('submit', 'POST', { week: S.week, kind: 'exp', on: true }); toast('Your week is sent to Josh'); refresh(); },
-  submit: async (b) => { document.activeElement?.blur?.(); await hoursSaving; if (b.dataset.k === 'hours' && !(await hoursCheck())) return; await api('submit', 'POST', { week: S.week, kind: b.dataset.k, on: true }); toast(b.dataset.k === 'hours' ? 'Hours sent to the family' : 'Expenses sent to the family'); refresh(); },
+  submitweek: async () => { document.activeElement?.blur?.(); await hoursSaving; if (!(await hoursCheck())) return; const d = await api('week?week=' + S.week), st = d.status; if (!st.hours_sub && perHrs(d) > 0) await api('submit', 'POST', { week: S.week, kind: 'hours', on: true, note: S.olNote || '' }); if (!st.exp_sub && d.expenses.length) await api('submit', 'POST', { week: S.week, kind: 'exp', on: true }); toast('Your week is sent to Josh'); refresh(); },
+  submit: async (b) => { document.activeElement?.blur?.(); await hoursSaving; if (b.dataset.k === 'hours' && !(await hoursCheck())) return; await api('submit', 'POST', { week: S.week, kind: b.dataset.k, on: true, note: b.dataset.k === 'hours' ? S.olNote || '' : '' }); toast(b.dataset.k === 'hours' ? 'Hours sent to the family' : 'Expenses sent to the family'); refresh(); },
   clrhrs: (b) => { const pr = b.closest('.tpair'); if (!pr) return; pr.querySelectorAll('select').forEach((x) => (x.value = '')); clearTimes(pr); },
   editweek: async () => { const st = (await api('week?week=' + S.week)).status;
     if (st.hours_sub && !st.hours_ok) await api('submit', 'POST', { week: S.week, kind: 'hours', on: false });
@@ -2184,10 +2185,10 @@ function clearTimes(pr) {
 // a sheet with a question and buttons; resolves with the button tapped (null if closed)
 const askSheet = (html, btns) => new Promise((res) => { let done = false;
   sheet(html + `<div class="actions">${btns.map(([v, l], i) => `<button type="button" class="btn${i ? ' gray' : ''}" data-ask="${v}">${esc(uiTr(l))}</button>`).join('')}</div>`, { onClose: () => { if (!done) res(null); } });
-  document.querySelectorAll('#sheet [data-ask]').forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); done = true; closeSheet(); res(b.dataset.ask); })); });
+  document.querySelectorAll('#sheet [data-ask]').forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); done = true; S.askNote = (document.querySelector('#sheet textarea[name=asknote]')?.value || '').trim(); closeSheet(); res(b.dataset.ask); })); });
 // before an aide submits: offer the scheduled times for days left empty, then warn about hours that overlap someone else's
 async function hoursCheck() {
-  await hoursSaving;
+  await hoursSaving; S.olNote = '';
   const d = S.data.wk; if (!d || d.user.payVia === 'sidekick') return true;
   const empties = [...document.querySelectorAll('.tpair:not([data-u])[data-s]')].filter((p) => !p.dataset.saved && p.dataset.day <= today());
   if (empties.length) {
@@ -2197,8 +2198,9 @@ async function hoursCheck() {
   }
   const ol = (await api('overlaps?week=' + S.week)).overlaps || [];
   if (ol.length) {
-    const a = await askSheet(`<h3>${esc(uiTr('Your hours overlap with someone else’s'))}</h3><div class="card list">${ol.map((o) => `<div class="item"><div class="main">${olText(o)}</div></div>`).join('')}</div><p class="lede">${esc(uiTr('Only one person gets paid for the same time. Fix your times if they’re wrong. If you submit anyway, Keighly gets an alert and will fix it.'))}</p>`, [['fix', 'Fix my hours'], ['go', 'Submit anyway']]);
+    const a = await askSheet(`<h3>${esc(uiTr('Your hours overlap with someone else’s'))}</h3><div class="card list">${ol.map((o) => `<div class="item"><div class="main">${olText(o)}</div></div>`).join('')}</div><p class="lede">${esc(uiTr('Only one person gets paid for the same time. Fix your times if they’re wrong. If you submit anyway, Keighly gets an alert and will fix it.'))}</p><label class="asknote"><span>${esc(uiTr('Note to Keighly (optional)'))}</span><textarea name="asknote" rows="3" maxlength="500" placeholder="${esc(uiTr('For example: Sofia came in late, so I stayed until 1:30.'))}"></textarea></label>`, [['go', 'Submit anyway'], ['fix', 'Fix my hours']]);
     if (a !== 'go') { refresh(); return false; }
+    S.olNote = S.askNote || '';
   }
   return true;
 }

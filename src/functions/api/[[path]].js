@@ -75,7 +75,9 @@ const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY
   // deleted chat messages: kept as a blank row so phones that already show it know to take it away
   'ALTER TABLE chat ADD COLUMN deleted INTEGER DEFAULT 0',
   // hours as a start and end time: minutes from midnight of the shift's day (end past 1440 = the next day; NULL = an older entry with just a number of hours)
-  'ALTER TABLE hours ADD COLUMN m_in INTEGER', 'ALTER TABLE hours ADD COLUMN m_out INTEGER'];
+  'ALTER TABLE hours ADD COLUMN m_in INTEGER', 'ALTER TABLE hours ADD COLUMN m_out INTEGER',
+  // an aide's note to Keighly when she submits hours that overlap someone else's (en = English for Keighly)
+  "CREATE TABLE IF NOT EXISTS overlap_notes (user_id TEXT NOT NULL, week TEXT NOT NULL, note TEXT NOT NULL, en TEXT DEFAULT '', at TEXT, PRIMARY KEY (user_id, week))"];
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
@@ -588,6 +590,11 @@ async function overlapsIn(db, from, to, uid) {
     const pick = (r) => ({ id: r.user_id, name: r.name, date: r.date, m_in: r.m_in, m_out: r.m_out });
     out.push({ date: y.date, mins: Math.min(x.b, y.b) - y.a, a: pick(x), b: pick(y) });
   }
+  if (out.length) { // notes the aides left for Keighly when they submitted anyway
+    const ns = await all(db.prepare('SELECT * FROM overlap_notes WHERE week >= ? AND week <= ?').bind(monday(addDays(from, -7)), monday(addDays(to, 7)))).catch(() => []);
+    const pw = (d) => (d >= addDays(monday(d), 4) ? addDays(monday(d), 7) : monday(d)); // the pay week a day's hours are submitted with
+    for (const o of out) for (const k of ['a', 'b']) { const x = o[k], n = ns.find((r) => r.user_id === x.id && (r.week === monday(x.date) || r.week === pw(x.date))); if (n) x.note = n.en || n.note; }
+  }
   return out;
 }
 // the pay period a Monday week pays: last Friday (after 12 PM) to this Friday (before 12 PM)
@@ -1057,10 +1064,16 @@ async function route(req, db, p, url, env, ctx) {
         ctx.waitUntil(sendEmail(env, db, subject, lines, link));
         if (b.kind === 'hours') { // submitted with hours that overlap someone else's: Keighly gets an alert to fix them
           const ol = await overlapsIn(db, addDays(w, -3), addDays(w, 6), me.id);
+          const note = text(b.note, 500);
+          if (note && ol.length) {
+            let en = ''; if (me.lang && me.lang !== 'en' && env.AI) en = (await translate(env, db, [note], 'en').catch(() => [note]))[0] || '';
+            await db.prepare('INSERT INTO overlap_notes (user_id, week, note, en, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, week) DO UPDATE SET note = excluded.note, en = excluded.en, at = excluded.at').bind(me.id, w, note, en, new Date().toISOString()).run();
+            b.noteEn = en || note;
+          }
           if (ol.length) {
             const ks = await all(db.prepare("SELECT id FROM users WHERE role = 'admin' AND active = 1"));
             const o = ol[0], other = (o.a.id === me.id ? o.b : o.a).name.split(' ')[0], day = new Date(o.date + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
-            ctx.waitUntil(pushTo(db, url.origin, ks.map((k) => ({ user: k.id, title: 'Hours overlap', body: `${me.name.split(' ')[0]}’s hours overlap with ${other}’s on ${day}${ol.length > 1 ? ` (and ${ol.length - 1} more)` : ''}. Tap to fix them.`, url: '/#overlaps', tag: 'overlap' }))));
+            ctx.waitUntil(pushTo(db, url.origin, ks.map((k) => ({ user: k.id, title: 'Hours overlap', body: `${me.name.split(' ')[0]}’s hours overlap with ${other}’s on ${day}${ol.length > 1 ? ` (and ${ol.length - 1} more)` : ''}.${b.noteEn ? ` Her note: “${b.noteEn.slice(0, 140)}”` : ' Tap to fix them.'}`, url: '/#overlaps', tag: 'overlap' }))));
           }
           return json({ ok: true, overlaps: ol });
         }
