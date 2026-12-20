@@ -233,7 +233,8 @@ async function weekSplit(db, u, w) { // this week's own part (paid this Friday) 
     ownH = st.own_hrs != null ? st.own_hrs : shiftTotal; ownC = st.own_cents != null ? st.own_cents : expTotal;
   }
   const r = (n) => Math.round(n * 100) / 100;
-  return { shiftTotal: r(shiftTotal), mgmt: mg, ownHrs: r(ownH), ownCents: ownC, outHrs: r(Math.max(0, shiftTotal - ownH)), outCents: Math.max(0, expTotal - ownC), friAm: am, friPm: r(fh - am) };
+  const natural = r(fh - am + days.filter((d) => d.date > fri).reduce((a, d) => a + d.hrs, 0)); // Friday after 12 PM and the weekend
+  return { lateHrs: st.paid_at ? r(Math.max(0, shiftTotal - ownH - natural)) : 0, shiftTotal: r(shiftTotal), mgmt: mg, ownHrs: r(ownH), ownCents: ownC, outHrs: r(Math.max(0, shiftTotal - ownH)), outCents: Math.max(0, expTotal - ownC), friAm: am, friPm: r(fh - am) };
 }
 async function billOf(db, u, w) { // what Josh pays this Friday: rolled over from last week + this week's own part
   const [cur, prev] = await Promise.all([weekSplit(db, u, w), weekSplit(db, u, addDays(w, -7))]), rate = (u.rate_cents || 0) / 100, r = (n) => Math.round(n * 100) / 100;
@@ -246,7 +247,7 @@ async function billOf(db, u, w) { // what Josh pays this Friday: rolled over fro
   const hOf = (d) => (pd.find((x) => x.date === d) || {}).hrs || 0;
   const period = [{ date: addDays(w, -3), hrs: prev.friPm, part: 'pm' }, ...[-2, -1, 0, 1, 2, 3].map((i) => ({ date: addDays(w, i), hrs: r(hOf(addDays(w, i))) })), { date: addDays(w, 4), hrs: cur.friAm, part: 'am' }];
   return { period, hours, shiftHrs, mgmt: cur.mgmt, expenses, wages: r(hours * rate), owed: r(hours * rate + expenses),
-    inHrs, inExp, inWages: r(inHrs * rate), ownHrs: cur.ownHrs, ownExp, outHrs: cur.outHrs, outExp: cur.outCents / 100, outWages: r(cur.outHrs * rate), friPm: cur.friPm, rate };
+    inHrs, lateHrs: sk ? 0 : prev.lateHrs, inExp, inWages: r(inHrs * rate), ownHrs: cur.ownHrs, ownExp, outHrs: cur.outHrs, outExp: cur.outCents / 100, outWages: r(cur.outHrs * rate), friPm: cur.friPm, rate };
 }
 const KIND = { hours: ['hours_sub', 'hours_ok', 'approved'], exp: ['exp_sub', 'exp_ok', 'paid'] };
 

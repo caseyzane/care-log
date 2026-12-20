@@ -31,7 +31,7 @@ const wkHrs = (d) => sumHours(d.days) + (Number(d.mgmt) || 0);
 const viaLabel = () => 'Zelle'; // everyone Josh pays is paid with Zelle (Keighly's shifts are paid by Sidekick, not Josh)
 // pay periods: Friday's pay covers last week's Friday 12 PM to this Friday 12 PM; Friday after noon, Saturday and Sunday roll over
 const LATE = (w, day) => day >= addDays(w, 4); // Friday to Sunday stay open after the week is submitted
-const billParts = (b) => [b.inHrs || b.inExp ? `${b.inHrs ? fmtH(b.inHrs) : ''}${b.inHrs && b.inExp ? ' + ' : ''}${b.inExp ? money(b.inExp) + ' expenses' : ''} last Friday 12 PM to Sunday` : '',
+const billParts = (b) => [b.lateHrs ? `${fmtH(b.lateHrs)} added after last week was paid` : '', (b.inHrs - (b.lateHrs || 0)) > 0 || b.inExp ? `${b.inHrs - (b.lateHrs || 0) > 0 ? fmtH(r2c(b.inHrs - (b.lateHrs || 0))) : ''}${b.inHrs - (b.lateHrs || 0) > 0 && b.inExp ? ' + ' : ''}${b.inExp ? money(b.inExp) + ' expenses' : ''} last Friday 12 PM to Sunday` : '',
   b.ownHrs ? `${fmtH(b.ownHrs)} Monday to Friday 12 PM` : '', b.mgmt ? `${fmtH(b.mgmt)} admin` : '', b.ownExp ? `${money(b.ownExp)} expenses` : ''].filter(Boolean).join(' + ') || 'Nothing yet';
 // Friday: how much of the day's hours fall after 12 PM (by the scheduled shift times), same math as the server
 const friPm = (hrs, shifts) => { hrs = Number(hrs) || 0; if (!hrs) return 0; let before = 0, all = 0;
@@ -40,7 +40,7 @@ const friPm = (hrs, shifts) => { hrs = Number(hrs) || 0; if (!hrs) return 0; let
 const npCount = (h) => `<span class="npc">${esc(fmtH(h || 0))}</span>`; // always shown, 0 hrs until hours are entered
 const spans = (parts) => parts.filter(Boolean).map((p) => `<span>${esc(p)}</span>`).join('<span> + </span>');
 const billCard = (d) => { const b = d.bill; if (!b || expOnly(d.user)) return ''; const m = (x) => (b.rate ? money(x) : '');
-  const inn = [b.inHrs ? `${fmtH(b.inHrs)} last Friday 12 PM to Sunday` : '', b.inExp ? `${money(b.inExp)} weekend expenses` : '', b.ownHrs ? `${fmtH(b.ownHrs)} Monday to Friday 12 PM` : '', b.mgmt ? `${fmtH(b.mgmt)} admin` : '', b.ownExp ? `${money(b.ownExp)} expenses` : ''];
+  const inn = [b.lateHrs ? `${fmtH(b.lateHrs)} added after last week was paid` : '', b.inHrs - (b.lateHrs || 0) > 0 ? `${fmtH(r2c(b.inHrs - (b.lateHrs || 0)))} last Friday 12 PM to Sunday` : '', b.inExp ? `${money(b.inExp)} weekend expenses` : '', b.ownHrs ? `${fmtH(b.ownHrs)} Monday to Friday 12 PM` : '', b.mgmt ? `${fmtH(b.mgmt)} admin` : '', b.ownExp ? `${money(b.ownExp)} expenses` : ''];
   const out = [b.outHrs ? `${fmtH(b.outHrs)} from Friday 12 PM to Sunday` : '', b.outExp ? `${money(b.outExp)} weekend expenses` : ''];
   return `<div class="card list billcard" id="billcard"><div class="item"><div class="main"><div class="t">Paid this Friday</div><div class="s">${inn.some(Boolean) ? spans(inn) : '<span>Nothing yet</span>'}</div></div><div class="r"><b>${b.rate ? money(b.owed) : fmtH(b.hours)}</b></div></div>
   <div class="item"><div class="main"><div class="t">Carries over to next week</div><div class="s">${out.some(Boolean) ? spans(out) : '<span>Hours after Friday 12 PM, Saturday and Sunday get paid next Friday.</span>'}</div></div><div class="r">${b.outHrs || b.outExp ? m(b.outWages + b.outExp) : ''}</div></div></div>`; };
@@ -237,6 +237,7 @@ const KA = {
   'Hours for a day must be between 0 and 24.': 'დღის საათები უნდა იყოს 0-დან 24-მდე.',
 };
 const KA_P = [
+  [/^(.+) added after last week was paid$/, '$1 დაემატა წინა კვირის გადახდის შემდეგ'],
   [/^(.+) carried over from last week$/, 'წინა კვირიდან გადმოსული: $1'], [/^(.+) last Friday 12 PM to Sunday$/, 'წინა პარასკევის 12 საათიდან კვირამდე: $1'], [/^(.+) Monday to Friday 12 PM$/, 'ორშაბათიდან პარასკევის 12 საათამდე: $1'],
   [/^(.+) from Friday 12 PM to Sunday$/, 'პარასკევის 12 საათიდან კვირამდე: $1'], [/^(.+) weekend expenses$/, 'შაბათ-კვირის ხარჯები: $1'],
   [/^Use (.+) hrs$/, 'ჩაწერე $1 სთ'],
@@ -799,9 +800,9 @@ const hOpts = (cur, lo, hi, ph) => { let o = `<option value=""${cur == null ? ' 
   for (let m = lo; m <= hi; m += 30) { if (m === cur) seen = true; o += `<option value="${m}"${m === cur ? ' selected' : ''}>${esc(mLbl(m))}</option>`; }
   if (cur != null && !seen) o += `<option value="${cur}" selected>${esc(mLbl(cur))}</option>`; return o; };
 // two pop-downs, start and end (4 hours either side of the scheduled times), with the hours they add up to beside them
-const tPair = (day, tm, sh, u = '', old = 0) => { const sp = schedSpan(sh), [mi, mo] = tm || [null, null];
+const tPair = (day, tm, sh, u = '', old = 0, extra = '') => { const sp = schedSpan(sh), [mi, mo] = tm || [null, null];
   const ins = sp ? [sp[0] - 240, sp[0] + 240] : [0, 1410], outs = sp ? [sp[1] - 240, sp[1] + 240] : [30, 2880], dur = mi != null ? (mo - mi) / 60 : Number(old) || 0;
-  return `<div class="tpair${dur ? ' on' : ''}" data-day="${day}"${u ? ` data-u="${esc(u)}"` : ''}${sp ? ` data-s="${sp[0]}" data-e="${sp[1]}"` : ''} data-saved="${dur ? 1 : ''}"><label class="tsel"><select data-tin aria-label="${esc(uiTr('Start time'))}">${hOpts(mi, ins[0], ins[1], 'Start')}</select></label><span class="tto">${esc(uiTr('to'))}</span><label class="tsel"><select data-tout aria-label="${esc(uiTr('End time'))}">${hOpts(mo, outs[0], outs[1], 'End')}</select></label><span class="tdur">${esc(fmtH(dur))}</span>${u ? '' : `<button type="button" class="hclr" data-act="clrhrs" aria-label="Clear hours" title="Clear">×</button>`}</div>`; };
+  return `<div class="tpair${dur ? ' on' : ''}" data-day="${day}"${u ? ` data-u="${esc(u)}"` : ''}${sp ? ` data-s="${sp[0]}" data-e="${sp[1]}"` : ''} data-saved="${dur ? 1 : ''}"${extra}><label class="tsel"><select data-tin aria-label="${esc(uiTr('Start time'))}">${hOpts(mi, ins[0], ins[1], 'Start')}</select></label><span class="tto">${esc(uiTr('to'))}</span><label class="tsel"><select data-tout aria-label="${esc(uiTr('End time'))}">${hOpts(mo, outs[0], outs[1], 'End')}</select></label><span class="tdur">${esc(fmtH(dur))}</span>${u ? '' : `<button type="button" class="hclr" data-act="clrhrs" aria-label="Clear hours" title="Clear">×</button>`}</div>`; };
 const tRange = (tm) => (tm ? mLbl(tm[0]) + '–' + mLbl(tm[1]) : '');
 // two people's hours covering the same time
 const olFirst = (x) => esc(x.name.split(' ')[0]);
@@ -1793,8 +1794,8 @@ const pxVal = (h, by) => (h ? `<div class="pxval"><span>${fmtH(h)}${by ? `<small
 const pxOk = (id) => `<button type="button" class="pxok" data-act="pxok" data-u="${esc(id)}" aria-label="Done" title="Done">✓</button>`;
 // Josh or Casey filling in and submitting a week for an aide who forgot
 function fillIn(d, id) {
-  const st = d.status, u = d.user;
-  if (st.paid_at || expOnly(u)) return '';
+  const st = d.status, u = d.user, paid = !!st.paid_at;
+  if (expOnly(u)) return '';
   // greyed rows: hours already logged (green = submitted, yellow = not submitted); open rows: yellow once picked, red while empty
   const first = esc(u.name.split(' ')[0]), mm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
   // this pay period: last Friday after 12 PM, the weekend, then Monday to this Friday before 12 PM
@@ -1805,10 +1806,13 @@ function fillIn(d, id) {
     if (u.payVia === 'sidekick') return `<div class="item pxlock"><div class="main"><div class="t">${dayName(day)}, ${short(day)}</div><div class="s">${sh.length ? sh.map((x) => esc(t12(x.t_in)) + '–' + esc(t12(x.t_out) + nextTag(x))).join(', ') : 'Not scheduled'} · Sidekick</div></div><div class="pxval"><span>${sh.length ? fmtH(planned) + ' scheduled' : '—'}</span></div></div>`;
     const done = day < S.week ? d.psub : st.hours_sub, subBy = day < S.week ? (d.who || {}).psubBy : (d.who || {}).subBy;
     const tm = (d.tm || {})[day];
-    return `<div class="item trow${hrsOn(day) ? ' pxlock ' + (done ? 'px-ok' : 'px-wait') : ''}"><div class="main"><div class="t">${dayName(day)}, ${short(day)}</div><div class="s">${sh.length ? 'Scheduled ' + sh.map((x) => esc(t12(x.t_in)) + '–' + esc(t12(x.t_out) + nextTag(x))).join(', ') : 'Not scheduled'}${hrsOn(day) && done && subBy ? ` · submitted by ${esc(subBy)}` : ''}</div>${tm ? `<div class="s pxworked">Worked ${esc(tRange(tm))}</div>` : ''}${tPair(day, tm, sh, id, hrsOn(day))}</div>${pxVal(hrsOn(day), (d.who || {}).by?.[day])}</div>`;
+    if (paid && (hrsOn(day) || !sh.length || day < S.week)) return ''; // last Friday to Sunday were paid with it, so those can't roll forward from here // paid: only the scheduled days that never got hours
+    const flag = paid ? ' data-paid="1"' : done ? ' data-sub="1"' : '';
+    return `<div class="item trow${hrsOn(day) ? ' pxlock ' + (done ? 'px-ok' : 'px-wait') : ''}"><div class="main"><div class="t">${dayName(day)}, ${short(day)}</div><div class="s">${sh.length ? 'Scheduled ' + sh.map((x) => esc(t12(x.t_in)) + '–' + esc(t12(x.t_out) + nextTag(x))).join(', ') : 'Not scheduled'}${hrsOn(day) && done && subBy ? ` · submitted by ${esc(subBy)}` : ''}</div>${tm ? `<div class="s pxworked">Worked ${esc(tRange(tm))}</div>` : ''}${tPair(day, tm, sh, id, hrsOn(day), flag)}</div>${pxVal(hrsOn(day), (d.who || {}).by?.[day])}</div>`;
   }).join('');
   const mv = Number(d.mgmt) || 0;
   const adm = u.mgmt ? `<div class="item${mv ? ' pxlock ' + (st.hours_sub ? 'px-ok' : 'px-wait') : ''}"><div class="main"><div class="t">Admin hours</div><div class="s">Managing and coordinating this week</div></div>${pxVal(mv, (d.who || {}).mgmtBy)}<label class="hrs hsel"><select data-pxhrs="mgmt" data-u="${esc(id)}" aria-label="Admin hours this week"><option value="0"${mv ? '' : ' selected'}>0 hrs</option>${Array.from({ length: 28 }, (_, i) => (i + 1) / 2).map((h) => `<option value="${h}"${h === mv ? ' selected' : ''}>${h} hrs</option>`).join('')}</select></label>${pxOk(id)}</div>` : '';
+  if (paid) return rows ? `<h4>Missed days for ${first}</h4><p class="pxwarn">⚠ Scheduled with no hours entered.</p><p class="hint">This week is already paid. Hours added here go into ${first}’s next Friday payment.</p><div class="card list pxcard">${rows}</div>` : '';
   if (!rows && !adm) return '';
   if (st.hours_sub) return `<h4>${first}’s hours</h4><p class="hint">Submitted${(d.who || {}).subBy ? ' by ' + esc(d.who.subBy) : ` by ${first}`}. Hours marked “by” someone were entered for ${first}. Tap Edit on a day to change it.</p><div class="card list pxcard">${rows}${adm}</div>`;
   return `<h4>Fill in for ${first}</h4><p class="pxwarn">⚠ ${first} hasn’t submitted this week.</p><p class="hint">Greyed-out days were logged by ${first}: green is submitted, yellow isn’t yet. Tap Edit to change one. Red days have nothing logged: pick the start and end time, then submit the week. Each change saves right away.</p><div class="card list pxcard">${rows}${adm}</div>
@@ -1938,6 +1942,12 @@ const A = {
   pxsubmit: async (b) => {
     const u = b.dataset.u, d = await api('week?user=' + encodeURIComponent(u) + '&week=' + S.week);
     if (!wkHrs(d)) return toast('Enter their hours first.');
+    const nm = d.user.name.split(' ')[0], hrsOn = (day) => (day < S.week ? (d.pdays || {})[day] : d.days[day]);
+    const miss = [...new Set((d.pshifts || []).filter((x) => x.date < today() && !hrsOn(x.date)).map((x) => x.date))].sort();
+    if (miss.length) {
+      const a = await askSheet(`<h3>${miss.length > 1 ? miss.length + ' scheduled days have' : 'A scheduled day has'} no hours</h3><div class="card list">${miss.map((x) => { const sh = d.pshifts.filter((y) => y.date === x); return `<div class="item"><div class="main"><div class="t">${esc(dayName(x))}, ${esc(short(x))}</div><div class="s">Scheduled ${sh.map((y) => esc(t12(y.t_in)) + '–' + esc(t12(y.t_out) + nextTag(y))).join(', ')}</div></div></div>`; }).join('')}</div><p class="lede">${esc(nm)} was scheduled but nothing is entered. Go back and fill ${miss.length > 1 ? 'them' : 'it'} in, or submit without ${miss.length > 1 ? 'those days' : 'that day'}.</p>`, [['back', 'Go back and fill in'], ['go', 'Submit without it']]);
+      if (a !== 'go') return reviewSheet(u).catch((e) => toast(e.message));
+    }
     b.disabled = true;
     try {
       await api('submit', 'POST', { kind: 'hours', week: S.week, user_id: u, on: 1 });
@@ -2158,6 +2168,15 @@ const olWarn = (pr, ol) => { const w = pr.closest('.main')?.querySelector('.olwa
   w.innerHTML = ol.length ? `<b>⚠ ${esc(uiTr('These hours overlap with someone else’s:'))}</b>${ol.map((o) => `<div class="olline">${olText(o)}</div>`).join('')}<span>${esc(uiTr('Change your times if they’re wrong. If you submit like this, Keighly will fix it.'))}</span>` : ''; };
 function saveTimes(pr, mi, mo) {
   const date = pr.dataset.day, u = pr.dataset.u;
+  if (u && (pr.dataset.sub || pr.dataset.paid) && !pr.dataset.ok) { // the week is already submitted (or paid): say so first
+    const nm = (S.data.pay && S.data.pay.name || 'Their').split(' ')[0], hrs = fmtH((mo - mi) / 60), add = !pr.dataset.saved, when = `${dayName(date)}, ${short(date)}`;
+    askSheet(pr.dataset.paid
+      ? `<h3>${esc(nm)}’s pay for this week was already sent</h3><p class="lede">Add ${esc(hrs)} for ${esc(when)} to ${esc(nm)}’s next Friday payment?</p>`
+      : `<h3>${esc(nm)}’s hours are already submitted</h3><p class="lede">${add ? 'Add' : 'Change to'} ${esc(hrs)} for ${esc(when)}? This week hasn’t been paid yet, so it goes into this Friday’s pay.</p>`,
+      [['yes', pr.dataset.paid ? 'Add to next Friday’s pay' : add ? 'Add to this week’s pay' : 'Save the change'], ['no', 'Cancel']])
+      .then(async (a) => { if (a === 'yes') { try { await api('hours', 'PUT', { user_id: u, date, m_in: mi, m_out: mo }); toast(pr.dataset.paid ? 'Added to next Friday’s pay' : 'Saved'); } catch (e) { toast(e.message); } } reviewSheet(u).catch((e) => toast(e.message)); });
+    return;
+  }
   if (u) { // Josh, Casey or Keighly changing someone else's hours
     const p = (async () => { try { await api('hours', 'PUT', { user_id: u, date, m_in: mi, m_out: mo }); pr.dataset.saved = '1'; toast('Saved'); if (pr.closest('.olfix')) await olFix(Number(pr.closest('.olfix').dataset.i), true); } catch (err) { toast(err.message); } })();
     (S.pxSaves = S.pxSaves || new Set()).add(p); p.then(() => S.pxSaves.delete(p)); return;
