@@ -19,8 +19,10 @@ const longDate = (s) => dayName(s) + ', ' + MON[parse(s).getMonth()] + ' ' + par
 const relDay = (s) => s === today() ? 'Today' : s === addDays(today(), 1) ? 'Tomorrow' : s === addDays(today(), -1) ? 'Yesterday' : longDate(s);
 // weeks follow the pay period: Friday 12 PM to Friday 12 PM (stored by the Monday in between)
 const weekLabel = (w) => { const a = addDays(w, -3), e = addDays(w, 4); return 'Fri ' + (parse(a).getMonth() === parse(e).getMonth() ? short(a) + ' – ' + parse(e).getDate() : short(a) + ' – ' + short(e)); };
-// the pay period someone is in right now: from Friday 12 PM on, aides are already in next week's; Josh and Casey still see the one being paid until Monday
-const curWeek = () => { const m = mondayOf(today()); if (!S.me || !['aide', 'admin'].includes(S.me.role)) return m; const n = new Date(), late = today() > addDays(m, 4) || (today() === addDays(m, 4) && n.getHours() >= 12); return late ? addDays(m, 7) : m; };
+// the pay period someone is in right now: from Friday 12 PM on, aides are already in next week's; Josh and Casey still see the one being paid until its hours are all submitted (or Monday comes)
+const payLate = () => { const m = mondayOf(today()); return today() > addDays(m, 4) || (today() === addDays(m, 4) && new Date().getHours() >= 12); };
+const curWeek = () => { const m = mondayOf(today()); if (!S.me || !['aide', 'admin'].includes(S.me.role)) return payLate() && S.prevDone === m ? addDays(m, 7) : m; return payLate() ? addDays(m, 7) : m; };
+const nowWeek = () => { S.prevChk = ''; return curWeek(); }; // jump to the current week, checking again whether last week's hours are all in
 const t12 = (t) => { if (!/^\d{2}:\d{2}$/.test(t || '')) return ''; let [h, m] = t.split(':').map(Number); const ap = h >= 12 ? 'PM' : 'AM'; return (h % 12 || 12) + ':' + pad(m) + ' ' + ap; };
 const sumHours = (days) => Object.values(days || {}).reduce((a, h) => a + (Number(h) || 0), 0);
 // a week's hours including Keighly's admin hours (a weekly number, not tied to a day)
@@ -285,6 +287,18 @@ function kaTok(t) {
   t = t.replace(/\bby (\d)/g, 'ვადა: $1');
   return t;
 }
+// start and end times, overlapping hours
+Object.assign(KA, { 'Start': 'დაწყება', 'End': 'დასრულება', 'to': '–', 'Start time': 'დაწყების დრო', 'End time': 'დასრულების დრო', '(day before)': '(წინა დღე)', 'Worked': 'იმუშავე', 'overlap': 'გადაფარვა', 'End is before start': 'დასრულება დაწყებამდეა',
+  'Pick the time you started and the time you left. Earlier or later than scheduled is fine.': 'აირჩიე, როდის დაიწყე და როდის წახვედი. დაგეგმილზე ადრე ან გვიან — არაუშავს.',
+  'These hours overlap with someone else’s:': 'ეს საათები სხვის საათებს ემთხვევა:',
+  'Change your times if they’re wrong. If you submit like this, Keighly will fix it.': 'თუ დრო არასწორია, შეცვალე. თუ ასე გაგზავნი, კეილი გაასწორებს.',
+  'Some days have no hours yet': 'ზოგ დღეს საათები ჯერ არ არის',
+  'Use your scheduled times for these days? If you worked different hours on one, go back and change it.': 'ამ დღეებისთვის დაგეგმილი დრო გამოვიყენოთ? თუ რომელიმე დღეს სხვა საათებში იმუშავე, დაბრუნდი და შეცვალე.',
+  'Use scheduled times': 'დაგეგმილი დროის გამოყენება', 'Go back': 'უკან დაბრუნება',
+  'Your hours overlap with someone else’s': 'შენი საათები სხვის საათებს ემთხვევა',
+  'Only one person gets paid for the same time. Fix your times if they’re wrong. If you submit anyway, Keighly gets an alert and will fix it.': 'ერთსა და იმავე დროზე მხოლოდ ერთი ადამიანი იღებს ხელფასს. თუ დრო არასწორია, გაასწორე. თუ მაინც გაგზავნი, კეილი მიიღებს შეტყობინებას და გაასწორებს.',
+  'For each day you worked, pick the time you started and the time you left. The hours add up next to them. Came early or stayed late? Pick the real times. It saves by itself.': 'ყოველ სამუშაო დღეს აირჩიე, როდის დაიწყე და როდის წახვედი. საათები გვერდით დაითვლება. ადრე მოხვედი ან გვიან დარჩი? აირჩიე ნამდვილი დრო. თავისით ინახება.',
+  'Fix my hours': 'ჩემი საათების გასწორება', 'Submit anyway': 'მაინც გაგზავნა' });
 const HE = {
   'Send to': 'למי', 'Change who it’s to': 'שינוי נמענים',
   Copy: 'העתקה', Reply: 'תשובה', 'Delete this message?': 'למחוק את ההודעה?', 'It disappears for everyone. This can’t be undone.': 'היא תיעלם לכולם. אי אפשר לבטל.', 'Message deleted': 'ההודעה נמחקה', 'Replying to everyone': 'תשובה לכולם',
@@ -486,9 +500,9 @@ async function go(tab, keepScroll) {
   if (!keepScroll) v.innerHTML = '<div class="loading"></div>';
   try {
     const home = tab === 'shifts', quiet = (tab === 'schedule' && S.me.canSchedule) || tab === 'chat' || tab === 'hours';
-    const [html, vb, cb] = await Promise.all([VIEWS[tab](), S.me.works && !home && !quiet ? visitBanner().catch(() => '') : '', tab === 'chat' || home || quiet ? (home || quiet ? updateBadge().then(() => '') : '') : chatBanner().catch(() => '')]);
+    const [html, vb, cb, olc] = await Promise.all([VIEWS[tab](), S.me.works && !home && !quiet ? visitBanner().catch(() => '') : '', tab === 'chat' || home || quiet ? (home || quiet ? updateBadge().then(() => '') : '') : chatBanner().catch(() => ''), S.me.role === 'admin' && home ? overlapCard().catch(() => '') : '']);
     if (tok !== navTok) return;
-    v.innerHTML = installBar() + pushBar() + payNote(tab) + ((cb || '') + vb ? `<div class="card list ubar">${(cb || '') + vb}</div>` : '') + html;
+    v.innerHTML = installBar() + pushBar() + payNote(tab) + ((cb || '') + vb ? `<div class="card list ubar">${(cb || '') + vb}</div>` : '') + (olc || '') + html;
     fitOneLine();
     if (tab === 'chat') chatToBottom(); else if (keepScroll) scrollTo(0, y); else scrollTo(0, 0);
   } catch (e) { if (tok === navTok && e.message) v.innerHTML = `<div class="empty"><b>Couldn’t load this page.</b>${esc(e.message)}</div>`; }
@@ -778,6 +792,21 @@ const hrsOpts = (v, planned, top) => { const cur = Number(v) || 0; let o = `<opt
   const lo = planned ? Math.max(0.5, planned - 4) : 0.5, hi = planned ? Math.min(48, planned + 4) : top || 12;
   for (let h = lo; h <= hi; h += 0.5) o += `<option value="${h}"${h === cur ? ' selected' : ''}>${h} hrs${h === planned ? (curLang() === 'en' ? ' (scheduled)' : ' ✓') : ''}</option>`;
   if (cur && (cur * 2 !== Math.round(cur * 2) || cur < lo || cur > hi)) o += `<option value="${cur}" selected>${cur} hrs</option>`; return o; };
+// hours as a start and end time: minutes from midnight of the shift's day (past 1440 = the next day)
+const mLbl = (m) => { const d = ((m % 1440) + 1440) % 1440; return t12(pad(Math.floor(d / 60)) + ':' + pad(d % 60)) + (m >= 1440 ? ' next day' : m < 0 ? ' ' + uiTr('(day before)') : ''); };
+const schedSpan = (sh) => (sh && sh.length ? [Math.min(...sh.map((x) => hm(x.t_in))), Math.max(...sh.map((x) => hm(x.t_out) + (over(x) ? 1440 : 0)))] : null);
+const hOpts = (cur, lo, hi, ph) => { let o = `<option value=""${cur == null ? ' selected' : ''}>${esc(uiTr(ph))}</option>`, seen = false;
+  for (let m = lo; m <= hi; m += 30) { if (m === cur) seen = true; o += `<option value="${m}"${m === cur ? ' selected' : ''}>${esc(mLbl(m))}</option>`; }
+  if (cur != null && !seen) o += `<option value="${cur}" selected>${esc(mLbl(cur))}</option>`; return o; };
+// two pop-downs, start and end (4 hours either side of the scheduled times), with the hours they add up to beside them
+const tPair = (day, tm, sh, u = '', old = 0) => { const sp = schedSpan(sh), [mi, mo] = tm || [null, null];
+  const ins = sp ? [sp[0] - 240, sp[0] + 240] : [0, 1410], outs = sp ? [sp[1] - 240, sp[1] + 240] : [30, 2880], dur = mi != null ? (mo - mi) / 60 : Number(old) || 0;
+  return `<div class="tpair${dur ? ' on' : ''}" data-day="${day}"${u ? ` data-u="${esc(u)}"` : ''}${sp ? ` data-s="${sp[0]}" data-e="${sp[1]}"` : ''} data-saved="${dur ? 1 : ''}"><label class="tsel"><select data-tin aria-label="${esc(uiTr('Start time'))}">${hOpts(mi, ins[0], ins[1], 'Start')}</select></label><span class="tto">${esc(uiTr('to'))}</span><label class="tsel"><select data-tout aria-label="${esc(uiTr('End time'))}">${hOpts(mo, outs[0], outs[1], 'End')}</select></label><span class="tdur">${esc(fmtH(dur))}</span>${u ? '' : `<button type="button" class="hclr" data-act="clrhrs" aria-label="Clear hours" title="Clear">×</button>`}</div>`; };
+const tRange = (tm) => (tm ? mLbl(tm[0]) + '–' + mLbl(tm[1]) : '');
+// two people's hours covering the same time
+const olFirst = (x) => esc(x.name.split(' ')[0]);
+const olText = (o) => { const two = o.a.date !== o.b.date, one = (x) => `${olFirst(x)} ${two ? esc(short(x.date)) + ' ' : ''}${esc(tRange([x.m_in, x.m_out]))}`;
+  return `<div class="t">${esc(dayName(o.date))}, ${esc(short(o.date))} · ${o.mins >= 60 ? esc(fmtH(o.mins / 60)) : o.mins + ' min'} ${esc(uiTr('overlap'))}</div><div class="s">${one(o.a)}<br>${one(o.b)}</div>`; };
 const shiftHrs = (s) => (hm(s.t_out) - hm(s.t_in) + (over(s) ? 1440 : 0)) / 60;
 const nextTag = (s) => (over(s) && s.t_out >= s.t_in ? ' next day' : '');
 /* one look for every update: a sentence, a short line under it, and one thing to tap */
@@ -812,7 +841,7 @@ async function handoffForm() {
 const G = {
   notify: [I.chat, 'Turn on notifications', ''],
   shifts: [I.today, 'Start at Home', 'Your shift, notes left for you and your to-dos are here. Tap Got it on alerts so the family knows you saw them.'],
-  hours: [I.clock, 'Enter your hours', 'For each day you worked, enter your hours from the list. Stayed longer or left early? Enter the real number. It saves by itself.'],
+  hours: [I.clock, 'Enter your hours', 'For each day you worked, pick the time you started and the time you left. The hours add up next to them. Came early or stayed late? Pick the real times. It saves by itself.'],
   receipts: [I.camera, 'Add a receipt', 'Bought something for Lisina? Tap here and take a photo of the receipt. The amount fills in for you.'],
   friday: [I.check, 'Submit on Friday', 'Every Friday, tap Submit my week. Friday’s pay covers your hours up to Friday 12 PM. Anything after that, plus Saturday and Sunday, is paid the next Friday.'],
   handoff: [I.notes, 'Who’s next', 'Your Home page shows who works after you. Before you leave, write them a note here.'],
@@ -847,7 +876,7 @@ const DEMO_AT = { hsend: ['#view', 'beforeend'], hours: ['#view .card.list', 'be
 const TOUR_H = { hsched: ['home', '.schedtog'], hrec: ['home', '[data-act=addexp]', '', 1], hsend: ['home', '[data-act=submit][data-k=exp]', '', 1, '.btn'], hchat: ['chat', 'form[data-form=chat] textarea', 'Thank you! I picked up her medicine.', 1, 'textarea'] };
 const TOUR = {
   shifts: ['shifts', '#view .card.today,#view .card:not(.pushbar)'], mine: ['shifts', '#view .card.today,#view .card:not(.pushbar)'],
-  hours: ['hours', '[data-hrs]:not([disabled])', '', 1, 'select,input'], receipts: ['hours', '[data-act=addexp]', '', 1, '.addbig'], friday: ['hours', '[data-act=submitweek],[data-act=submit]', '', 1, '.btn'],
+  hours: ['hours', '.tpair select', '', 1, 'select,input'], receipts: ['hours', '[data-act=addexp]', '', 1, '.addbig'], friday: ['hours', '[data-act=submitweek],[data-act=submit]', '', 1, '.btn'],
   mysched: ['schedule', '.grid7'],
   handoff: ['shifts', '.nextnote textarea', 'She ate lunch at 1. Walk at 3.', 1, 'textarea'], chat: ['chat', 'form[data-form=chat] textarea', 'Hi everyone! She’s napping now.', 1, 'textarea'],
   viewsched: ['calendar', '.schedtog'],
@@ -1065,13 +1094,15 @@ async function vHours(part) {
     const sc = on ? 'Scheduled ' + sh0.map((s) => ts(s.t_in) + '–' + ts(s.t_out)).join(', ') + ' · ' + planned + ' hrs' : 'Not scheduled';
     const np = sk ? '' : day === tf ? `<div class="nextpay"><span>After 12 PM → next week’s pay</span><span id="np-${day}">${npCount(friPm(v, sh0))}</span></div>` : day === pf ? `<div class="nextpay thispay"><span>Only after 12 PM counts here</span><span id="np-${day}">${npCount(prevPm)}</span></div>` : '';
     // one tap fills in the scheduled hours; they can still type more or less if they stayed longer or left early
-    const asSched = on && !open && !locked && Number(v) !== planned ? `<button type="button" class="link asched" data-act="assched" data-day="${day}" data-h="${planned}">Use ${planned} hrs</button>` : '';
+    const tm = (d.tm || {})[day];
     const nightTip = on && night && !locked ? `<div class="s ntip fit1"><b>Overnight:</b> <span>put all hours here on the day it started.</span></div>` : '';
     let field;
     if (sk) return `<div class="item dimrow${on ? '' : ' off'}"><div class="main"><div class="t">${dayName(day)}</div><div class="s fit1">${short(day)} · ${on ? 'Scheduled ' + sh0.map((s) => ts(s.t_in) + '–' + ts(s.t_out)).join(', ') : 'Not scheduled'}</div></div><div class="r s">${on ? fmtH(planned) : '—'}</div></div>`; // Keighly: shifts go through Sidekick, nothing to enter here
+    let pair = '';
     if (locked || (!on && !open && !v)) field = `<div class="r${v ? '' : ' s'}">${v ? fmtH(v) : '—'}</div>`;
-    else field = `<label class="hrs hsel"><select data-hrs="${day}"${on ? ' data-sched="1"' : ''} aria-label="Hours worked ${esc(longDate(day))}">${hrsOpts(v, on ? planned : 0, open ? 24 : 0)}</select></label><button type="button" class="hclr" data-act="clrhrs" data-day="${day}" aria-label="Clear hours" title="Clear">×</button>`;
-    return `<div class="item${day === today() ? ' is-today' : ''}${on || open ? '' : ' off'}${locked ? ' dimrow' : ''}"><div class="main"><div class="t">${day === today() ? `<span class="todaypill" title="Today">${dayName(day)}</span>` : dayName(day)}</div><div class="s fit1">${short(day)} · ${sc}</div>${np}${nightTip}</div>${field}</div>`;
+    else { field = ''; pair = tPair(day, tm, sh0, '', v); }
+    const worked = tm && !pair ? `<div class="s fit1">${esc(uiTr('Worked'))} ${esc(tRange(tm))}</div>` : '';
+    return `<div class="item${day === today() ? ' is-today' : ''}${on || open ? '' : ' off'}${locked ? ' dimrow' : ''}${pair ? ' trow' : ''}"><div class="main"><div class="t">${day === today() ? `<span class="todaypill" title="Today">${dayName(day)}</span>` : dayName(day)}</div><div class="s fit1">${short(day)} · ${sc}</div>${worked}${pair}<div class="olwarn" hidden></div>${np}${nightTip}</div>${field}</div>`;
   }).join('');
   const rate = d.user.rate;
   let action;
@@ -1080,7 +1111,7 @@ async function vHours(part) {
   else if (locked) action = `<span class="chip wait">Submitted</span><span class="hint">Sent ${esc(when(st.hours_sub))}.</span><button class="btn gray" data-act="editweek">Edit</button>`;
   else if (sd.length || mg) action = part ? '' : `<button class="btn big" data-act="submit" data-k="hours" id="subhrs" ${total ? '' : 'disabled'}>Submit hours</button><span class="hint">Your hours save as you type. Submit once at the end of the week.</span>`;
   else action = '';
-  const lede = locked ? 'Your hours for the week.' : open ? 'This week is open for you: enter the hours you worked each day, up to 24.' : sd.length ? 'Enter the hours you actually worked. More or less than scheduled is fine.' : mg ? 'You’re not on the shift schedule this week. Add your admin hours below.' : 'You’re not on the schedule this week, so there’s nothing to log.';
+  const lede = locked ? 'Your hours for the week.' : open ? 'This week is open for you: pick the time you started and the time you left each day.' : sd.length ? 'Pick the time you started and the time you left. Earlier or later than scheduled is fine.' : mg ? 'You’re not on the shift schedule this week. Add your admin hours below.' : 'You’re not on the schedule this week, so there’s nothing to log.';
   // Keighly: admin and coordination hours for the whole week, any day, up to 14
   const mv = Number(d.mgmt) || 0;
   const mgCard = !mg ? '' : `<div class="card list${locked ? ' wk-locked' : ''}"><div class="item"><div class="main"><div class="t">Admin hours</div><div class="s">Managing and coordinating this week, any day</div></div>${locked ? `<div class="r${mv ? '' : ' s'}">${mv ? fmtH(mv) : '—'}</div>` : `<label class="hrs hsel"><select data-hrs="mgmt" aria-label="Admin hours this week"><option value="0"${mv ? '' : ' selected'}>0 hrs</option>${Array.from({ length: 28 }, (_, i) => (i + 1) / 2).map((h) => `<option value="${h}"${h === mv ? ' selected' : ''}>${h} hrs</option>`).join('')}</select></label>`}</div></div>`;
@@ -1318,7 +1349,13 @@ document.addEventListener('change', (e) => {
 
 /* ---------- family views ---------- */
 async function vWeek() {
-  const d = await api('overview?week=' + S.week);
+  let d = await api('overview?week=' + S.week);
+  // Friday 12 PM to Sunday: once every hour of the week being paid is entered and submitted, move on to the current week
+  const m = mondayOf(today());
+  if (payLate() && S.week === m && S.prevChk !== m) {
+    S.prevChk = m; S.prevDone = (d.missing || []).length ? '' : m;
+    if (S.prevDone) { S.week = addDays(m, 7); d = await api('overview?week=' + S.week); }
+  }
   S.data.ov = d;
   if (!d.aides.length) return hero('This week.', '') + emptyCard('No aides yet.', 'Add your aides on the Team tab. They’ll each get their own username and password.') + `<div class="actions"><button class="btn" data-go="team">Go to Team</button></div>`;
   let th = 0, tp = 0, te = 0;
@@ -1333,10 +1370,10 @@ async function vWeek() {
       <div class="chips left">${S.me.canPay ? (s.paid_at ? `<span class="chip ok">Paid ${money(s.paid_amount)}</span>` : (a.expenses ? `<span class="chip owe">Owed ${money(a.expenses)}</span>` : '')) : ''}${a.expenseCount || s.exp_sub ? chip(s.exp_sub, s.exp_ok, 'Reimbursed', 'Expenses') : ''}</div></div>${I.chev}</button>`;
     return `<button class="item" data-act="review" data-id="${esc(a.id)}"><span class="avatar" style="background:${colorOf(a.id)}">${esc(initials(a.name))}</span>
       <div class="main"><div class="t">${esc(a.name)}</div><div class="s">${fmtH(h)}${a.mgmtHrs ? ' (' + fmtH(a.mgmtHrs) + ' admin)' : ''}${bl.inHrs ? ' · incl. ' + fmtH(bl.inHrs) + ' Fri–Sun' : ''}${bl.outHrs ? ' · ' + fmtH(bl.outHrs) + ' to next week' : ''}${a.payVia === 'sidekick' ? ' · admin hours via Zelle' : ''}</div>
-      <div class="chips left">${S.me.canPay ? (s.paid_at ? '' : (bl.owed ? `<span class="chip owe">Owed ${money(bl.owed)} Friday</span>` : '')) : ''}${a.role === 'admin' ? hrsChip(s, a.mgmtHrs, 'Admin hours', false, a.subBy) : hrsChip(s, h, 'Hours', !!missChip(a.id), a.subBy)}${missChip(a.id)}${a.expenseCount || s.exp_sub ? chip(s.exp_sub, s.exp_ok, 'Reimbursed', 'Expenses') : ''}</div>${a.role === 'admin' ? okChip(s, a.mgmtHrs, 'Admin hours', bl.owed) : okChip(s, h, 'Hours', bl.owed)}${(a.enteredBy || []).length ? `<div class="chips left okline"><span class="chip by">✎ Some hours entered by ${esc(a.enteredBy.join(' and '))}</span></div>` : ''}</div>${I.chev}</button>`;
+      <div class="chips left">${S.me.canPay ? (s.paid_at ? '' : (bl.owed ? `<span class="chip owe">Owed ${money(bl.owed)} Friday</span>` : '')) : ''}${a.role === 'admin' ? hrsChip(s, a.mgmtHrs, 'Admin hours', false, a.subBy) : hrsChip(s, h, 'Hours', !!missChip(a.id), a.subBy)}${missChip(a.id)}${(d.overlaps || []).some((o) => o.a.id === a.id || o.b.id === a.id) ? '<span class="chip miss">⚠ Hours overlap</span>' : ''}${a.expenseCount || s.exp_sub ? chip(s.exp_sub, s.exp_ok, 'Reimbursed', 'Expenses') : ''}</div>${a.role === 'admin' ? okChip(s, a.mgmtHrs, 'Admin hours', bl.owed) : okChip(s, h, 'Hours', bl.owed)}${(a.enteredBy || []).length ? `<div class="chips left okline"><span class="chip by">✎ Some hours entered by ${esc(a.enteredBy.join(' and '))}</span></div>` : ''}</div>${I.chev}</button>`;
   }).join('');
   return hero(S.me.role === 'payer' ? 'Overview.' : 'This week.', S.me.role === 'payer' ? 'What each worker is owed this week. Tap a name to approve and pay.' : 'Hours, wages and expenses for each worker. Tap a name to review and approve.', `<div class="row-btns"><button class="btn gray" data-act="summary">Email this week</button><button class="btn gray" data-act="yearly">Year-end summary</button></div>`) + weekNav() +
-    missCard(miss) +
+    overlapCardSync(d.overlaps || []) + missCard(miss) +
     `<p class="hint sendnote">A summary of each week goes to ${esc(S.settings.summaryEmail || 'joshsimonsays5@gmail.com')} automatically on Sunday evening.</p>` +
     `<div class="stats"><div class="card stat"><div class="l">Hours worked</div><div class="n">${Math.round(th * 100) / 100} <small>hrs</small></div></div><div class="card stat"><div class="l">Wages owed Friday</div><div class="n">${money(tp)}</div></div><div class="card stat"><div class="l">Expenses to pay back</div><div class="n">${money(te)}</div></div></div>
     <div class="card list">${rows}</div>`;
@@ -1766,13 +1803,14 @@ function fillIn(d, id) {
     const sh = wsh.filter((x) => x.date === day), planned = sh.reduce((a, x) => a + (mm(x.t_out) - mm(x.t_in) + (over(x) ? 1440 : 0)) / 60, 0);
     if (u.payVia === 'sidekick') return `<div class="item pxlock"><div class="main"><div class="t">${dayName(day)}, ${short(day)}</div><div class="s">${sh.length ? sh.map((x) => esc(t12(x.t_in)) + '–' + esc(t12(x.t_out) + nextTag(x))).join(', ') : 'Not scheduled'} · Sidekick</div></div><div class="pxval"><span>${sh.length ? fmtH(planned) + ' scheduled' : '—'}</span></div></div>`;
     const done = day < S.week ? d.psub : st.hours_sub, subBy = day < S.week ? (d.who || {}).psubBy : (d.who || {}).subBy;
-    return `<div class="item${hrsOn(day) ? ' pxlock ' + (done ? 'px-ok' : 'px-wait') : ''}"><div class="main"><div class="t">${dayName(day)}, ${short(day)}</div><div class="s">${sh.length ? sh.map((x) => esc(t12(x.t_in)) + '–' + esc(t12(x.t_out) + nextTag(x))).join(', ') : 'Not scheduled'}${hrsOn(day) && done && subBy ? ` · submitted by ${esc(subBy)}` : ''}</div></div>${pxVal(hrsOn(day), (d.who || {}).by?.[day])}<label class="hrs hsel"><select data-pxhrs="${day}" data-u="${esc(id)}" aria-label="Hours for ${esc(dayName(day))}">${hrsOpts(hrsOn(day), planned, 24)}</select></label>${pxOk(id)}</div>`;
+    const tm = (d.tm || {})[day];
+    return `<div class="item trow${hrsOn(day) ? ' pxlock ' + (done ? 'px-ok' : 'px-wait') : ''}"><div class="main"><div class="t">${dayName(day)}, ${short(day)}</div><div class="s">${sh.length ? 'Scheduled ' + sh.map((x) => esc(t12(x.t_in)) + '–' + esc(t12(x.t_out) + nextTag(x))).join(', ') : 'Not scheduled'}${hrsOn(day) && done && subBy ? ` · submitted by ${esc(subBy)}` : ''}</div>${tm ? `<div class="s pxworked">Worked ${esc(tRange(tm))}</div>` : ''}${tPair(day, tm, sh, id, hrsOn(day))}</div>${pxVal(hrsOn(day), (d.who || {}).by?.[day])}</div>`;
   }).join('');
   const mv = Number(d.mgmt) || 0;
   const adm = u.mgmt ? `<div class="item${mv ? ' pxlock ' + (st.hours_sub ? 'px-ok' : 'px-wait') : ''}"><div class="main"><div class="t">Admin hours</div><div class="s">Managing and coordinating this week</div></div>${pxVal(mv, (d.who || {}).mgmtBy)}<label class="hrs hsel"><select data-pxhrs="mgmt" data-u="${esc(id)}" aria-label="Admin hours this week"><option value="0"${mv ? '' : ' selected'}>0 hrs</option>${Array.from({ length: 28 }, (_, i) => (i + 1) / 2).map((h) => `<option value="${h}"${h === mv ? ' selected' : ''}>${h} hrs</option>`).join('')}</select></label>${pxOk(id)}</div>` : '';
   if (!rows && !adm) return '';
   if (st.hours_sub) return `<h4>${first}’s hours</h4><p class="hint">Submitted${(d.who || {}).subBy ? ' by ' + esc(d.who.subBy) : ` by ${first}`}. Hours marked “by” someone were entered for ${first}. Tap Edit on a day to change it.</p><div class="card list pxcard">${rows}${adm}</div>`;
-  return `<h4>Fill in for ${first}</h4><p class="pxwarn">⚠ ${first} hasn’t submitted this week.</p><p class="hint">Greyed-out days were logged by ${first}: green is submitted, yellow isn’t yet. Tap Edit to change one. Red days have nothing logged; fill them in, then submit the week. Each change saves right away.</p><div class="card list pxcard">${rows}${adm}</div>
+  return `<h4>Fill in for ${first}</h4><p class="pxwarn">⚠ ${first} hasn’t submitted this week.</p><p class="hint">Greyed-out days were logged by ${first}: green is submitted, yellow isn’t yet. Tap Edit to change one. Red days have nothing logged: pick the start and end time, then submit the week. Each change saves right away.</p><div class="card list pxcard">${rows}${adm}</div>
   <div class="actions"><button class="btn big wide" data-act="pxsubmit" data-u="${esc(id)}">Submit ${first}’s week</button></div>`;
 }
 async function simpleReview(id) {
@@ -1789,6 +1827,7 @@ async function simpleReview(id) {
   let action;
   if (st.paid_at) action = `<div class="paybox paid"><div><div class="l">Paid ${vw} ${via}</div><div class="n">${money(st.paid_amount)}</div><div class="hint">${esc(when(st.paid_at))}</div></div><button class="link" data-act="unpay" data-u="${esc(id)}">Undo</button></div>`;
   else if (!submitted) action = xo && !d.expenses.length ? '' : xo ? `<p class="hint">${esc(u.name.split(' ')[0])} hasn’t submitted this week yet. This is what’s logged so far.</p>` : '';
+  else if (!approved && ((S.data.ov || {}).overlaps || []).some((o) => o.a.id === id || o.b.id === id)) action = `<p class="pxwarn">⚠ ${esc(u.name.split(' ')[0])}’s hours overlap with someone else’s. Keighly has to fix them before this week can be approved or paid.</p>`;
   else if (!approved) action = `<div class="actions"><button class="btn big wide" data-act="approveall" data-u="${esc(id)}">Approve the week</button><button class="btn gray" data-act="returnall" data-u="${esc(id)}">Send back for changes</button></div>`;
   // the Zelle pay button is always there for Josh once something is owed (paying also approves the week)
   if (!st.paid_at && owed && !(submitted && approved)) action += `<div class="actions"><button class="btn big wide" data-act="paysheet">Pay ${money(owed)} ${vw} ${via}</button></div>`;
@@ -1866,10 +1905,10 @@ const A = {
   logout: async () => { await api('logout', 'POST'); S.me = null; closeSheet(); history.replaceState(null, '', location.pathname); showLogin(); },
   wprev: () => { S.week = addDays(S.week, -7); go(S.tab, true); },
   wnext: () => { S.week = addDays(S.week, 7); go(S.tab, true); },
-  wnow: () => { S.week = curWeek(); go(S.tab, true); },
-  submitweek: async () => { document.activeElement?.blur?.(); await hoursSaving; const d = await api('week?week=' + S.week), st = d.status; if (!st.hours_sub && perHrs(d) > 0) await api('submit', 'POST', { week: S.week, kind: 'hours', on: true }); if (!st.exp_sub && d.expenses.length) await api('submit', 'POST', { week: S.week, kind: 'exp', on: true }); toast('Your week is sent to Josh'); refresh(); },
-  submit: async (b) => { document.activeElement?.blur?.(); await hoursSaving; await api('submit', 'POST', { week: S.week, kind: b.dataset.k, on: true }); toast(b.dataset.k === 'hours' ? 'Hours sent to the family' : 'Expenses sent to the family'); refresh(); },
-  clrhrs: (b) => { const sel = document.querySelector(`[data-hrs="${b.dataset.day}"]`); if (!sel || !sel.value) return; sel.value = ''; sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); },
+  wnow: () => { S.week = nowWeek(); go(S.tab, true); },
+  submitweek: async () => { document.activeElement?.blur?.(); await hoursSaving; if (!(await hoursCheck())) return; const d = await api('week?week=' + S.week), st = d.status; if (!st.hours_sub && perHrs(d) > 0) await api('submit', 'POST', { week: S.week, kind: 'hours', on: true }); if (!st.exp_sub && d.expenses.length) await api('submit', 'POST', { week: S.week, kind: 'exp', on: true }); toast('Your week is sent to Josh'); refresh(); },
+  submit: async (b) => { document.activeElement?.blur?.(); await hoursSaving; if (b.dataset.k === 'hours' && !(await hoursCheck())) return; await api('submit', 'POST', { week: S.week, kind: b.dataset.k, on: true }); toast(b.dataset.k === 'hours' ? 'Hours sent to the family' : 'Expenses sent to the family'); refresh(); },
+  clrhrs: (b) => { const pr = b.closest('.tpair'); if (!pr) return; pr.querySelectorAll('select').forEach((x) => (x.value = '')); clearTimes(pr); },
   editweek: async () => { const st = (await api('week?week=' + S.week)).status;
     if (st.hours_sub && !st.hours_ok) await api('submit', 'POST', { week: S.week, kind: 'hours', on: false });
     if (st.exp_sub && !st.exp_ok) await api('submit', 'POST', { week: S.week, kind: 'exp', on: false });
@@ -1888,12 +1927,13 @@ const A = {
   pxok: async (b) => { // ✓ saves every day being edited (not just this one), then greys them all out
     b.disabled = true; const u = b.dataset.u;
     await Promise.all([...(S.pxSaves || [])]);
-    const sels = [...(b.closest('.pxcard') || document).querySelectorAll('.item:not(.pxlock) select[data-pxhrs]')].filter((s) => s.value !== '' && s.value !== '0');
+    const sels = [...(b.closest('.pxcard') || document).querySelectorAll('.item:not(.pxlock) select[data-pxhrs="mgmt"]')].filter((s) => s.value !== '' && s.value !== '0');
     try { await Promise.all(sels.map((s) => (s.dataset.pxhrs === 'mgmt' ? api('mgmt', 'PUT', { user_id: u, week: S.week, hrs: Number(s.value) || 0 }) : api('hours', 'PUT', { user_id: u, date: s.dataset.pxhrs, hrs: s.value })))); if (sels.length > 1) toast(`Saved ${sels.length} days`); }
     catch (e) { toast(e.message); }
     reviewSheet(u).catch((e) => toast(e.message));
   },
   pxedit: (b) => { const r = b.closest('.item'); r.classList.remove('pxlock'); r.querySelector('select')?.focus(); },
+  olfix: (b) => olFix(Number(b.dataset.i)).catch((e) => toast(e.message)),
   pxsubmit: async (b) => {
     const u = b.dataset.u, d = await api('week?user=' + encodeURIComponent(u) + '&week=' + S.week);
     if (!wkHrs(d)) return toast('Enter their hours first.');
@@ -2016,7 +2056,7 @@ const A = {
 };
 document.addEventListener('click', async (e) => {
   const g = e.target.closest('[data-go],[data-tab]');
-  if (g) { closeSheet(); const tb = g.dataset.go || g.dataset.tab; if (tb === 'week' || tb === 'hours') S.week = curWeek(); go(tb); return; } // tapping This Week / Overview / Hours jumps back to the current week
+  if (g) { closeSheet(); const tb = g.dataset.go || g.dataset.tab; if (tb === 'week' || tb === 'hours') S.week = nowWeek(); go(tb); return; } // tapping This Week / Overview / Hours jumps back to the current week
   const b = e.target.closest('[data-act]');
   if (!b || b.disabled) return;
   const fn = A[b.dataset.act]; if (!fn) return;
@@ -2046,7 +2086,7 @@ let subObs = null;
 function subNudge(fresh = true) {
   // nothing left to submit (all hours cleared): take the reminder away
   // the reminder only shows once every scheduled day has its hours (an open week with no shifts: once any hours are in)
-  const hs = [...document.querySelectorAll('select[data-hrs]:not([data-hrs=mgmt])')], sch = hs.filter((x) => x.dataset.sched), allIn = sch.length ? sch.every((x) => x.value) : hs.some((x) => x.value);
+  const hs = [...document.querySelectorAll('.tpair:not([data-u])')], sch = hs.filter((x) => x.dataset.s), allIn = sch.length ? sch.every((x) => x.dataset.saved) : hs.some((x) => x.dataset.saved);
   if ((!(wkHrs(S.data.wk) > 0) && !(S.data.wk.expenses || []).length) || (hs.length && !allIn)) { $('#subnudge')?.remove(); $('#subpill')?.remove(); subObs?.disconnect(); document.querySelectorAll('.pulsebtn').forEach((x) => x.classList.remove('pulsebtn')); return; }
   const ps = $('.psub[hidden]'); if (ps && wkHrs(S.data.wk) > 0) ps.hidden = false;
   const btn = $('[data-act=submitweek]') || $('#subhrs'), view = $('#view');
@@ -2099,12 +2139,93 @@ document.addEventListener('change', (e) => {
 document.addEventListener('reset', (e) => { const t = e.target.querySelector?.('.composer textarea, textarea'); if (t && e.target.closest?.('.composer, [data-form=chat]')) setTimeout(() => growBox(t)); }, true);
 /* ---------- hours: save as you type ---------- */
 let hoursSaving = Promise.resolve();
-document.addEventListener('input', (e) => {
-  if (e.target.dataset?.hrs === undefined) return;
-  // the hours that go to next week's pay, next to the yellow note: Friday after 12 PM, all of Saturday and Sunday
-  const dd = e.target.dataset.hrs, np = document.getElementById('np-' + dd);
-  if (np && dd === addDays(S.week, 4)) np.innerHTML = npCount(friPm(e.target.value, (S.data.wk.shifts || []).filter((x) => x.date === dd)));
+// start and end pop-downs: picking one fills the other from the schedule; once both are in, the hours show beside them and save
+document.addEventListener('change', (e) => {
+  const t = e.target, pr = t.closest && t.closest('.tpair'); if (!pr || t.tagName !== 'SELECT') return;
+  const [si, so] = pr.querySelectorAll('select'), has = (sel, v) => [...sel.options].some((o) => o.value === String(v));
+  if (t === si && si.value && !so.value && pr.dataset.e && has(so, pr.dataset.e)) so.value = pr.dataset.e;
+  if (t === so && so.value && !si.value && pr.dataset.s && has(si, pr.dataset.s)) si.value = pr.dataset.s;
+  const dur = pr.querySelector('.tdur');
+  if (si.value === '' && so.value === '') return clearTimes(pr);
+  if (si.value === '' || so.value === '') { dur.textContent = fmtH(0); return; }
+  const mi = +si.value, mo = +so.value;
+  if (mo <= mi) { dur.textContent = uiTr('End is before start'); dur.classList.add('bad'); return; }
+  dur.classList.remove('bad'); dur.textContent = fmtH((mo - mi) / 60); pr.classList.add('on');
+  saveTimes(pr, mi, mo);
 });
+const olWarn = (pr, ol) => { const w = pr.closest('.main')?.querySelector('.olwarn'); if (!w) return; w.hidden = !ol.length;
+  w.innerHTML = ol.length ? `<b>⚠ ${esc(uiTr('These hours overlap with someone else’s:'))}</b>${ol.map((o) => `<div class="olline">${olText(o)}</div>`).join('')}<span>${esc(uiTr('Change your times if they’re wrong. If you submit like this, Keighly will fix it.'))}</span>` : ''; };
+function saveTimes(pr, mi, mo) {
+  const date = pr.dataset.day, u = pr.dataset.u;
+  if (u) { // Josh, Casey or Keighly changing someone else's hours
+    const p = (async () => { try { await api('hours', 'PUT', { user_id: u, date, m_in: mi, m_out: mo }); pr.dataset.saved = '1'; toast('Saved'); if (pr.closest('.olfix')) await olFix(Number(pr.closest('.olfix').dataset.i), true); } catch (err) { toast(err.message); } })();
+    (S.pxSaves = S.pxSaves || new Set()).add(p); p.then(() => S.pxSaves.delete(p)); return;
+  }
+  hoursSaving = hoursSaving.then(async () => {
+    try {
+      const r = await api('hours', 'PUT', { date, m_in: mi, m_out: mo }), wk = S.data.wk;
+      if (date < S.week) (wk.pdays = wk.pdays || {})[date] = r.hrs; else wk.days[date] = r.hrs; (wk.tm = wk.tm || {})[date] = [mi, mo];
+      pr.dataset.saved = '1'; pr.classList.remove('bad'); pr.classList.add('saved'); setTimeout(() => pr.classList.remove('saved'), 1400);
+      const np = document.getElementById('np-' + date); if (np && date === addDays(S.week, 4)) np.innerHTML = npCount(Math.max(0, mo - Math.max(mi, 720)) / 60); // after 12 PM Friday → next week's pay
+      olWarn(pr, r.overlaps || []); refreshBill(); subNudge(true);
+    } catch (err) { pr.classList.add('bad'); toast(err.message); }
+  });
+}
+function clearTimes(pr) {
+  const date = pr.dataset.day, dur = pr.querySelector('.tdur'); dur.textContent = fmtH(0); dur.classList.remove('bad'); pr.classList.remove('on');
+  if (!pr.dataset.saved) return; pr.dataset.saved = '';
+  if (pr.dataset.u) { api('hours', 'PUT', { user_id: pr.dataset.u, date, hrs: '' }).then(() => toast('Removed')).catch((e) => toast(e.message)); return; }
+  hoursSaving = hoursSaving.then(async () => {
+    try { await api('hours', 'PUT', { date, hrs: '' }); const wk = S.data.wk; if (date < S.week) delete (wk.pdays || {})[date]; else delete wk.days[date]; delete (wk.tm || {})[date];
+      const np = document.getElementById('np-' + date); if (np && date === addDays(S.week, 4)) np.innerHTML = npCount(0); olWarn(pr, []); refreshBill(); subNudge(false); }
+    catch (err) { toast(err.message); }
+  });
+}
+// a sheet with a question and buttons; resolves with the button tapped (null if closed)
+const askSheet = (html, btns) => new Promise((res) => { let done = false;
+  sheet(html + `<div class="actions">${btns.map(([v, l], i) => `<button type="button" class="btn${i ? ' gray' : ''}" data-ask="${v}">${esc(uiTr(l))}</button>`).join('')}</div>`, { onClose: () => { if (!done) res(null); } });
+  document.querySelectorAll('#sheet [data-ask]').forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); done = true; closeSheet(); res(b.dataset.ask); })); });
+// before an aide submits: offer the scheduled times for days left empty, then warn about hours that overlap someone else's
+async function hoursCheck() {
+  await hoursSaving;
+  const d = S.data.wk; if (!d || d.user.payVia === 'sidekick') return true;
+  const empties = [...document.querySelectorAll('.tpair:not([data-u])[data-s]')].filter((p) => !p.dataset.saved && p.dataset.day <= today());
+  if (empties.length) {
+    const a = await askSheet(`<h3>${esc(uiTr('Some days have no hours yet'))}</h3><div class="card list">${empties.map((p) => `<div class="item"><div class="main"><div class="t">${esc(dayName(p.dataset.day))}, ${esc(short(p.dataset.day))}</div><div class="s">${esc(tRange([+p.dataset.s, +p.dataset.e]))}</div></div></div>`).join('')}</div><p class="lede">${esc(uiTr('Use your scheduled times for these days? If you worked different hours on one, go back and change it.'))}</p>`, [['yes', 'Use scheduled times'], ['no', 'Go back']]);
+    if (a !== 'yes') return false;
+    try { for (const p of empties) await api('hours', 'PUT', { date: p.dataset.day, m_in: +p.dataset.s, m_out: +p.dataset.e }); } catch (e) { toast(e.message); refresh(); return false; }
+  }
+  const ol = (await api('overlaps?week=' + S.week)).overlaps || [];
+  if (ol.length) {
+    const a = await askSheet(`<h3>${esc(uiTr('Your hours overlap with someone else’s'))}</h3><div class="card list">${ol.map((o) => `<div class="item"><div class="main">${olText(o)}</div></div>`).join('')}</div><p class="lede">${esc(uiTr('Only one person gets paid for the same time. Fix your times if they’re wrong. If you submit anyway, Keighly gets an alert and will fix it.'))}</p>`, [['fix', 'Fix my hours'], ['go', 'Submit anyway']]);
+    if (a !== 'go') { refresh(); return false; }
+  }
+  return true;
+}
+// Keighly (and Josh or Casey): hours that overlap, to fix
+const overlapCard = async () => overlapCardSync((await api('overlaps')).overlaps || []);
+function overlapCardSync(ol) {
+  S.olList = ol;
+  if (!ol.length) return '';
+  const fam = S.me.role !== 'admin';
+  return `<h2 class="sec">${ol.length > 1 ? ol.length + ' hours overlap' : 'Hours overlap'}</h2><p class="hint plede">Two people’s hours cover the same time, so it would be paid twice. ${fam ? 'Keighly gets an alert to fix it. Those hours can’t be approved or paid until it’s fixed. You can fix it here too.' : 'Tap one to change the times. Josh can’t approve or pay those hours until it’s fixed.'}</p><div class="card list olcard">${ol.map((o, i) => `<button type="button" class="item" data-act="olfix" data-i="${i}"><div class="main">${olText(o)}</div>${I.chev}</button>`).join('')}</div>`;
+}
+async function olFix(i, again) {
+  let o = (S.olList || [])[i]; if (!o) return;
+  const key = (x) => [x.a.id, x.b.id].sort().join() + x.date;
+  if (again) { // after a change: still overlapping?
+    const ol = (await api('overlaps?from=' + addDays(o.date, -1) + '&to=' + addDays(o.date, 1))).overlaps || [];
+    const now = ol.find((x) => key(x) === key(o));
+    if (!now) { S.olList.splice(i, 1); closeSheet(); toast('Fixed. The hours don’t overlap anymore.'); return; }
+    S.olList[i] = now; const h = document.querySelector('#sheet .olhead'); if (h) h.innerHTML = olText(now); return;
+  }
+  const [lo, hi] = [o.a.date, o.b.date].sort();
+  const sh = (await api('shifts?team=1&from=' + lo + '&to=' + hi)).shifts || [];
+  const row = (x) => { const s0 = sh.filter((s) => s.user_id === x.id && s.date === x.date);
+    return `<div class="item trow"><div class="main"><div class="t">${esc(x.name)}</div><div class="s">${esc(dayName(x.date))}, ${esc(short(x.date))} · ${s0.length ? 'Scheduled ' + s0.map((s) => esc(t12(s.t_in)) + '–' + esc(t12(s.t_out) + nextTag(s))).join(', ') : 'Not scheduled'}</div>${tPair(x.date, [x.m_in, x.m_out], s0, x.id)}</div></div>`; };
+  sheet(`<h3>Fix overlapping hours</h3><div class="card list"><div class="item"><div class="main olhead">${olText(o)}</div></div></div><p class="lede">Change a start or end time so they don’t overlap. Each change saves right away, and it shows that you changed it.</p><div class="card list olfix" data-i="${i}">${row(o.a)}${row(o.b)}</div><div class="actions"><button class="btn gray" data-act="close">Done</button></div>`, { onClose: refresh });
+}
+
 document.addEventListener('change', (e) => {
   const t = e.target; if (t.dataset?.hrs === undefined) return;
   const date = t.dataset.hrs, val = t.value.trim();
@@ -2115,10 +2236,6 @@ document.addEventListener('change', (e) => {
     });
     return;
   }
-  hoursSaving = hoursSaving.then(async () => {
-    try { const r = await api('hours', 'PUT', { date, hrs: val }); if (date < S.week) (S.data.wk.pdays = S.data.wk.pdays || {})[date] = r.hrs; else S.data.wk.days[date] = r.hrs; refreshBill(); t.classList.remove('bad'); t.classList.add('saved'); setTimeout(() => t.classList.remove('saved'), 1400); subNudge(!!val); }
-    catch (err) { t.classList.add('bad'); toast(err.message); }
-  });
 });
 
 /* ---------- forms ---------- */
@@ -2185,7 +2302,7 @@ function setSettings(m) { S.settings = { summaryEmail: m.summaryEmail || '', ale
 async function loadColors() { try { S.people = (await api('people')).people; S.colors = Object.fromEntries(S.people.map((u) => [u.id, u.color])); } catch (e) { /* hashed colors still work */ } }
 let seenT = 0; const checkIn = () => { if (!S.me || S.viewAs || Date.now() - seenT < 6e5) return; seenT = Date.now(); api('seen', 'POST', { app: isApp(), ...(isApp() ? { notif: 'Notification' in window && 'PushManager' in window ? Notification.permission : 'none' } : {}) }).catch(() => {}); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkIn(); });
-async function start() { if (!S.weekFromLink) S.week = curWeek(); lsSet('cl_lang', curLang()); setDir(); checkIn(); if (mustInstall()) return showGate(); await loadColors(); pushSync(); if (S.me.role === 'owner') { S.owner = true; S.viewAs = ''; try { S.pv = (await api('users')).users.filter((u) => u.active && u.role !== 'owner'); } catch (e) { S.pv = []; } if (!S.pv.some((u) => u.role === 'helper')) S.pv.push({ id: 'preview-helper', name: 'Eva (preview)', role: 'helper' }); } shell(); await go(location.hash.slice(1)); if (!S.me.guided && S.me.role !== 'owner') showGuide(0); else pushNag(); }
+async function start() { if (!S.weekFromLink) S.week = nowWeek(); lsSet('cl_lang', curLang()); setDir(); checkIn(); if (mustInstall()) return showGate(); await loadColors(); pushSync(); if (S.me.role === 'owner') { S.owner = true; S.viewAs = ''; try { S.pv = (await api('users')).users.filter((u) => u.active && u.role !== 'owner'); } catch (e) { S.pv = []; } if (!S.pv.some((u) => u.role === 'helper')) S.pv.push({ id: 'preview-helper', name: 'Eva (preview)', role: 'helper' }); } shell(); await go(location.hash.slice(1)); if (!S.me.guided && S.me.role !== 'owner') showGuide(0); else pushNag(); }
 function showJoin(tok, inv) {
   document.title = 'Join · Care Log';
   authShell(`<h1>Welcome, ${esc(inv.name.split(' ')[0])}.</h1><p class="lede">Your username is your name. Just choose a password.</p>

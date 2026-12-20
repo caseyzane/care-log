@@ -73,7 +73,9 @@ const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY
   // appointments can have an end time ('' = just a start time)
   "ALTER TABLE events ADD COLUMN end_time TEXT DEFAULT ''",
   // deleted chat messages: kept as a blank row so phones that already show it know to take it away
-  'ALTER TABLE chat ADD COLUMN deleted INTEGER DEFAULT 0'];
+  'ALTER TABLE chat ADD COLUMN deleted INTEGER DEFAULT 0',
+  // hours as a start and end time: minutes from midnight of the shift's day (end past 1440 = the next day; NULL = an older entry with just a number of hours)
+  'ALTER TABLE hours ADD COLUMN m_in INTEGER', 'ALTER TABLE hours ADD COLUMN m_out INTEGER'];
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
@@ -214,13 +216,14 @@ const fridayAM = (hrs, shifts) => { // hours of Friday that count before 12 PM
 async function weekSplit(db, u, w) { // this week's own part (paid this Friday) and the part that rolls over to next week
   const fri = addDays(w, 4), sun = addDays(w, 6);
   const [days, exps, st, friShifts] = await Promise.all([ // in parallel: one round trip instead of four
-    all(db.prepare('SELECT date, hrs FROM hours WHERE user_id = ? AND date >= ? AND date <= ?').bind(u.id, w, sun)),
+    all(db.prepare('SELECT date, hrs, m_in, m_out FROM hours WHERE user_id = ? AND date >= ? AND date <= ?').bind(u.id, w, sun)),
     all(db.prepare('SELECT date, cents FROM expenses WHERE user_id = ? AND week = ?').bind(u.id, w)),
     weekStatus(db, u.id, w),
     all(db.prepare('SELECT t_in, t_out, next_day FROM shifts WHERE user_id = ? AND date = ?').bind(u.id, fri))]);
   const mg = u.role === 'admin' ? (st.mgmt_hrs || 0) : 0;
-  const fh = (days.find((d) => d.date === fri) || {}).hrs || 0;
-  const am = fridayAM(fh, fh ? friShifts : []);
+  const frow = days.find((d) => d.date === fri) || {}, fh = frow.hrs || 0;
+  // with start and end times, Friday splits at 12 PM exactly; older entries split by the scheduled shift
+  const am = frow.m_in != null && frow.m_out != null ? Math.round(Math.max(0, Math.min(frow.m_out, NOON) - frow.m_in) / 60 * 100) / 100 : fridayAM(fh, fh ? friShifts : []);
   const shiftTotal = days.reduce((a, d) => a + d.hrs, 0), expTotal = exps.reduce((a, e) => a + e.cents, 0);
   const xo = u.role === 'helper' && !u.works; // Eva: receipts only, no pay periods
   let ownH = days.filter((d) => d.date < fri).reduce((a, d) => a + d.hrs, 0) + am, ownC = xo ? expTotal : exps.filter((e) => e.date <= fri).reduce((a, e) => a + e.cents, 0);
@@ -571,6 +574,25 @@ async function missingHours(db, from, to) {
   }
   return out.sort((p, q) => p.date.localeCompare(q.date));
 }
+// ---- overlapping hours: two people's start-to-end times can't cover the same minutes (it would pay twice) ----
+const dayNo = (d) => Math.round(Date.parse(d + 'T00:00:00Z') / 864e5);
+async function overlapsIn(db, from, to, uid) {
+  const rows = await all(db.prepare('SELECT h.user_id, h.date, h.m_in, h.m_out, u.name FROM hours h JOIN users u ON u.id = h.user_id WHERE h.m_in IS NOT NULL AND h.m_out IS NOT NULL AND h.hrs > 0 AND u.active = 1 AND h.date >= ? AND h.date <= ? ORDER BY h.date').bind(addDays(from, -2), addDays(to, 2)));
+  for (const r of rows) { r.a = dayNo(r.date) * 1440 + r.m_in; r.b = dayNo(r.date) * 1440 + r.m_out; }
+  rows.sort((x, y) => x.a - y.a);
+  const out = [];
+  for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length && rows[j].a < rows[i].b; j++) {
+    const x = rows[i], y = rows[j]; if (x.user_id === y.user_id) continue;
+    if (uid && x.user_id !== uid && y.user_id !== uid) continue;
+    if (!((x.date >= from && x.date <= to) || (y.date >= from && y.date <= to))) continue;
+    const pick = (r) => ({ id: r.user_id, name: r.name, date: r.date, m_in: r.m_in, m_out: r.m_out });
+    out.push({ date: y.date, mins: Math.min(x.b, y.b) - y.a, a: pick(x), b: pick(y) });
+  }
+  return out;
+}
+// the pay period a Monday week pays: last Friday (after 12 PM) to this Friday (before 12 PM)
+const periodOverlaps = (db, w, uid) => overlapsIn(db, addDays(w, -3), addDays(w, 4), uid);
+const olBlock = (o) => `${o.a.name.split(' ')[0]}’s and ${o.b.name.split(' ')[0]}’s hours overlap on ${new Date(o.date + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })}. Keighly needs to fix them before they can be approved or paid.`;
 // Hours to chase on the Overview: shifts from Monday to Friday before 12 PM of the week being viewed, once Friday 12 PM has passed
 async function payPeriodMissing(db, w) {
   const now = nyNow(), fri = addDays(w, 4), closed = (f) => now.date > f || (now.date === f && now.min >= 720);
@@ -904,6 +926,8 @@ async function route(req, db, p, url, env, ctx) {
       const u = uid === me.id && me.id === 'preview-helper' ? me : await db.prepare('SELECT * FROM users WHERE id = ?').bind(uid).first(); if (!u) fail(404, 'Not found.');
       const days = {};
       for (const d of await all(db.prepare('SELECT * FROM hours WHERE user_id = ? AND date >= ? AND date <= ?').bind(uid, w, addDays(w, 6)))) days[d.date] = d.hrs;
+      // start and end times (minutes from that day's midnight) for last Friday through Sunday
+      const tm = {}; for (const d of await all(db.prepare('SELECT date, m_in, m_out FROM hours WHERE user_id = ? AND date >= ? AND date <= ? AND m_in IS NOT NULL').bind(uid, addDays(w, -3), addDays(w, 6)))) tm[d.date] = [d.m_in, d.m_out];
       const expenses = (await all(db.prepare('SELECT e.*, (r.expense_id IS NOT NULL) AS has_receipt FROM expenses e LEFT JOIN receipts r ON r.expense_id = e.id WHERE e.user_id = ? AND e.week = ? ORDER BY e.date').bind(uid, w)))
         .map((e) => ({ id: e.id, date: e.date, amount: e.cents / 100, category: e.category, description: e.description, receipt: !!e.has_receipt }));
       const shifts = await all(db.prepare('SELECT * FROM shifts WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date, t_in').bind(uid, w, addDays(w, 6)));
@@ -919,11 +943,18 @@ async function route(req, db, p, url, env, ctx) {
       const by = {}; for (const x of await all(db.prepare("SELECT date, by_id FROM hours WHERE user_id = ? AND date >= ? AND date <= ? AND by_id != ''").bind(uid, addDays(w, -3), addDays(w, 6)))) by[x.date] = nm[x.by_id] || 'Family';
       const sw = await weekStatus(db, uid, w), pw = await weekStatus(db, uid, addDays(w, -7));
       const whoBy = { by, mgmtBy: sw.mgmt_by ? nm[sw.mgmt_by] || 'Family' : '', subBy: sw.sub_by ? nm[sw.sub_by] || 'Family' : '', psubBy: pw.sub_by ? nm[pw.sub_by] || 'Family' : '' };
-      return json({ week: w, user: see(u), days, pshifts, pdays, psub, who: canApprove ? whoBy : null, mgmt: u.role === 'admin' ? (s.mgmt_hrs || 0) : 0, bill, expenses, shifts, open, status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } });
+      return json({ week: w, user: see(u), days, tm, pshifts, pdays, psub, who: canApprove ? whoBy : null, mgmt: u.role === 'admin' ? (s.mgmt_hrs || 0) : 0, bill, expenses, shifts, open, status: { hours_sub: s.hours_sub || null, exp_sub: s.exp_sub || null, hours_ok: s.hours_ok || null, exp_ok: s.exp_ok || null, ...payStatus(s) } });
     }
     case 'PUT hours': {
-      const uid = who(b.user_id);
+      // Keighly can change other people's start and end times, to fix hours that overlap
+      const fixer = canSchedule && !canApprove && b.user_id && String(b.user_id) !== me.id;
+      const uid = fixer ? String(b.user_id) : who(b.user_id);
       if (!isDate(b.date)) bad('Pick a date.');
+      const timed = Number.isInteger(b.m_in) && Number.isInteger(b.m_out);
+      if (fixer && !timed) bad('Pick a start and end time.');
+      if (timed && !(b.m_in >= -1440 && b.m_in < 2880 && b.m_out > b.m_in && b.m_out - b.m_in <= 2880)) bad('The end time has to be after the start time.');
+      if (fixer && (await weekStatus(db, uid, b.date >= addDays(monday(b.date), 4) ? addDays(monday(b.date), 7) : monday(b.date))).paid_at) fail(409, 'That week is already paid. Ask Josh.');
+      if (timed) b.hrs = Math.round((b.m_out - b.m_in) / 60 * 100) / 100;
       // Friday to Sunday belong to the next pay period (Friday 12 PM to Friday 12 PM), so they lock when that one is submitted
       const late = b.date >= addDays(monday(b.date), 4), owner = late ? addDays(monday(b.date), 7) : monday(b.date);
       if ((await weekStatus(db, uid, owner)).hours_sub && uid === me.id) fail(409, 'These hours are already submitted. Tap “Edit” first.');
@@ -935,10 +966,17 @@ async function route(req, db, p, url, env, ctx) {
       const open = await isOpenWeek(db, uid, monday(b.date));
       if (open && hrs > 24 && hrs > planned + 4) bad('Enter up to 24 hours for one day.');
       if (hrs && !scheduled && !open && uid === me.id) fail(409, 'You can only log hours on days you’re scheduled. Ask Keighly to add the shift.');
-      if (hrs && !open && uid === me.id && R === 'aide' && (hrs < planned - 4 || hrs > planned + 4)) bad(`Enter between ${Math.max(0.5, planned - 4)} and ${planned + 4} hours for this shift. For anything else, ask Keighly.`);
+      if (hrs && !open && uid === me.id && R === 'aide' && !timed && (hrs < planned - 4 || hrs > planned + 4)) bad(`Enter between ${Math.max(0.5, planned - 4)} and ${planned + 4} hours for this shift. For anything else, ask Keighly.`);
       if (!hrs) await db.prepare('DELETE FROM hours WHERE user_id = ? AND date = ?').bind(uid, b.date).run();
-      else await db.prepare('INSERT INTO hours (user_id, date, hrs, by_id) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, date) DO UPDATE SET hrs = excluded.hrs, by_id = excluded.by_id').bind(uid, b.date, hrs, uid === me.id ? '' : me.id).run();
-      return json({ ok: true, hrs });
+      else await db.prepare('INSERT INTO hours (user_id, date, hrs, by_id, m_in, m_out) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, date) DO UPDATE SET hrs = excluded.hrs, by_id = excluded.by_id, m_in = excluded.m_in, m_out = excluded.m_out').bind(uid, b.date, hrs, uid === me.id ? '' : me.id, timed ? b.m_in : null, timed ? b.m_out : null).run();
+      const ol = hrs && timed ? await overlapsIn(db, b.date, b.date, uid) : [];
+      return json({ ok: true, hrs, overlaps: ol.filter((o) => (o.a.id === uid && o.a.date === b.date) || (o.b.id === uid && o.b.date === b.date)) });
+    }
+    case 'GET overlaps': { // aides see their own; Keighly, Josh and Casey see everyone's
+      const w = isDate(q.get('week')) ? monday(q.get('week')) : null;
+      const from = w ? addDays(w, -3) : isDate(q.get('from')) ? q.get('from') : addDays(nyNow().date, -28), to = w ? addDays(w, 6) : isDate(q.get('to')) ? q.get('to') : nyNow().date;
+      const mine = R === 'aide' || isHelper || q.get('mine');
+      return json({ overlaps: await overlapsIn(db, from, to, mine ? me.id : null) });
     }
     case 'PUT mgmt': { // Keighly's admin hours for the week: 0 to 14, half-hour steps
       const uid = who(b.user_id), w = isDate(b.week) ? monday(b.week) : bad('Pick a week.');
@@ -1017,6 +1055,15 @@ async function route(req, db, p, url, env, ctx) {
           lines = [`${me.name} submitted their expenses for the week of ${fmtWeek(w)}.`, `${t.n} expense${t.n === 1 ? '' : 's'} totalling ${usd((t.c || 0) / 100)}, ${t.rc || 0} with receipt photos.`, 'Open the care log to see the receipts and mark them as paid back.'];
         }
         ctx.waitUntil(sendEmail(env, db, subject, lines, link));
+        if (b.kind === 'hours') { // submitted with hours that overlap someone else's: Keighly gets an alert to fix them
+          const ol = await overlapsIn(db, addDays(w, -3), addDays(w, 6), me.id);
+          if (ol.length) {
+            const ks = await all(db.prepare("SELECT id FROM users WHERE role = 'admin' AND active = 1"));
+            const o = ol[0], other = (o.a.id === me.id ? o.b : o.a).name.split(' ')[0], day = new Date(o.date + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+            ctx.waitUntil(pushTo(db, url.origin, ks.map((k) => ({ user: k.id, title: 'Hours overlap', body: `${me.name.split(' ')[0]}’s hours overlap with ${other}’s on ${day}${ol.length > 1 ? ` (and ${ol.length - 1} more)` : ''}. Tap to fix them.`, url: '/#overlaps', tag: 'overlap' }))));
+          }
+          return json({ ok: true, overlaps: ol });
+        }
       }
       return json({ ok: true });
     }
@@ -1024,6 +1071,7 @@ async function route(req, db, p, url, env, ctx) {
       need(canApprove, 'Only Josh can approve hours and expenses.');
       const k = KIND[b.kind]; if (!k || !isDate(b.week) || !b.user_id) bad('Bad request.');
       const w = monday(b.week), uid = String(b.user_id), s = await weekStatus(db, uid, w);
+      if (b.action === 'approve' && b.kind === 'hours') { const ol = await periodOverlaps(db, w, uid); if (ol.length) fail(409, olBlock(ol[0])); }
       if (b.action === 'approve') { if (!s[k[0]]) fail(409, 'This hasn’t been submitted yet.'); await setWeek(db, uid, w, { [k[1]]: k[2] }); }
       else if (b.action === 'undo') await setWeek(db, uid, w, { [k[1]]: null });
       else if (b.action === 'return') await setWeek(db, uid, w, { [k[0]]: null, [k[1]]: null });
@@ -1045,11 +1093,12 @@ async function route(req, db, p, url, env, ctx) {
         all(db.prepare("SELECT DISTINCT user_id, by_id FROM hours WHERE date >= ? AND date <= ? AND by_id != ''").bind(addDays(w, -3), addDays(w, 4))),
         all(db.prepare("SELECT user_id, mgmt_by FROM weeks WHERE week = ? AND mgmt_by != '' AND mgmt_hrs > 0").bind(w)),
         payPeriodMissing(db, w)]);
+      const overlaps = await periodOverlaps(db, w);
       const bills = {}; aides.forEach((a, i) => (bills[a.id] = billList[i]));
       const nmAll = {}; for (const x of users) nmAll[x.id] = x.name.split(' ')[0];
       return json({
         week: w,
-        missing,
+        missing, overlaps,
         aides: aides.map((a) => {
           const s = st.find((x) => x.user_id === a.id) || {}, e = ex.find((x) => x.user_id === a.id);
           const mg = a.role === 'admin' ? (s.mgmt_hrs || 0) : 0;
@@ -1068,6 +1117,7 @@ async function route(req, db, p, url, env, ctx) {
       const w = monday(b.week), uid = String(b.user_id), s = await weekStatus(db, uid, w);
       if (b.undo) { await db.prepare('UPDATE weeks SET paid_at = NULL, paid_cents = NULL, paid_by = NULL, own_hrs = NULL, own_cents = NULL WHERE user_id = ? AND week = ?').bind(uid, w).run(); return json({ ok: true }); }
       const cents = Math.round(Number(b.amount) * 100); if (!(cents > 0)) bad('Nothing to pay for this week.');
+      { const ol = await periodOverlaps(db, w, uid); if (ol.length) fail(409, olBlock(ol[0])); }
       await setWeek(db, uid, w, { ...(s.hours_sub ? { hours_ok: 'approved' } : {}), ...(s.exp_sub ? { exp_ok: 'paid' } : {}) });
       const pu = await db.prepare('SELECT * FROM users WHERE id = ?').bind(uid).first(), sp = pu ? await weekSplit(db, pu, w) : { ownHrs: null, ownCents: null };
       await db.prepare('UPDATE weeks SET paid_at = ?, paid_cents = ?, paid_by = ?, own_hrs = ?, own_cents = ? WHERE user_id = ? AND week = ?').bind(new Date().toISOString(), cents, me.name, sp.ownHrs, sp.ownCents, uid, w).run();

@@ -918,3 +918,26 @@ html[dir=rtl] .gblk.event, html[dir=rtl] .gpill.event { border-left: 0; border-r
 #rxpick .rxtools:not(:first-child) { border-top: 1px solid var(--sep); margin-top: 4px; padding-top: 4px; }
 #rxpick .rxtool { width: auto; height: 38px; font-size: 15px; font-weight: 600; color: var(--link); padding: 0 14px; border-radius: 99px; }
 #rxpick .rxtool.rxdel { color: var(--red); }
+/* hours: start and end pop-downs with the hours they add up to */
+.tpair { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.tsel { flex: 1 1 0; min-width: 0; display: block; }
+.tsel select { width: 100%; min-width: 0; min-height: 44px; font-size: 16px; font-weight: 600; border-radius: 10px; padding: 8px 22px 8px 9px; text-overflow: ellipsis; color: var(--red); }
+.tsel select:not(:has(option[value='']:checked)) { color: var(--ink); }
+.tpair.on .tsel select { color: var(--yellow); }
+.tsel select option { color: var(--ink); }
+.tto { color: var(--ink2); font-size: 15px; }
+.tdur { flex: none; min-width: 54px; text-align: right; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink3, var(--ink2)); white-space: nowrap; }
+.tpair.on .tdur { color: var(--ink); }
+.tdur.bad { color: var(--red); font-size: 14px; }
+.tpair .hclr { margin-left: 2px; }
+.tpair:not(.on) .hclr { visibility: hidden; }
+.tpair.saved select { border-color: var(--green); box-shadow: 0 0 0 3px var(--greenbg); }
+.tpair.bad select { border-color: var(--red); }
+.item.trow .main { min-width: 0; flex: 1; }
+.item.pxlock .tpair { display: none; }
+.item:not(.pxlock) .pxworked { display: none; }
+.olwarn { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--redbg, rgba(255,59,48,.1)); color: var(--ink); font-size: 14px; line-height: 1.35; }
+.olwarn b { color: var(--red); display: block; margin-bottom: 4px; }
+.olwarn .olline { margin: 6px 0; }
+.olwarn .olline .t { font-weight: 600; }
+.olcard .item .t { font-weight: 600; }
