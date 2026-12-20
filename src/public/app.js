@@ -1846,6 +1846,14 @@ async function simpleReview(id) {
 }
 // Josh pays from Chase: copy the amount, then open the Chase app (Zelle lives inside it; no app can pre-fill a Zelle payment)
 const chaseBtn = (amt) => `<div class="actions"><button class="btn big wide" data-act="chasepay" data-amt="${amt.toFixed(2)}">Copy ${money(amt)} and open Chase</button><span class="hint">In Chase, tap Pay &amp; transfer → Send | Zelle®, pick the person and paste the amount. (Opens Chase through the “Pay with Chase” shortcut on this iPhone.)</span></div>`;
+// pay hours added after a week was already paid, right now (otherwise they go into next Friday's pay)
+function lateSheet(u, mins) {
+  const p = S.data.pay, amt = r2c(mins / 60 * p.rate), first = esc(p.name.split(' ')[0]);
+  const row = (label, value, copy) => `<div class="item"><div class="main"><div class="s">${label}</div><div class="t">${esc(value)}</div></div>${copy ? `<button class="btn gray" data-act="copy" data-text="${esc(copy)}">Copy</button>` : ''}</div>`;
+  sheet(`<h3>Pay ${first} for the added hours</h3><p class="lede">Send ${money(amt)} with Zelle, then come back and tap Mark as paid. If you don’t, it goes into ${first}’s next Friday payment.</p>${chaseBtn(amt)}
+  <div class="card list">${p.zelle ? row('Send to', p.zelle, p.zelle) : `<div class="item"><div class="main"><div class="s">Send to</div><div class="t warn">No Zelle info yet</div></div></div>`}${row('Amount', money(amt), amt.toFixed(2))}</div>
+  <p class="hint">${fmtH(mins / 60)} at ${money(p.rate)}/hr.</p><div class="actions"><button class="btn big wide" data-act="paylate" data-u="${esc(u)}" data-h="${mins / 60}">I sent it, mark as paid</button></div>`, { onClose: refresh });
+}
 function paySheet() {
   const p = S.data.pay, memo = `Lisina care, ${weekLabel(S.week)}`;
   const row = (label, value, copy) => `<div class="item"><div class="main"><div class="s">${label}</div><div class="t">${esc(value)}</div></div>${copy ? `<button class="btn gray" data-act="copy" data-text="${esc(copy)}">Copy</button>` : ''}</div>`;
@@ -2037,6 +2045,7 @@ const A = {
   paysheet: () => paySheet(),
   approveall: async (b) => { const u = b.dataset.u, st = (await api('week?user=' + encodeURIComponent(u) + '&week=' + S.week)).status; if (st.hours_sub && !st.hours_ok) await api('review', 'POST', { user_id: u, week: S.week, kind: 'hours', action: 'approve' }); if (st.exp_sub && !st.exp_ok) await api('review', 'POST', { user_id: u, week: S.week, kind: 'exp', action: 'approve' }); toast('Week approved'); await simpleReview(u); },
   returnall: async (b) => { const u = b.dataset.u; await api('review', 'POST', { user_id: u, week: S.week, kind: 'hours', action: 'return' }); await api('review', 'POST', { user_id: u, week: S.week, kind: 'exp', action: 'return' }); toast('Sent back so they can make changes'); await simpleReview(u); },
+  paylate: async (b) => { const u = b.dataset.u; try { const r = await api('paylate', 'POST', { user_id: u, week: S.week, hrs: Number(b.dataset.h) }); toast('Marked ' + money(r.cents / 100) + ' as paid'); } catch (e) { toast(e.message); } await reviewSheet(u).catch((e) => toast(e.message)); },
   markpaid: async () => { const p = S.data.pay; await api('pay', 'POST', { user_id: p.id, week: S.week, amount: p.owed }); toast(p.name.split(' ')[0] + ' marked as paid'); await reviewSheet(p.id); },
   unpay: async (b) => { await api('pay', 'POST', { user_id: b.dataset.u, week: S.week, undo: true }); await reviewSheet(b.dataset.u); },
   ackvisit: async (b) => { await api('visits/' + encodeURIComponent(b.dataset.id) + '/ack', 'POST'); toast('Thanks, the family will see you got it'); refresh(); },
@@ -2168,13 +2177,18 @@ const olWarn = (pr, ol) => { const w = pr.closest('.main')?.querySelector('.olwa
   w.innerHTML = ol.length ? `<b>⚠ ${esc(uiTr('These hours overlap with someone else’s:'))}</b>${ol.map((o) => `<div class="olline">${olText(o)}</div>`).join('')}<span>${esc(uiTr('Change your times if they’re wrong. If you submit like this, Keighly will fix it.'))}</span>` : ''; };
 function saveTimes(pr, mi, mo) {
   const date = pr.dataset.day, u = pr.dataset.u;
-  if (u && (pr.dataset.sub || pr.dataset.paid) && !pr.dataset.ok) { // the week is already submitted (or paid): say so first
-    const nm = (S.data.pay && S.data.pay.name || 'Their').split(' ')[0], hrs = fmtH((mo - mi) / 60), add = !pr.dataset.saved, when = `${dayName(date)}, ${short(date)}`;
-    askSheet(pr.dataset.paid
-      ? `<h3>${esc(nm)}’s pay for this week was already sent</h3><p class="lede">Add ${esc(hrs)} for ${esc(when)} to ${esc(nm)}’s next Friday payment?</p>`
-      : `<h3>${esc(nm)}’s hours are already submitted</h3><p class="lede">${add ? 'Add' : 'Change to'} ${esc(hrs)} for ${esc(when)}? This week hasn’t been paid yet, so it goes into this Friday’s pay.</p>`,
-      [['yes', pr.dataset.paid ? 'Add to next Friday’s pay' : add ? 'Add to this week’s pay' : 'Save the change'], ['no', 'Cancel']])
-      .then(async (a) => { if (a === 'yes') { try { await api('hours', 'PUT', { user_id: u, date, m_in: mi, m_out: mo }); toast(pr.dataset.paid ? 'Added to next Friday’s pay' : 'Saved'); } catch (e) { toast(e.message); } } reviewSheet(u).catch((e) => toast(e.message)); });
+  if (u && (pr.dataset.sub || pr.dataset.paid) && !pr.dataset.ok) { // the week is already submitted (or paid): say so first, then pay now or later
+    const P = S.data.pay || {}, nm = (P.name || 'Their').split(' ')[0], hrs = fmtH((mo - mi) / 60), add = !pr.dataset.saved, when = `${dayName(date)}, ${short(date)}`, canPay = S.me.canPay, paid = !!pr.dataset.paid;
+    const amt = r2c((mo - mi) / 60 * (P.rate || 0));
+    askSheet(paid
+      ? `<h3>${esc(nm)}’s pay for this week was already sent</h3><p class="lede">Add ${esc(hrs)} for ${esc(when)}${amt ? ' (' + money(amt) + ')' : ''}. Pay it now, or add it to ${esc(nm)}’s next Friday payment?</p>`
+      : `<h3>${esc(nm)}’s hours are already submitted</h3><p class="lede">${add ? 'Add' : 'Change to'} ${esc(hrs)} for ${esc(when)}? This week hasn’t been paid yet, so it’s part of this Friday’s pay. You can also pay the week now.</p>`,
+      [...(canPay ? [['now', paid ? 'Pay ' + (amt ? money(amt) + ' ' : '') + 'now' : 'Save and pay the week now']] : []), ['yes', paid ? 'Add to next Friday’s pay' : add ? 'Add to this Friday’s pay' : 'Save the change'], ['no', 'Cancel']])
+      .then(async (a) => {
+        if (a === 'yes' || a === 'now') { try { await api('hours', 'PUT', { user_id: u, date, m_in: mi, m_out: mo }); if (a === 'yes') toast(paid ? 'Added to next Friday’s pay' : 'Saved'); } catch (e) { toast(e.message); return reviewSheet(u).catch((x) => toast(x.message)); } }
+        await reviewSheet(u).catch((e) => toast(e.message));
+        if (a === 'now') { if (paid) lateSheet(u, mo - mi); else paySheet(); }
+      });
     return;
   }
   if (u) { // Josh, Casey or Keighly changing someone else's hours

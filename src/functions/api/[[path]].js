@@ -1137,6 +1137,17 @@ async function route(req, db, p, url, env, ctx) {
       await db.prepare('UPDATE weeks SET paid_at = ?, paid_cents = ?, paid_by = ?, own_hrs = ?, own_cents = ? WHERE user_id = ? AND week = ?').bind(new Date().toISOString(), cents, me.name, sp.ownHrs, sp.ownCents, uid, w).run();
       return json({ ok: true });
     }
+    case 'POST paylate': { // hours added after a week was paid, sent right away instead of rolling into next Friday
+      need(canPay, 'Only Josh or Casey can record payments.');
+      if (!isDate(b.week) || !b.user_id) bad('Bad request.');
+      const w = monday(b.week), uid = String(b.user_id), s = await weekStatus(db, uid, w);
+      if (!s.paid_at) fail(409, 'This week isn’t paid yet. Use Pay instead.');
+      const pu = await db.prepare('SELECT * FROM users WHERE id = ?').bind(uid).first(); if (!pu) fail(404, 'Not found.');
+      const late = Math.min((await weekSplit(db, pu, w)).lateHrs || 0, Number(b.hrs) > 0 ? Number(b.hrs) : Infinity); if (!(late > 0)) bad('There are no new hours to pay for this week.'); // only the hours just added, not ones already set to roll into next Friday
+      const cents = Math.round(late * (pu.rate_cents || 0));
+      await db.prepare('UPDATE weeks SET own_hrs = COALESCE(own_hrs, 0) + ?, paid_cents = COALESCE(paid_cents, 0) + ?, paid_by = ? WHERE user_id = ? AND week = ?').bind(late, cents, me.name, uid, w).run();
+      return json({ ok: true, hrs: late, cents });
+    }
     case 'GET nextshift': {
       const d = isDate(q.get('date')) ? q.get('date') : new Date().toISOString().slice(0, 10), t = isTime(q.get('time')) ? q.get('time') : '00:00';
       const n = await db.prepare("SELECT s.date, s.t_in, s.t_out, u.id AS user_id, u.name FROM shifts s JOIN users u ON u.id = s.user_id WHERE u.active = 1 AND (u.role = 'aide' OR u.works = 1) AND s.user_id != ? AND (s.date > ? OR (s.date = ? AND s.t_in >= ?)) ORDER BY s.date, s.t_in LIMIT 1").bind(me.id, d, d, t).first();
