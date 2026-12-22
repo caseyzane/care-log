@@ -1354,7 +1354,7 @@ document.addEventListener('change', (e) => {
 /* ---------- family views ---------- */
 // Christmas gifts: only there the week of Christmas (the server decides, and closes it afterwards)
 const giftsNow = () => (/-12-(1[89]|2\d|3[01])$/.test(today()) ? api('gifts').catch(() => ({})) : Promise.resolve({}));
-const giftCard = (g) => { S.data.gifts = g.people || []; if (!g.open || !S.data.gifts.length) return '';
+const giftCard = (g) => { S.data.gifts = g.people || []; if (!g.open || S.week !== addDays(g.to, -6) || !S.data.gifts.length) return ''; // only under Christmas week itself, not the weeks scrolled to
   return `<h2 class="sec">Christmas gifts 🎁</h2><p class="hint plede">Separate from this week’s pay. Each person sees only their own gift, after you mark it sent. Open through ${esc(longDate(g.to))}.</p><div class="card list">${S.data.gifts.map((p) => `<button class="item" data-act="gift" data-id="${esc(p.id)}"><span class="avatar" style="background:${colorOf(p.id)}">${esc(initials(p.name))}</span><div class="main"><div class="t">${esc(p.name)}</div><div class="chips left">${p.sent_at ? `<span class="chip ok">✓ Sent ${money(p.amount)}</span>` : p.amount ? `<span class="chip yel">${money(p.amount)} not sent yet</span>` : '<span class="chip">Add a gift</span>'}</div></div>${I.chev}</button>`).join('')}</div>`; };
 const giftMine = (g) => (g.mine ? `<div class="card giftmine"><b>Merry Christmas! 🎁</b><p>A ${money(g.mine.amount)} gift was sent to you with Zelle.</p>${g.mine.note ? `<p>${ux(g.mine.note)}</p>` : ''}</div>` : '');
 function giftSheet(id, edit) {
