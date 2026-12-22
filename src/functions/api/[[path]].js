@@ -437,10 +437,15 @@ async function weeklySummary(env, db, w, origin) {
     <tr><td style="${td};${line};${grey}">Hours</td><td style="${tdR};${line};${grey}">${hrsTxt(th)}</td></tr>
     ${rowsH([['Wages', usd(tw)], ['Expenses', usd(te)]], grey)}
     <tr><td style="${td};${line};padding-top:10px;font-size:18px;font-weight:700">Total</td><td style="${tdR};${line};padding-top:10px;font-size:22px;font-weight:700;color:#0071e3">${usd(tw + te)}</td></tr></table>`, '#0071e3');
+  // Christmas gifts sent, on their own and never in the totals. The email goes out Sunday 8 PM New York time (Monday 01:00 UTC), so any sent later that night land in the next week's
+  const gw = [giftWeek(w), giftWeek(addDays(w, -7))].find((g) => g.from === w || addDays(g.from, 7) === w), cut = gw ? `${addDays(gw.from, 7)}T01:00:00.000Z` : '';
+  const gifts = gw ? await all(db.prepare(`SELECT u.name, g.cents FROM gifts g JOIN users u ON u.id = g.user_id WHERE g.year = ? AND g.sent_at IS NOT NULL AND g.sent_at ${gw.from === w ? '<' : '>='} ? ORDER BY u.name`).bind(gw.year, cut)) : [];
+  const giftSum = gifts.reduce((a, g) => a + g.cents, 0) / 100;
+  const giftHtml = gifts.length ? card(`<div style="font-size:18px;font-weight:600">Christmas gifts sent</div><div style="font-size:13px;margin:0 0 8px;${grey}">Separate from pay, not included in the totals.</div><table style="border-collapse:collapse;width:100%">${rowsH(gifts.map((g) => [g.name, usd(g.cents / 100)]))}<tr><td style="${td};${line};font-weight:600">Gifts total</td><td style="${tdR};${line};font-weight:600">${usd(giftSum)}</td></tr></table>`, '#34a853') : '';
   const intro = `Pay period ${day(addDays(w, -3))}, 12 PM – ${day(addDays(w, 4))}, 12 PM${who ? ' · ' + who : ''}`;
   const head = card(`<div style="font-size:24px;font-weight:700;line-height:1.2">Weekly summary</div><div style="margin:4px 0 0;${grey}">${htmlEsc(intro)}</div>${rows.length ? '' : '<p style="margin:10px 0 0">Nobody logged hours or expenses this week.</p>'}`);
   const lines = [];
-  const html = head + (rows.length ? rows.map(block).join('') + totals : '');
+  const html = head + (rows.length ? rows.map(block).join('') + totals : '') + giftHtml;
   // plain-text copy in the same order
   const textLines = [intro, ''];
   for (const r of rows) {
@@ -449,6 +454,7 @@ async function weeklySummary(env, db, w, origin) {
     textLines.push(`  Owed to ${r.name.split(' ')[0]}: ${usd(r.wage + r.e)} (${r.status})`, '');
   }
   if (rows.length) textLines.push('EVERYONE', `  Hours: ${hrsTxt(th)}`, `  Wages: ${usd(tw)}`, `  Expenses: ${usd(te)}`, `  Total: ${usd(tw + te)}`);
+  if (gifts.length) textLines.push('', 'CHRISTMAS GIFTS SENT (separate from pay, not in the totals)', ...gifts.map((g) => `  ${g.name}: ${usd(g.cents / 100)}`), `  Gifts total: ${usd(giftSum)}`);
   const r = await sendEmail(env, db, `Weekly summary ${fmtWeek(w)}: ${usd(tw + te)} for ${r2(th)} hours`, lines, origin + '/#week', 'summary_email', null, html, null, textLines);
   return { ...r, text: textLines };
 }
@@ -481,9 +487,9 @@ async function yearlySummary(env, db, y, origin) {
   if (t.gift) lines.push(`Christmas gifts, not included in those totals: ${rows.filter((r) => r.gift).map((r) => `${r.name} ${usd(r.gift)}`).join(', ')}. Total ${usd(t.gift)}.`);
   if (!rows.length) lines.push('Nobody logged hours or expenses this year.');
   const cell = 'padding:8px 10px;border-bottom:1px solid #e5e5ea;text-align:left';
-  const table = rows.length ? `<table style="border-collapse:collapse;width:100%;margin:8px 0 16px;font-size:14px"><tr style="color:#6e6e73"><th style="${cell}">Worker</th><th style="${cell}">Hours</th><th style="${cell}">Wages</th><th style="${cell}">Reimbursed expenses</th><th style="${cell}">Sent by Zelle</th></tr>` +
-    rows.map((r) => `<tr><td style="${cell}"><b>${htmlEsc(r.name)}</b><div style="color:#6e6e73;font-size:12px">${r.days} days · ${usd(r.rate)}/hr</div></td><td style="${cell}">${r.hours}</td><td style="${cell}"><b>${usd(r.wages)}</b></td><td style="${cell}">${usd(r.expenses)}</td><td style="${cell}">${usd(r.paid)}</td></tr>`).join('') +
-    `<tr><td style="${cell}"><b>Total</b></td><td style="${cell}"><b>${Math.round(t.hours * 100) / 100}</b></td><td style="${cell}"><b>${usd(t.wages)}</b></td><td style="${cell}"><b>${usd(t.expenses)}</b></td><td style="${cell}"><b>${usd(t.paid)}</b></td></tr></table><p style="color:#6e6e73;font-size:13px">Wages use each worker’s current hourly rate.</p>` : '';
+  const table = rows.length ? `<table style="border-collapse:collapse;width:100%;margin:8px 0 16px;font-size:14px"><tr style="color:#6e6e73"><th style="${cell}">Worker</th><th style="${cell}">Hours</th><th style="${cell}">Wages</th><th style="${cell}">Reimbursed expenses</th><th style="${cell}">Sent by Zelle</th>${t.gift ? `<th style="${cell}">Christmas gift (separate)</th>` : ''}</tr>` +
+    rows.map((r) => `<tr><td style="${cell}"><b>${htmlEsc(r.name)}</b><div style="color:#6e6e73;font-size:12px">${r.days} days · ${usd(r.rate)}/hr</div></td><td style="${cell}">${r.hours}</td><td style="${cell}"><b>${usd(r.wages)}</b></td><td style="${cell}">${usd(r.expenses)}</td><td style="${cell}">${usd(r.paid)}</td>${t.gift ? `<td style="${cell}">${usd(r.gift)}</td>` : ''}</tr>`).join('') +
+    `<tr><td style="${cell}"><b>Total</b></td><td style="${cell}"><b>${Math.round(t.hours * 100) / 100}</b></td><td style="${cell}"><b>${usd(t.wages)}</b></td><td style="${cell}"><b>${usd(t.expenses)}</b></td><td style="${cell}"><b>${usd(t.paid)}</b></td>${t.gift ? `<td style="${cell}"><b>${usd(t.gift)}</b></td>` : ''}</tr></table><p style="color:#6e6e73;font-size:13px">Wages use each worker’s current hourly rate.</p>` : '';
   const att = [{ filename: `care-log-${y}-wages.csv`, content: btoa(unescape(encodeURIComponent(csv))) }];
   return sendEmail(env, db, `${y} year-end summary: ${usd(t.wages)} in wages`, lines, origin + '/#week', 'summary_email', null, table, att);
 }
