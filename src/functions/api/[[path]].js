@@ -441,7 +441,7 @@ async function weeklySummary(env, db, w, origin) {
   const gw = [giftWeek(w), giftWeek(addDays(w, -7))].find((g) => g.from === w || addDays(g.from, 7) === w), cut = gw ? `${addDays(gw.from, 7)}T01:00:00.000Z` : '';
   const gifts = gw ? await all(db.prepare(`SELECT u.name, g.cents FROM gifts g JOIN users u ON u.id = g.user_id WHERE g.year = ? AND g.sent_at IS NOT NULL AND g.sent_at ${gw.from === w ? '<' : '>='} ? ORDER BY u.name`).bind(gw.year, cut)) : [];
   const giftSum = gifts.reduce((a, g) => a + g.cents, 0) / 100;
-  const giftHtml = gifts.length ? card(`<div style="font-size:18px;font-weight:600">Christmas gifts sent</div><div style="font-size:13px;margin:0 0 8px;${grey}">Separate from pay, not included in the totals.</div><table style="border-collapse:collapse;width:100%">${rowsH(gifts.map((g) => [g.name, usd(g.cents / 100)]))}<tr><td style="${td};${line};font-weight:600">Gifts total</td><td style="${tdR};${line};font-weight:600">${usd(giftSum)}</td></tr></table>`, '#34a853') : '';
+  const giftHtml = gifts.length ? card(`<div style="font-size:18px;font-weight:600">Holiday gifts sent</div><div style="font-size:13px;margin:0 0 8px;${grey}">Separate from pay, not included in the totals.</div><table style="border-collapse:collapse;width:100%">${rowsH(gifts.map((g) => [g.name, usd(g.cents / 100)]))}<tr><td style="${td};${line};font-weight:600">Gifts total</td><td style="${tdR};${line};font-weight:600">${usd(giftSum)}</td></tr></table>`, '#34a853') : '';
   const intro = `Pay period ${day(addDays(w, -3))}, 12 PM – ${day(addDays(w, 4))}, 12 PM${who ? ' · ' + who : ''}`;
   const head = card(`<div style="font-size:24px;font-weight:700;line-height:1.2">Weekly summary</div><div style="margin:4px 0 0;${grey}">${htmlEsc(intro)}</div>${rows.length ? '' : '<p style="margin:10px 0 0">Nobody logged hours or expenses this week.</p>'}`);
   const lines = [];
@@ -454,7 +454,7 @@ async function weeklySummary(env, db, w, origin) {
     textLines.push(`  Owed to ${r.name.split(' ')[0]}: ${usd(r.wage + r.e)} (${r.status})`, '');
   }
   if (rows.length) textLines.push('EVERYONE', `  Hours: ${hrsTxt(th)}`, `  Wages: ${usd(tw)}`, `  Expenses: ${usd(te)}`, `  Total: ${usd(tw + te)}`);
-  if (gifts.length) textLines.push('', 'CHRISTMAS GIFTS SENT (separate from pay, not in the totals)', ...gifts.map((g) => `  ${g.name}: ${usd(g.cents / 100)}`), `  Gifts total: ${usd(giftSum)}`);
+  if (gifts.length) textLines.push('', 'HOLIDAY GIFTS SENT (separate from pay, not in the totals)', ...gifts.map((g) => `  ${g.name}: ${usd(g.cents / 100)}`), `  Gifts total: ${usd(giftSum)}`);
   const r = await sendEmail(env, db, `Weekly summary ${fmtWeek(w)}: ${usd(tw + te)} for ${r2(th)} hours`, lines, origin + '/#week', 'summary_email', null, html, null, textLines);
   return { ...r, text: textLines };
 }
@@ -475,7 +475,7 @@ async function yearlyReport(db, y) {
   }).filter((r) => r.hours || r.expenses || r.paid || r.gift);
   const t = rows.reduce((a, r) => ({ hours: a.hours + r.hours, wages: a.wages + r.wages, expenses: a.expenses + r.expenses, paid: a.paid + r.paid, gift: a.gift + r.gift }), { hours: 0, wages: 0, expenses: 0, paid: 0, gift: 0 });
   const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
-  const csv = ['Worker,Phone,Email,Zelle,Hourly rate,Days worked,Hours,Wages (hours x rate),Expense reimbursements (not wages),Total sent by Zelle (wages + reimbursements),Weeks paid,Christmas gift (not in the total)']
+  const csv = ['Worker,Phone,Email,Zelle,Hourly rate,Days worked,Hours,Wages (hours x rate),Expense reimbursements (not wages),Total sent by Zelle (wages + reimbursements),Weeks paid,Holiday gift (not in the total)']
     .concat(rows.map((r) => [q(r.name), q(r.phone), q(r.email), q(r.zelle), r.rate.toFixed(2), r.days, r.hours, r.wages.toFixed(2), r.expenses.toFixed(2), r.paid.toFixed(2), r.paidWeeks, r.gift.toFixed(2)].join(',')))
     .concat([['"Total"', '', '', '', '', '', Math.round(t.hours * 100) / 100, t.wages.toFixed(2), t.expenses.toFixed(2), t.paid.toFixed(2), '', t.gift.toFixed(2)].join(',')]).join('\r\n');
   return { rows, t, csv };
@@ -484,10 +484,10 @@ async function yearlySummary(env, db, y, origin) {
   const { rows, t, csv } = await yearlyReport(db, y), who = await setting(db, 'title');
   const lines = [`Here’s the year-end summary for ${y}${who ? ', for ' + who + '’s care' : ''}. The spreadsheet is attached, ready to forward to the accountant.`,
     `Wages: ${usd(t.wages)} for ${Math.round(t.hours * 100) / 100} hours. Expense reimbursements, kept separate because they aren’t wages: ${usd(t.expenses)}. Total sent by Zelle: ${usd(t.paid)}.`];
-  if (t.gift) lines.push(`Christmas gifts, not included in those totals: ${rows.filter((r) => r.gift).map((r) => `${r.name} ${usd(r.gift)}`).join(', ')}. Total ${usd(t.gift)}.`);
+  if (t.gift) lines.push(`Holiday gifts, not included in those totals: ${rows.filter((r) => r.gift).map((r) => `${r.name} ${usd(r.gift)}`).join(', ')}. Total ${usd(t.gift)}.`);
   if (!rows.length) lines.push('Nobody logged hours or expenses this year.');
   const cell = 'padding:8px 10px;border-bottom:1px solid #e5e5ea;text-align:left';
-  const table = rows.length ? `<table style="border-collapse:collapse;width:100%;margin:8px 0 16px;font-size:14px"><tr style="color:#6e6e73"><th style="${cell}">Worker</th><th style="${cell}">Hours</th><th style="${cell}">Wages</th><th style="${cell}">Reimbursed expenses</th><th style="${cell}">Sent by Zelle</th>${t.gift ? `<th style="${cell}">Christmas gift (separate)</th>` : ''}</tr>` +
+  const table = rows.length ? `<table style="border-collapse:collapse;width:100%;margin:8px 0 16px;font-size:14px"><tr style="color:#6e6e73"><th style="${cell}">Worker</th><th style="${cell}">Hours</th><th style="${cell}">Wages</th><th style="${cell}">Reimbursed expenses</th><th style="${cell}">Sent by Zelle</th>${t.gift ? `<th style="${cell}">Holiday gift (separate)</th>` : ''}</tr>` +
     rows.map((r) => `<tr><td style="${cell}"><b>${htmlEsc(r.name)}</b><div style="color:#6e6e73;font-size:12px">${r.days} days · ${usd(r.rate)}/hr</div></td><td style="${cell}">${r.hours}</td><td style="${cell}"><b>${usd(r.wages)}</b></td><td style="${cell}">${usd(r.expenses)}</td><td style="${cell}">${usd(r.paid)}</td>${t.gift ? `<td style="${cell}">${usd(r.gift)}</td>` : ''}</tr>`).join('') +
     `<tr><td style="${cell}"><b>Total</b></td><td style="${cell}"><b>${Math.round(t.hours * 100) / 100}</b></td><td style="${cell}"><b>${usd(t.wages)}</b></td><td style="${cell}"><b>${usd(t.expenses)}</b></td><td style="${cell}"><b>${usd(t.paid)}</b></td>${t.gift ? `<td style="${cell}"><b>${usd(t.gift)}</b></td>` : ''}</tr></table><p style="color:#6e6e73;font-size:13px">Wages use each worker’s current hourly rate.</p>` : '';
   const att = [{ filename: `care-log-${y}-wages.csv`, content: btoa(unescape(encodeURIComponent(csv))) }];
@@ -1172,7 +1172,7 @@ async function route(req, db, p, url, env, ctx) {
     }
     case 'POST gifts': {
       need(canPay, 'Only Josh or Casey can give gifts.');
-      const g = giftWeek(); if (!g.open) fail(403, 'Christmas gifts are only open the week of Christmas.');
+      const g = giftWeek(); if (!g.open) fail(403, 'Holiday gifts are only open the week of Christmas.');
       const uid = String(b.user_id || ''), pu = await db.prepare("SELECT * FROM users WHERE id = ? AND active = 1 AND (role = 'aide' OR (works = 1 AND role != 'helper'))").bind(uid).first(); if (!pu) fail(404, 'Not found.');
       const old = await db.prepare('SELECT * FROM gifts WHERE user_id = ? AND year = ?').bind(uid, g.year).first();
       if (p[1] === 'undo') { await db.prepare('UPDATE gifts SET sent_at = NULL WHERE user_id = ? AND year = ?').bind(uid, g.year).run(); return json({ ok: true }); }
@@ -1181,7 +1181,7 @@ async function route(req, db, p, url, env, ctx) {
         const r = await db.prepare('UPDATE gifts SET sent_at = ?, by_name = ? WHERE user_id = ? AND year = ? AND sent_at IS NULL').bind(new Date().toISOString(), me.name, uid, g.year).run();
         if (r.meta && r.meta.changes) { // a second tap doesn't notify twice
           const amt = usd(old.cents / 100), ka = pu.lang === 'ka';
-          ctx.waitUntil(pushTo(db, url.origin, [{ user: uid, title: ka ? 'საშობაო საჩუქარი 🎁' : 'A Christmas gift for you 🎁', body: ka ? `${amt} გამოგიგზავნეს Zelle-ით.` : `${amt} was sent to you with Zelle.`, url: '/#shifts', tag: 'gift' }]));
+          ctx.waitUntil(pushTo(db, url.origin, [{ user: uid, title: ka ? 'სადღესასწაულო საჩუქარი 🎁' : 'A holiday gift for you 🎁', body: ka ? `${amt} გამოგიგზავნეს Zelle-ით.` : `${amt} was sent to you with Zelle.`, url: '/#shifts', tag: 'gift' }]));
         }
         return json({ ok: true });
       }
