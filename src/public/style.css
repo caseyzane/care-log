@@ -945,3 +945,5 @@ html[dir=rtl] .gblk.event, html[dir=rtl] .gpill.event { border-left: 0; border-r
 .asknote span { display: block; font-size: 15px; font-weight: 600; margin-bottom: 6px; }
 .asknote textarea { width: 100%; font-size: 16px; border-radius: 10px; padding: 10px 12px; }
 .olnote { margin-top: 6px; font-size: 15px; color: var(--ink); background: var(--orangebg); border-radius: 8px; padding: 8px 10px; }
+
+.giftmine{padding:18px 20px;margin-bottom:18px}.giftmine b{font-size:19px}.giftmine p{margin:6px 0 0}

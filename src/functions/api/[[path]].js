@@ -77,7 +77,9 @@ const MIGRATIONS = ['CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY
   // hours as a start and end time: minutes from midnight of the shift's day (end past 1440 = the next day; NULL = an older entry with just a number of hours)
   'ALTER TABLE hours ADD COLUMN m_in INTEGER', 'ALTER TABLE hours ADD COLUMN m_out INTEGER',
   // an aide's note to Keighly when she submits hours that overlap someone else's (en = English for Keighly)
-  "CREATE TABLE IF NOT EXISTS overlap_notes (user_id TEXT NOT NULL, week TEXT NOT NULL, note TEXT NOT NULL, en TEXT DEFAULT '', at TEXT, PRIMARY KEY (user_id, week))"];
+  "CREATE TABLE IF NOT EXISTS overlap_notes (user_id TEXT NOT NULL, week TEXT NOT NULL, note TEXT NOT NULL, en TEXT DEFAULT '', at TEXT, PRIMARY KEY (user_id, week))",
+  // Christmas gifts: one per worker per year, kept apart from wages and expenses
+  "CREATE TABLE IF NOT EXISTS gifts (user_id TEXT NOT NULL, year INTEGER NOT NULL, cents INTEGER NOT NULL, note TEXT DEFAULT '', sent_at TEXT, by_name TEXT DEFAULT '', PRIMARY KEY (user_id, year))"];
 async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((s) => db.prepare(s)));
@@ -458,23 +460,25 @@ async function yearlyReport(db, y) {
   const exp = await all(db.prepare('SELECT user_id, SUM(cents) AS c FROM expenses WHERE date >= ? AND date <= ? GROUP BY user_id').bind(from, to));
   const paid = await all(db.prepare('SELECT user_id, SUM(paid_cents) AS c, COUNT(*) AS n FROM weeks WHERE paid_at IS NOT NULL AND week >= ? AND week <= ? GROUP BY user_id').bind(addDays(from, -6), to));
   const mgmt = await all(db.prepare('SELECT user_id, SUM(mgmt_hrs) AS h FROM weeks WHERE week >= ? AND week <= ? GROUP BY user_id').bind(from, to)).catch(() => []);
+  const gifts = await all(db.prepare('SELECT user_id, cents FROM gifts WHERE year = ? AND sent_at IS NOT NULL').bind(Number(y)));
   const rows = users.map((u) => {
     const h = hrs.find((x) => x.user_id === u.id) || {}, e = (exp.find((x) => x.user_id === u.id) || {}).c || 0, pd = paid.find((x) => x.user_id === u.id) || {};
     const mg = u.role === 'admin' ? ((mgmt.find((x) => x.user_id === u.id) || {}).h || 0) : 0;
     const hours = Math.round(((h.h || 0) + mg) * 100) / 100, wages = hours * (u.rate_cents || 0) / 100;
-    return { name: u.name, phone: u.phone || '', email: u.email || '', zelle: u.zelle || '', rate: (u.rate_cents || 0) / 100, days: h.d || 0, hours, wages, expenses: e / 100, paid: (pd.c || 0) / 100, paidWeeks: pd.n || 0 };
-  }).filter((r) => r.hours || r.expenses || r.paid);
-  const t = rows.reduce((a, r) => ({ hours: a.hours + r.hours, wages: a.wages + r.wages, expenses: a.expenses + r.expenses, paid: a.paid + r.paid }), { hours: 0, wages: 0, expenses: 0, paid: 0 });
+    return { name: u.name, phone: u.phone || '', email: u.email || '', zelle: u.zelle || '', rate: (u.rate_cents || 0) / 100, days: h.d || 0, hours, wages, expenses: e / 100, paid: (pd.c || 0) / 100, paidWeeks: pd.n || 0, gift: ((gifts.find((x) => x.user_id === u.id) || {}).cents || 0) / 100 };
+  }).filter((r) => r.hours || r.expenses || r.paid || r.gift);
+  const t = rows.reduce((a, r) => ({ hours: a.hours + r.hours, wages: a.wages + r.wages, expenses: a.expenses + r.expenses, paid: a.paid + r.paid, gift: a.gift + r.gift }), { hours: 0, wages: 0, expenses: 0, paid: 0, gift: 0 });
   const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
-  const csv = ['Worker,Phone,Email,Zelle,Hourly rate,Days worked,Hours,Wages (hours x rate),Expense reimbursements (not wages),Total sent by Zelle (wages + reimbursements),Weeks paid']
-    .concat(rows.map((r) => [q(r.name), q(r.phone), q(r.email), q(r.zelle), r.rate.toFixed(2), r.days, r.hours, r.wages.toFixed(2), r.expenses.toFixed(2), r.paid.toFixed(2), r.paidWeeks].join(',')))
-    .concat([['"Total"', '', '', '', '', '', Math.round(t.hours * 100) / 100, t.wages.toFixed(2), t.expenses.toFixed(2), t.paid.toFixed(2), ''].join(',')]).join('\r\n');
+  const csv = ['Worker,Phone,Email,Zelle,Hourly rate,Days worked,Hours,Wages (hours x rate),Expense reimbursements (not wages),Total sent by Zelle (wages + reimbursements),Weeks paid,Christmas gift (not in the total)']
+    .concat(rows.map((r) => [q(r.name), q(r.phone), q(r.email), q(r.zelle), r.rate.toFixed(2), r.days, r.hours, r.wages.toFixed(2), r.expenses.toFixed(2), r.paid.toFixed(2), r.paidWeeks, r.gift.toFixed(2)].join(',')))
+    .concat([['"Total"', '', '', '', '', '', Math.round(t.hours * 100) / 100, t.wages.toFixed(2), t.expenses.toFixed(2), t.paid.toFixed(2), '', t.gift.toFixed(2)].join(',')]).join('\r\n');
   return { rows, t, csv };
 }
 async function yearlySummary(env, db, y, origin) {
   const { rows, t, csv } = await yearlyReport(db, y), who = await setting(db, 'title');
   const lines = [`Here’s the year-end summary for ${y}${who ? ', for ' + who + '’s care' : ''}. The spreadsheet is attached, ready to forward to the accountant.`,
     `Wages: ${usd(t.wages)} for ${Math.round(t.hours * 100) / 100} hours. Expense reimbursements, kept separate because they aren’t wages: ${usd(t.expenses)}. Total sent by Zelle: ${usd(t.paid)}.`];
+  if (t.gift) lines.push(`Christmas gifts, not included in those totals: ${rows.filter((r) => r.gift).map((r) => `${r.name} ${usd(r.gift)}`).join(', ')}. Total ${usd(t.gift)}.`);
   if (!rows.length) lines.push('Nobody logged hours or expenses this year.');
   const cell = 'padding:8px 10px;border-bottom:1px solid #e5e5ea;text-align:left';
   const table = rows.length ? `<table style="border-collapse:collapse;width:100%;margin:8px 0 16px;font-size:14px"><tr style="color:#6e6e73"><th style="${cell}">Worker</th><th style="${cell}">Hours</th><th style="${cell}">Wages</th><th style="${cell}">Reimbursed expenses</th><th style="${cell}">Sent by Zelle</th></tr>` +
@@ -488,6 +492,11 @@ async function yearlySummary(env, db, y, origin) {
 function nyNow() { // the care team works in New York time
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map((x) => [x.type, x.value]));
   return { date: `${p.year}-${p.month}-${p.day}`, min: +p.hour * 60 + +p.minute };
+}
+// Christmas gifts can only be added, sent or seen during the Monday to Sunday that has December 25 in it (New York time)
+function giftWeek(date = nyNow().date) {
+  const year = +date.slice(0, 4), from = monday(`${year}-12-25`), to = addDays(from, 6);
+  return { year, from, to, open: date >= from && date <= to };
 }
 export async function runGaps(env) {
   const db = env.DB; await ensureSchema(db);
@@ -1147,6 +1156,34 @@ async function route(req, db, p, url, env, ctx) {
       const cents = Math.round(late * (pu.rate_cents || 0));
       await db.prepare('UPDATE weeks SET own_hrs = COALESCE(own_hrs, 0) + ?, paid_cents = COALESCE(paid_cents, 0) + ?, paid_by = ? WHERE user_id = ? AND week = ?').bind(late, cents, me.name, uid, w).run();
       return json({ ok: true, hrs: late, cents });
+    }
+    case 'GET gifts': { // Josh and Casey: everyone's gifts. A worker: only their own, once it's been sent
+      const g = giftWeek();
+      if (!g.open) return json({ open: false });
+      if (!canPay) { const r = await db.prepare('SELECT cents, note, sent_at FROM gifts WHERE user_id = ? AND year = ? AND sent_at IS NOT NULL').bind(me.id, g.year).first(); return json({ open: true, mine: r ? { amount: r.cents / 100, note: r.note || '', sent_at: r.sent_at } : null }); }
+      const rows = await all(db.prepare("SELECT u.id, u.name, u.zelle, g.cents, g.note, g.sent_at FROM users u LEFT JOIN gifts g ON g.user_id = u.id AND g.year = ? WHERE u.active = 1 AND (u.role = 'aide' OR (u.works = 1 AND u.role != 'helper')) ORDER BY u.name").bind(g.year));
+      return json({ open: true, to: g.to, people: rows.map((r) => ({ id: r.id, name: r.name, zelle: r.zelle || '', amount: r.cents ? r.cents / 100 : 0, note: r.note || '', sent_at: r.sent_at || null })) });
+    }
+    case 'POST gifts': {
+      need(canPay, 'Only Josh or Casey can give gifts.');
+      const g = giftWeek(); if (!g.open) fail(403, 'Christmas gifts are only open the week of Christmas.');
+      const uid = String(b.user_id || ''), pu = await db.prepare("SELECT * FROM users WHERE id = ? AND active = 1 AND (role = 'aide' OR (works = 1 AND role != 'helper'))").bind(uid).first(); if (!pu) fail(404, 'Not found.');
+      const old = await db.prepare('SELECT * FROM gifts WHERE user_id = ? AND year = ?').bind(uid, g.year).first();
+      if (p[1] === 'undo') { await db.prepare('UPDATE gifts SET sent_at = NULL WHERE user_id = ? AND year = ?').bind(uid, g.year).run(); return json({ ok: true }); }
+      if (p[1] === 'sent') {
+        if (!old) fail(404, 'Add the gift amount first.');
+        const r = await db.prepare('UPDATE gifts SET sent_at = ?, by_name = ? WHERE user_id = ? AND year = ? AND sent_at IS NULL').bind(new Date().toISOString(), me.name, uid, g.year).run();
+        if (r.meta && r.meta.changes) { // a second tap doesn't notify twice
+          const amt = usd(old.cents / 100), ka = pu.lang === 'ka';
+          ctx.waitUntil(pushTo(db, url.origin, [{ user: uid, title: ka ? 'საშობაო საჩუქარი 🎁' : 'A Christmas gift for you 🎁', body: ka ? `${amt} გამოგიგზავნეს Zelle-ით.` : `${amt} was sent to you with Zelle.`, url: '/#shifts', tag: 'gift' }]));
+        }
+        return json({ ok: true });
+      }
+      if (old && old.sent_at) fail(409, 'This gift was already sent.');
+      if (b.remove) { await db.prepare('DELETE FROM gifts WHERE user_id = ? AND year = ?').bind(uid, g.year).run(); return json({ ok: true }); }
+      const cents = Math.round(Number(b.amount) * 100); if (!(cents > 0 && cents <= 1000000)) bad('Enter an amount up to $10,000.');
+      await db.prepare('INSERT INTO gifts (user_id, year, cents, note) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, year) DO UPDATE SET cents = excluded.cents, note = excluded.note WHERE gifts.sent_at IS NULL').bind(uid, g.year, cents, text(b.note, 300)).run();
+      return json({ ok: true });
     }
     case 'GET nextshift': {
       const d = isDate(q.get('date')) ? q.get('date') : new Date().toISOString().slice(0, 10), t = isTime(q.get('time')) ? q.get('time') : '00:00';

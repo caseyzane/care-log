@@ -103,6 +103,7 @@ const KDS = { Sun: 'კვ', Mon: 'ორშ', Tue: 'სამ', Wed: 'ოთხ
 const KM = { January: 'იანვარი', February: 'თებერვალი', March: 'მარტი', April: 'აპრილი', May: 'მაისი', June: 'ივნისი', July: 'ივლისი', August: 'აგვისტო', September: 'სექტემბერი', October: 'ოქტომბერი', November: 'ნოემბერი', December: 'დეკემბერი' };
 const KMS = { Jan: 'იან', Feb: 'თებ', Mar: 'მარ', Apr: 'აპრ', May: 'მაი', Jun: 'ივნ', Jul: 'ივლ', Aug: 'აგვ', Sep: 'სექ', Oct: 'ოქტ', Nov: 'ნოე', Dec: 'დეკ' };
 const KA = {
+  'Merry Christmas! 🎁': 'გილოცავ შობას! 🎁',
   'Send to': 'ვის', 'Change who it’s to': 'მიმღების შეცვლა',
   Delete: 'წაშლა', Copy: 'კოპირება', Reply: 'პასუხი', 'Delete this message?': 'წავშალო ეს შეტყობინება?', 'It disappears for everyone. This can’t be undone.': 'ყველასთვის გაქრება. ამის დაბრუნება შეუძლებელია.', 'Message deleted': 'შეტყობინება წაიშალა', 'Replying to everyone': 'პასუხი ყველას',
   When: 'როდის', Time: 'დრო', Where: 'სად', Note: 'შენიშვნა', 'Added by': 'დაამატა', 'All day': 'მთელი დღე', 'Open in Maps': 'რუკაზე გახსნა',
@@ -269,6 +270,7 @@ const KA_P = [
   [/^Hi (.+), welcome to (.+)’s care app\.$/, 'გამარჯობა $1, მოგესალმებით $2-ს მოვლის აპში.'],
   [/^Welcome, (.+)\.$/, 'მოგესალმებით, $1.'],
   [/^Done by (.+)$/, 'შეასრულა: $1'],
+  [/^A (\$[\d.,]+) gift was sent to you with Zelle\.$/, 'საჩუქრად $1 გამოგიგზავნეს Zelle-ით.'],
   [/^Sent with Zelle (.+)\.$/, 'გაიგზავნა Zelle-ით $1.'],
   [/^Sent (.+)\.$/, 'გაიგზავნა $1.'],
   [/^Week of (.+)$/, 'კვირა: $1'], [/^Pay period (.+)$/, 'ანაზღაურების პერიოდი: $1'],
@@ -1056,7 +1058,7 @@ const emptyCard = (title, msg) => `<div class="card empty"><b>${title}</b>${msg}
 async function vShifts() {
   const t = today(), tm = addDays(t, 1);
   const aide = S.me.role === 'aide', n0 = new Date();
-  const [sh, wk, td, ev, vi, nx, alerts, chatA] = await Promise.all([api('shifts?from=' + addDays(t, -1) + '&to=' + addDays(t, 30) + '&user=' + encodeURIComponent(S.me.id)), api('week?week=' + mondayOf(t)), api('todos'), api('events?from=' + tm + '&to=' + addDays(t, 14)), api('visits?from=' + tm), api('nextshift?date=' + t + '&time=' + pad(n0.getHours()) + ':' + pad(n0.getMinutes())).catch(() => ({})), visitBanner(true).catch(() => ''), chatBanner().catch(() => '')]);
+  const [sh, wk, td, ev, vi, nx, alerts, chatA, gf] = await Promise.all([api('shifts?from=' + addDays(t, -1) + '&to=' + addDays(t, 30) + '&user=' + encodeURIComponent(S.me.id)), api('week?week=' + mondayOf(t)), api('todos'), api('events?from=' + tm + '&to=' + addDays(t, 14)), api('visits?from=' + tm), api('nextshift?date=' + t + '&time=' + pad(n0.getHours()) + ':' + pad(n0.getMinutes())).catch(() => ({})), visitBanner(true).catch(() => ''), chatBanner().catch(() => ''), giftsNow()]);
   S.data.todos = td.todos;
   const h = new Date().getHours(), greet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
   const logged = wkHrs(wk), todays = wk.days[t];
@@ -1078,7 +1080,7 @@ async function vShifts() {
   const list = sh.shifts.filter((s) => s.date > t), days = [...new Set(list.map((s) => s.date))];
   const shifts = list.length ? `<div class="card list">${days.map((d, i) => list.filter((s) => s.date === d).map((s) => `<div class="item${i === 0 ? ' first' : ''}">${datebox(d)}<div class="main"><div class="t">${esc(relDay(d) === 'Tomorrow' ? 'Tomorrow' : dayName(d))}, ${ts(s.t_in)}–${ts(s.t_out) + nextTag(s)}</div>${s.note ? `<div class="s">${ux(s.note)}</div>` : ''}</div></div>`).join('')).join('')}</div>`
     : emptyCard('No more shifts scheduled.', S.me.canSchedule ? 'Add yourself on Make schedule and your shifts show up here.' : 'When Keighly adds your shifts, they’ll show up here.');
-  return hero(`${greet}, ${esc(S.me.name.split(' ')[0])}.`, '', '', esc(longDate(t))) + todayHtml + todos + (coming || (addAppt ? '<h2 class="sec">Coming up</h2>' : '')) + addAppt +
+  return hero(`${greet}, ${esc(S.me.name.split(' ')[0])}.`, '', '', esc(longDate(t))) + giftMine(gf) + todayHtml + todos + (coming || (addAppt ? '<h2 class="sec">Coming up</h2>' : '')) + addAppt +
     (wk1 ? `<h2 class="sec">Your upcoming shifts</h2>${shifts}` : '');
 }
 
@@ -1350,7 +1352,23 @@ document.addEventListener('change', (e) => {
 /* ---------- notes (everyone) ---------- */
 
 /* ---------- family views ---------- */
+// Christmas gifts: only there the week of Christmas (the server decides, and closes it afterwards)
+const giftsNow = () => (/-12-(1[89]|2\d|3[01])$/.test(today()) ? api('gifts').catch(() => ({})) : Promise.resolve({}));
+const giftCard = (g) => { S.data.gifts = g.people || []; if (!g.open || !S.data.gifts.length) return '';
+  return `<h2 class="sec">Christmas gifts 🎁</h2><p class="hint plede">Separate from this week’s pay. Each person sees only their own gift, after you mark it sent. Open through ${esc(longDate(g.to))}.</p><div class="card list">${S.data.gifts.map((p) => `<button class="item" data-act="gift" data-id="${esc(p.id)}"><span class="avatar" style="background:${colorOf(p.id)}">${esc(initials(p.name))}</span><div class="main"><div class="t">${esc(p.name)}</div><div class="chips left">${p.sent_at ? `<span class="chip ok">✓ Sent ${money(p.amount)}</span>` : p.amount ? `<span class="chip yel">${money(p.amount)} not sent yet</span>` : '<span class="chip">Add a gift</span>'}</div></div>${I.chev}</button>`).join('')}</div>`; };
+const giftMine = (g) => (g.mine ? `<div class="card giftmine"><b>Merry Christmas! 🎁</b><p>A ${money(g.mine.amount)} gift was sent to you with Zelle.</p>${g.mine.note ? `<p>${ux(g.mine.note)}</p>` : ''}</div>` : '');
+function giftSheet(id, edit) {
+  const p = findIn(S.data.gifts, id); if (!p) return; const first = esc(p.name.split(' ')[0]);
+  if (p.sent_at) return sheet(`<h3>${first}’s gift</h3><div class="paybox paid"><div><div class="l">Sent with Zelle</div><div class="n">${money(p.amount)}</div><div class="hint">${esc(when(p.sent_at))}</div></div></div>${p.note ? `<p class="lede">${esc(p.note)}</p>` : ''}<div class="actions"><button class="btn gray" data-act="giftundo" data-id="${esc(id)}">Undo, it wasn’t sent</button></div>`, { onClose: refresh });
+  if (!p.amount || edit) return sheet(`<h3>Gift for ${first}</h3><form data-form="gift" data-id="${esc(id)}"><label class="field"><span>Amount</span><input name="amount" type="number" min="0.01" max="10000" step="0.01" inputmode="decimal" placeholder="$0.00" value="${p.amount || ''}" required></label><label class="field"><span>Note to ${first} (optional)</span><textarea name="note" rows="3" maxlength="300">${esc(p.note)}</textarea></label><p class="err" id="err"></p><div class="actions"><button class="btn big wide">Save</button>${p.amount ? `<button type="button" class="btn danger" data-act="giftdel" data-id="${esc(id)}">Remove gift</button>` : ''}</div></form>`, { onClose: refresh });
+  const row = (label, value, copy) => `<div class="item"><div class="main"><div class="s">${label}</div><div class="t">${esc(value)}</div></div><button class="btn gray" data-act="copy" data-text="${esc(copy)}">Copy</button></div>`;
+  sheet(`<h3>Send ${first}’s gift</h3><p class="lede">Send ${money(p.amount)} with Zelle, then come back and tap I sent it. ${first} is told once you do.</p>${chaseBtn(p.amount)}
+  <div class="card list">${p.zelle ? row('Send to', p.zelle, p.zelle) : `<div class="item"><div class="main"><div class="s">Send to</div><div class="t warn">No Zelle info yet</div><div class="s">Add ${first}’s Zelle phone or email on the Team tab.</div></div></div>`}${row('Amount', money(p.amount), p.amount.toFixed(2))}</div>${p.note ? `<p class="hint">Note: ${esc(p.note)}</p>` : ''}
+  <div class="actions"><button class="btn big wide" data-act="giftsent" data-id="${esc(id)}">I sent it</button><button class="btn gray" data-act="giftedit" data-id="${esc(id)}">Change gift</button></div>`, { onClose: refresh });
+}
+const giftReload = async (id) => { S.data.gifts = (await api('gifts')).people || []; giftSheet(id); };
 async function vWeek() {
+  const giftsP = S.me.canPay ? giftsNow() : Promise.resolve({});
   let d = await api('overview?week=' + S.week);
   // Friday 12 PM to Sunday: once every hour of the week being paid is entered and submitted, move on to the current week
   const m = mondayOf(today());
@@ -1378,7 +1396,7 @@ async function vWeek() {
     overlapCardSync(d.overlaps || []) + missCard(miss) +
     `<p class="hint sendnote">A summary of each week goes to ${esc(S.settings.summaryEmail || 'joshsimonsays5@gmail.com')} automatically on Sunday evening.</p>` +
     `<div class="stats"><div class="card stat"><div class="l">Hours worked</div><div class="n">${Math.round(th * 100) / 100} <small>hrs</small></div></div><div class="card stat"><div class="l">Wages owed Friday</div><div class="n">${money(tp)}</div></div><div class="card stat"><div class="l">Expenses to pay back</div><div class="n">${money(te)}</div></div></div>
-    <div class="card list">${rows}</div>`;
+    <div class="card list">${rows}</div>` + giftCard(await giftsP);
 }
 
 // Josh and Casey: scheduled shifts with no hours entered, or hours never submitted, from the last few weeks
@@ -2043,6 +2061,11 @@ const A = {
   noteunpic: () => { S.notePhoto = ''; const p = $('#nprev'); if (p) p.innerHTML = ''; },
   seenhandoff: async (b) => { await api('notes/' + encodeURIComponent(b.dataset.id) + '/seen', 'POST'); refresh(); },
   paysheet: () => paySheet(),
+  gift: (b) => giftSheet(b.dataset.id),
+  giftedit: (b) => giftSheet(b.dataset.id, true),
+  giftsent: async (b) => { await api('gifts/sent', 'POST', { user_id: b.dataset.id }); toast('Gift marked as sent'); await giftReload(b.dataset.id); },
+  giftundo: async (b) => { await api('gifts/undo', 'POST', { user_id: b.dataset.id }); await giftReload(b.dataset.id); },
+  giftdel: async (b) => { await api('gifts', 'POST', { user_id: b.dataset.id, remove: true }); toast('Gift removed'); closeSheet(); },
   approveall: async (b) => { const u = b.dataset.u, st = (await api('week?user=' + encodeURIComponent(u) + '&week=' + S.week)).status; if (st.hours_sub && !st.hours_ok) await api('review', 'POST', { user_id: u, week: S.week, kind: 'hours', action: 'approve' }); if (st.exp_sub && !st.exp_ok) await api('review', 'POST', { user_id: u, week: S.week, kind: 'exp', action: 'approve' }); toast('Week approved'); await simpleReview(u); },
   returnall: async (b) => { const u = b.dataset.u; await api('review', 'POST', { user_id: u, week: S.week, kind: 'hours', action: 'return' }); await api('review', 'POST', { user_id: u, week: S.week, kind: 'exp', action: 'return' }); toast('Sent back so they can make changes'); await simpleReview(u); },
   paylate: async (b) => { const u = b.dataset.u; try { const r = await api('paylate', 'POST', { user_id: u, week: S.week, hrs: Number(b.dataset.h) }); toast('Marked ' + money(r.cents / 100) + ' as paid'); } catch (e) { toast(e.message); } await reviewSheet(u).catch((e) => toast(e.message)); },
@@ -2302,6 +2325,7 @@ const F = {
   },
   event: async (v, f) => { const id = f.dataset.id; await api('events' + (id ? '/' + encodeURIComponent(id) : ''), id ? 'PATCH' : 'POST', v); closeSheet(); toast((id ? 'Saved for ' : 'Added for ') + dayLabel(v.date)); refresh(); },
   yearly: async (v) => { await api('yearly', 'POST', v); closeSheet(); toast(v.year + ' summary sent to ' + (S.settings.summaryEmail || 'joshsimonsays5@gmail.com')); },
+  gift: async (v, f) => { await api('gifts', 'POST', { user_id: f.dataset.id, amount: v.amount, note: v.note }); await giftReload(f.dataset.id); },
   todo: async (v) => { await api('todos', 'POST', v); closeSheet(); toast('To-do added'); refresh(); },
   newuser: async (v) => { const d = await api('users', 'POST', v); credsSheet(d.user, v.password); },
   chatedit: async (v, f) => {
